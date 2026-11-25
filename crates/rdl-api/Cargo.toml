@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 rdl-core.workspace = true
 rdl-storage = { path = "../rdl-storage" }
+rdl-jobs.workspace = true
+rdl-ingest = { path = "../rdl-ingest" }
 sha2 = "0.11.1"
 hex = "0.4.3"
 bytes = "1.12.2"

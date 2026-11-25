@@ -58,7 +58,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
 | US-4.1 | Resumable multipart upload | DONE-V | — | Session → numbered checksummed parts (re-sendable, ≤ 16 MiB) → complete |
-| US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | IN_PROGRESS | — | Size, part checksums, whole-file SHA-256 and declared-size match done at upload. Type/parse validation goes in the ingest job. **Malware scan not implemented** (KI-016) |
+| US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | IN_PROGRESS | — | DONE-V: size, part + whole-file SHA-256 (re-verified at ingest), magic bytes × extension, UTF-8, parseability, column limit; rejections have safe reasons. **Remaining: malware scan (KI-016)** |
 | US-4.3 | Ingest CSV, Excel, JSON, Parquet | TODO | US-4.2, JOB-1 |
 | US-4.4 | Ingestion progress, errors, retry status | TODO | JOB-1 |
 | US-4.5 | Original file immutable | DONE-V | — | Assembled into immutable quarantine (conditional create) |

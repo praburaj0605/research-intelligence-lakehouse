@@ -1,0 +1,467 @@
+//! End-to-end ingestion: quarantine → validation → Arrow → bronze Parquet →
+//! immutable raw + manifest → dataset file ready (US-4.2, 4.3, 4.6, 4.7).
+
+#![allow(clippy::unwrap_used)]
+
+use arrow::array::{Array, Float64Array, Int64Array, RecordBatch, StringArray};
+use arrow::datatypes::{DataType, Field, Schema};
+use bytes::Bytes;
+use parquet::arrow::ArrowWriter;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use rdl_core::{ProjectId, TenantId, TenantScope, UserId, WorkspaceId};
+use rdl_db::testing::{TestDb, test_db};
+use rdl_db::{DatasetFile, Job};
+use rdl_jobs::{Processed, Worker, WorkerConfig};
+use rdl_storage::{ObjectKey, Storage, Zone, sanitize_file_name};
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
+
+struct Env {
+    t: TestDb,
+    storage: Storage,
+    scope: TenantScope,
+    project: ProjectId,
+    worker: Worker,
+}
+
+async fn env() -> Env {
+    let t = test_db().await;
+    let u =
+        t.db.upsert_user("alice", Some("alice@example.org"), None)
+            .await
+            .unwrap();
+    let tenant = t.db.create_org_tenant(UserId(u.id), "Lab").await.unwrap();
+    let scope =
+        t.db.resolve_scope(UserId(u.id), TenantId(tenant.id))
+            .await
+            .unwrap()
+            .unwrap();
+    let ws = t.db.create_workspace(&scope, "Main").await.unwrap();
+    let p =
+        t.db.create_project(
+            &scope,
+            WorkspaceId(ws.id),
+            rdl_db::NewProject {
+                title: "P".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let storage = Storage::memory();
+    let mut worker = Worker::new(t.worker.clone(), WorkerConfig::new("ingest-test"));
+    rdl_ingest::register(&mut worker, storage.clone());
+    Env {
+        t,
+        storage,
+        scope,
+        project: ProjectId(p.id),
+        worker,
+    }
+}
+
+/// What the upload API does on `complete`, without HTTP.
+async fn upload(e: &Env, name: &str, content: &[u8]) -> (DatasetFile, Job) {
+    let session =
+        e.t.db
+            .create_upload_session(
+                &e.scope,
+                e.project,
+                name,
+                &sanitize_file_name(name),
+                content.len() as i64,
+                1,
+            )
+            .await
+            .unwrap();
+    let k = ObjectKey::new(
+        &e.scope,
+        e.project,
+        Zone::Quarantine,
+        &format!("uploads/{}/{}", session.id, session.file_name),
+    )
+    .unwrap();
+    let w = e
+        .storage
+        .put(&k, Bytes::copy_from_slice(content))
+        .await
+        .unwrap();
+    e.t.db
+        .complete_upload(
+            &e.scope,
+            &session,
+            k.as_str(),
+            w.size as i64,
+            &w.sha256,
+            rdl_ingest::KIND,
+        )
+        .await
+        .unwrap()
+}
+
+async fn run(e: &Env) -> Processed {
+    e.worker.run_once().await.unwrap().unwrap().1
+}
+
+async fn bronze_batches(e: &Env, f: &DatasetFile) -> Vec<RecordBatch> {
+    let k = ObjectKey::new(
+        &e.scope,
+        e.project,
+        Zone::Bronze,
+        &format!("files/{}/data.parquet", f.id),
+    )
+    .unwrap();
+    let data = e.storage.get(&k).await.unwrap();
+    ParquetRecordBatchReaderBuilder::try_new(data)
+        .unwrap()
+        .build()
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+fn col_types(f: &DatasetFile) -> Vec<(String, String)> {
+    f.schema
+        .as_ref()
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["name"].as_str().unwrap().into(),
+                c["type"].as_str().unwrap().into(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn csv_is_ingested_end_to_end_with_raw_manifest_and_bronze() {
+    let e = env().await;
+    let csv =
+        "\u{feff}student_id,name,score,,score\n1,Ana,91.5,x,1\n2,\"Bo, Jr.\",78,y,2\n3,Cy,,z,3\n";
+    let (file, job) = upload(&e, "Grades 2026.csv", csv.as_bytes()).await;
+    assert_eq!(run(&e).await, Processed::Succeeded);
+
+    let f = e.t.db.get_dataset_file(&e.scope, file.id).await.unwrap();
+    assert_eq!(f.status, "ready");
+    assert_eq!(
+        (f.format.as_deref(), f.row_count, f.column_count),
+        (Some("csv"), Some(3), Some(5))
+    );
+    assert_eq!(
+        col_types(&f),
+        vec![
+            ("student_id".into(), "Int64".into()),
+            ("name".into(), "Utf8".into()),
+            ("score".into(), "Float64".into()),
+            ("column_4".into(), "Utf8".into()),
+            ("score_2".into(), "Int64".into()),
+        ],
+        "BOM stripped, blank and duplicate names normalised"
+    );
+    // Bronze Parquet has the data.
+    let batches = bronze_batches(&e, &f).await;
+    let rows: usize = batches.iter().map(RecordBatch::num_rows).sum();
+    assert_eq!(rows, 3);
+    let b = &batches[0];
+    assert_eq!(
+        b.column(1)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .unwrap()
+            .value(1),
+        "Bo, Jr."
+    );
+    let score = b.column(2).as_any().downcast_ref::<Float64Array>().unwrap();
+    assert!(score.is_null(2));
+    // Raw original is byte-identical and immutable; manifest describes it.
+    let rk = ObjectKey::new(
+        &e.scope,
+        e.project,
+        Zone::Raw,
+        &format!("files/{}/Grades_2026.csv", f.id),
+    )
+    .unwrap();
+    let raw = e.storage.get(&rk).await.unwrap();
+    assert_eq!(&raw[..], csv.as_bytes());
+    assert!(e.storage.put(&rk, Bytes::from_static(b"x")).await.is_err());
+    let mk = ObjectKey::new(
+        &e.scope,
+        e.project,
+        Zone::Raw,
+        &format!("files/{}/manifest.json", f.id),
+    )
+    .unwrap();
+    let m: serde_json::Value = serde_json::from_slice(&e.storage.get(&mk).await.unwrap()).unwrap();
+    assert_eq!(m["sha256"], hex::encode(Sha256::digest(csv.as_bytes())));
+    assert_eq!(m["rows"], 3);
+    assert_eq!(m["original_name"], "Grades 2026.csv");
+    assert_eq!(m["ingest_job_id"], job.id.to_string());
+    // Job result and audit.
+    let j = e.t.db.get_job(&e.scope, job.id).await.unwrap();
+    assert_eq!(j.status, "succeeded");
+    assert_eq!(j.result.unwrap()["rows"], 3);
+    assert!(
+        e.t.db
+            .list_audit(&e.scope, 50, None)
+            .await
+            .unwrap()
+            .iter()
+            .any(|a| a.action == "dataset_file.ingest")
+    );
+    // Everything lives under this tenant's prefix.
+    for z in [Zone::Raw, Zone::Bronze] {
+        for o in e.storage.list(&e.scope, e.project, z).await.unwrap() {
+            assert!(o.key.starts_with(&format!(
+                "tenants/{}/projects/{}/",
+                e.scope.tenant_id,
+                e.project.as_uuid()
+            )));
+        }
+    }
+}
+
+#[tokio::test]
+async fn json_ndjson_parquet_and_xlsx_are_supported() {
+    let e = env().await;
+    let (j1, _) = upload(
+        &e,
+        "a.json",
+        br#"[{"id":1,"city":"Pune","ok":true},{"id":2,"city":"Goa","ok":false}]"#,
+    )
+    .await;
+    let (j2, _) = upload(
+        &e,
+        "b.ndjson",
+        b"{\"id\":1,\"v\":0.5}\n{\"id\":2,\"v\":1.5}\n{\"id\":3}\n",
+    )
+    .await;
+
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("k", DataType::Int64, false),
+        Field::new("label", DataType::Utf8, true),
+    ]));
+    let batch = RecordBatch::try_new(
+        schema.clone(),
+        vec![
+            Arc::new(Int64Array::from(vec![10, 20])),
+            Arc::new(StringArray::from(vec![Some("a"), None])),
+        ],
+    )
+    .unwrap();
+    let mut buf = Vec::new();
+    let mut w = ArrowWriter::try_new(&mut buf, schema, None).unwrap();
+    w.write(&batch).unwrap();
+    w.close().unwrap();
+    let (j3, _) = upload(&e, "c.parquet", &buf).await;
+
+    let mut wb = rust_xlsxwriter::Workbook::new();
+    let ws = wb.add_worksheet();
+    ws.write_string(0, 0, "region").unwrap();
+    ws.write_string(0, 1, "enrolled").unwrap();
+    ws.write_string(1, 0, "North").unwrap();
+    ws.write_number(1, 1, 120).unwrap();
+    ws.write_string(2, 0, "South, East").unwrap();
+    ws.write_number(2, 1, 95).unwrap();
+    let (j4, _) = upload(&e, "d.xlsx", &wb.save_to_buffer().unwrap()).await;
+
+    for _ in 0..4 {
+        assert_eq!(run(&e).await, Processed::Succeeded);
+    }
+    let get = |f: &DatasetFile| {
+        let (db, s, id) = (e.t.db.clone(), e.scope.clone(), f.id);
+        async move { db.get_dataset_file(&s, id).await.unwrap() }
+    };
+    let f1 = get(&j1).await;
+    assert_eq!(
+        (f1.status.as_str(), f1.format.as_deref(), f1.row_count),
+        ("ready", Some("json"), Some(2))
+    );
+    assert!(col_types(&f1).contains(&("ok".into(), "Boolean".into())));
+    let f2 = get(&j2).await;
+    assert_eq!(
+        (f2.format.as_deref(), f2.row_count, f2.column_count),
+        (Some("ndjson"), Some(3), Some(2))
+    );
+    let f3 = get(&j3).await;
+    assert_eq!(
+        (f3.format.as_deref(), f3.row_count),
+        (Some("parquet"), Some(2))
+    );
+    let f4 = get(&j4).await;
+    assert_eq!(
+        (f4.format.as_deref(), f4.row_count),
+        (Some("xlsx"), Some(2))
+    );
+    assert_eq!(
+        col_types(&f4),
+        vec![
+            ("region".into(), "Utf8".into()),
+            ("enrolled".into(), "Int64".into())
+        ]
+    );
+    let b = bronze_batches(&e, &f4).await;
+    assert_eq!(
+        b[0].column(0)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .unwrap()
+            .value(1),
+        "South, East"
+    );
+}
+
+#[tokio::test]
+async fn invalid_files_are_rejected_with_safe_reasons_and_not_promoted() {
+    let e = env().await;
+    let cases: Vec<(&str, Vec<u8>, &str)> = vec![
+        (
+            "report.csv",
+            b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj".to_vec(),
+            "UTF-8",
+        ),
+        (
+            "tool.exe",
+            b"MZ\x90\x00\x03\x00".to_vec(),
+            "unsupported file type",
+        ),
+        (
+            "data.parquet",
+            b"a,b\n1,2\n".to_vec(),
+            "does not match its .parquet extension",
+        ),
+        (
+            "ragged.csv",
+            b"a,b\n1,2\n3,4,secret-value-5\n".to_vec(),
+            "could not parse the CSV file",
+        ),
+        ("bad.json", b"[{\"a\":1},]".to_vec(), "not valid JSON"),
+        ("scalars.json", b"[1,2,3]".to_vec(), "not an object"),
+        ("header-only.csv", b"a,b,c\n".to_vec(), "no data rows"),
+    ];
+    let mut files = vec![];
+    for (name, content, _) in &cases {
+        files.push(upload(&e, name, content).await);
+    }
+    for _ in &cases {
+        assert_eq!(
+            run(&e).await,
+            Processed::Succeeded,
+            "validation outcomes are job successes"
+        );
+    }
+    for ((file, job), (name, _, expect)) in files.iter().zip(&cases) {
+        let f = e.t.db.get_dataset_file(&e.scope, file.id).await.unwrap();
+        assert_eq!(f.status, "rejected", "{name}");
+        let reason = f.rejection_reason.unwrap();
+        assert!(reason.contains(expect), "{name}: {reason}");
+        assert!(
+            !reason.contains("secret-value"),
+            "cell values must not leak: {reason}"
+        );
+        assert_eq!(
+            e.t.db
+                .get_job(&e.scope, job.id)
+                .await
+                .unwrap()
+                .result
+                .unwrap()["status"],
+            "rejected"
+        );
+    }
+    assert!(
+        e.storage
+            .list(&e.scope, e.project, Zone::Raw)
+            .await
+            .unwrap()
+            .is_empty(),
+        "rejected files are not promoted"
+    );
+    assert!(
+        e.storage
+            .list(&e.scope, e.project, Zone::Bronze)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let rejects =
+        e.t.db
+            .list_audit(&e.scope, 100, None)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|a| a.action == "dataset_file.reject")
+            .count();
+    assert_eq!(rejects, cases.len());
+}
+
+#[tokio::test]
+async fn integrity_failure_is_terminal_and_rerun_is_idempotent() {
+    let e = env().await;
+    // Record a checksum that does not match the stored bytes.
+    let session =
+        e.t.db
+            .create_upload_session(&e.scope, e.project, "a.csv", "a.csv", 8, 1)
+            .await
+            .unwrap();
+    let k = ObjectKey::new(
+        &e.scope,
+        e.project,
+        Zone::Quarantine,
+        &format!("uploads/{}/a.csv", session.id),
+    )
+    .unwrap();
+    e.storage
+        .put(&k, Bytes::from_static(b"a,b\n1,2\n"))
+        .await
+        .unwrap();
+    let wrong = "0".repeat(64);
+    let (bad, bad_job) =
+        e.t.db
+            .complete_upload(&e.scope, &session, k.as_str(), 8, &wrong, rdl_ingest::KIND)
+            .await
+            .unwrap();
+    assert_eq!(run(&e).await, Processed::Failed);
+    let j = e.t.db.get_job(&e.scope, bad_job.id).await.unwrap();
+    assert!(j.error.unwrap().contains("integrity"));
+    assert_ne!(
+        e.t.db
+            .get_dataset_file(&e.scope, bad.id)
+            .await
+            .unwrap()
+            .status,
+        "ready"
+    );
+
+    // A good file ingested twice (e.g. a duplicate job) is not reprocessed.
+    let (good, _) = upload(&e, "g.csv", b"x\n1\n2\n").await;
+    assert_eq!(run(&e).await, Processed::Succeeded);
+    let again =
+        e.t.db
+            .enqueue_job(
+                &e.scope,
+                rdl_db::NewJob {
+                    kind: rdl_ingest::KIND.into(),
+                    idempotency_key: "manual-rerun".into(),
+                    project_id: Some(e.project),
+                    payload: serde_json::json!({ "dataset_file_id": good.id }),
+                    max_attempts: 1,
+                },
+            )
+            .await
+            .unwrap()
+            .0;
+    assert_eq!(run(&e).await, Processed::Succeeded);
+    assert_eq!(
+        e.t.db
+            .get_job(&e.scope, again.id)
+            .await
+            .unwrap()
+            .result
+            .unwrap()["status"],
+        "ready"
+    );
+    let _ = sqlx::query("SELECT 1").execute(e.t.admin.pool()).await;
+}

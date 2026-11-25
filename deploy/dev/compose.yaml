@@ -29,13 +29,28 @@ services:
       - rustfs-data:/data
       - rustfs-logs:/logs
 
+  # Creates the object-storage bucket once RustFS is up.
+  rustfs-init:
+    image: amazon/aws-cli:2.27.0
+    depends_on: [rustfs]
+    environment:
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for i in $$(seq 1 60); do aws --endpoint-url http://rustfs:9000 s3 ls >/dev/null 2>&1 && break; sleep 1; done
+        aws --endpoint-url http://rustfs:9000 s3 mb s3://rdl-dev || true
+
   api:
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
     depends_on:
       postgres: { condition: service_healthy }
-    environment:
+      rustfs-init: { condition: service_completed_successfully }
+    environment: &rdl-env
       RDL_ENV: dev
       RDL_AUTH__MODE: dev_hs256
       RDL_DATABASE_URL: postgres://rdl_api:rdl_api_dev@postgres:5432/rdl
@@ -44,7 +59,25 @@ services:
       RDL_AUTH__ISSUER: ${RDL_AUTH__ISSUER:-rdl-dev}
       RDL_AUTH__AUDIENCE: ${RDL_AUTH__AUDIENCE:-rdl-api}
       RDL_AUTH__HS256_SECRET: ${RDL_AUTH__HS256_SECRET:?set in .env}
+      RDL_STORAGE__BACKEND: s3
+      RDL_STORAGE__S3_ENDPOINT: http://rustfs:9000
+      RDL_STORAGE__S3_BUCKET: rdl-dev
+      RDL_STORAGE__S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RDL_STORAGE__S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RDL_STORAGE__S3_ALLOW_HTTP: "true"
     ports: ["8080:8080"]
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/api.Dockerfile
+    entrypoint: ["/usr/local/bin/rdl-worker"]
+    depends_on:
+      api: { condition: service_started }
+    environment:
+      <<: *rdl-env
+      RDL_DATABASE_URL: postgres://rdl_ingest:rdl_ingest_dev@postgres:5432/rdl
+      RDL_RUN_MIGRATIONS: "false"
 
 volumes:
   pgdata:

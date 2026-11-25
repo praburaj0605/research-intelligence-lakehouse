@@ -91,6 +91,31 @@ def main():
     check(actions[:2] == ["project.create", "tenant.provision"], f"audit trail recorded: {actions}")
     other = dev_token(env["RDL_AUTH__HS256_SECRET"], "smoke-bob")
     check(call("GET", f"/v1/tenants/{tid}/projects/{p['id']}", other)[0] == 404, "other user cannot see the project")
+    # Upload a CSV through the resumable API and wait for the worker to ingest it.
+    csv = b"student_id,score\n1,91.5\n2,78\n3,88\n"
+    st, sess = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/uploads", tok, {"file_name": "grades.csv", "size": len(csv)})
+    check(st == 201, "upload session created")
+    uid = sess["session"]["id"]
+    req = urllib.request.Request(API + f"/v1/tenants/{tid}/uploads/{uid}/parts/1", data=csv, method="PUT")
+    req.add_header("Authorization", f"Bearer {tok}")
+    req.add_header("Content-Type", "application/octet-stream")
+    with urllib.request.urlopen(req, timeout=10) as r:
+        check(r.status == 200, "part uploaded to RustFS staging")
+    st, done = call("POST", f"/v1/tenants/{tid}/uploads/{uid}/complete", tok)
+    check(st == 202 and done["job"]["kind"] == "ingest.file", "upload completed; ingestion queued")
+    fid = done["file"]["id"]
+    deadline = time.time() + 90
+    f = {}
+    while time.time() < deadline:
+        st, f = call("GET", f"/v1/tenants/{tid}/files/{fid}", tok)
+        if f.get("status") in ("ready", "rejected", "failed"):
+            break
+        time.sleep(1)
+    check(f.get("status") == "ready" and f.get("row_count") == 3 and f.get("column_count") == 2,
+          f"worker ingested the CSV (status={f.get('status')}, rows={f.get('row_count')})")
+    st, job = call("GET", f"/v1/tenants/{tid}/jobs/{done['job']['id']}", tok)
+    check(job.get("status") == "succeeded", "ingest job succeeded")
+
     st, spec = call("GET", "/openapi.json")
     check(st == 200 and spec["openapi"].startswith("3.1"), "OpenAPI contract served")
     wait_ready(S3 + "/", 60)

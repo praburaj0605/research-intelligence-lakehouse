@@ -1,0 +1,34 @@
+[package]
+name = "rdl-ingest"
+description = "File ingestion: format detection, validation, Arrow parsing, bronze Parquet, raw promotion and manifests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rdl-core.workspace = true
+rdl-db.workspace = true
+rdl-jobs.workspace = true
+rdl-storage = { path = "../rdl-storage" }
+arrow = { version = "60.2.0", default-features = false, features = ["csv", "json"] }
+parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
+calamine = { version = "0.38.0", features = ["chrono"] }
+bytes = "1.12.2"
+futures = "0.3.34"
+sha2 = "0.11.1"
+hex = "0.4.3"
+tempfile = "3.27.0"
+chrono.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rust_xlsxwriter = "0.104.0"
+sqlx.workspace = true
+rdl-db = { path = "../rdl-db", features = ["testing"] }
+
+[lints]
+workspace = true

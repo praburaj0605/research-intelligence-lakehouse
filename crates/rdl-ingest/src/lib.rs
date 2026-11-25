@@ -1,0 +1,294 @@
+//! `ingest.file` job (US-4.2, 4.3, 4.6, 4.7).
+//!
+//! quarantine object ──spool + verify SHA-256──▶ local temp file
+//!   ──detect format (magic bytes ⨯ extension)──▶ reject? (job succeeds, file `rejected`)
+//!   ──Arrow parse ▶ standardized Parquet──▶ bronze/files/{id}/data.parquet
+//!   ──promote original──▶ raw/files/{id}/{name} (immutable) + manifest.json
+//!   ──▶ dataset_file `ready` with row/column counts and schema
+//!
+//! Re-running after a partial failure is safe: bronze is overwritten, raw
+//! objects that already exist are verified instead of rewritten.
+
+pub mod convert;
+pub mod detect;
+
+use bytes::Bytes;
+use futures::{Stream, StreamExt};
+use rdl_core::ProjectId;
+use rdl_db::{DatasetFile, IngestResult};
+use rdl_jobs::{JobContext, JobError, Worker};
+use rdl_storage::{ObjectKey, Storage, StorageError, Zone};
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use uuid::Uuid;
+
+pub const KIND: &str = "ingest.file";
+const READ_CHUNK: usize = 8 * 1024 * 1024;
+
+pub fn register(worker: &mut Worker, storage: Storage) {
+    worker.register(KIND, move |ctx| {
+        let storage = storage.clone();
+        async move { ingest(ctx, storage).await }
+    });
+}
+
+fn retry<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> JobError {
+    move |e| {
+        tracing::warn!(error = %e, "{what}");
+        JobError::retryable(what)
+    }
+}
+
+fn key(
+    ctx: &JobContext,
+    project: ProjectId,
+    zone: Zone,
+    name: &str,
+) -> Result<ObjectKey, JobError> {
+    ObjectKey::new(&ctx.scope, project, zone, name)
+        .map_err(|_| JobError::permanent("invalid storage key"))
+}
+
+/// Stream a local file in chunks (for multipart uploads).
+fn file_stream(path: PathBuf) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Unpin {
+    Box::pin(futures::stream::unfold(
+        None::<tokio::fs::File>,
+        move |state| {
+            let path = path.clone();
+            async move {
+                let mut f = match state {
+                    Some(f) => f,
+                    None => match tokio::fs::File::open(&path).await {
+                        Ok(f) => f,
+                        Err(e) => return Some((Err(e), None)),
+                    },
+                };
+                let mut buf = Vec::with_capacity(READ_CHUNK);
+                match (&mut f).take(READ_CHUNK as u64).read_to_end(&mut buf).await {
+                    Ok(0) => None,
+                    Ok(_) => Some((Ok(Bytes::from(buf)), Some(f))),
+                    Err(e) => Some((Err(e), None)),
+                }
+            }
+        },
+    ))
+}
+
+async fn read_head_tail(path: &Path) -> std::io::Result<(Vec<u8>, Vec<u8>, u64)> {
+    let mut f = tokio::fs::File::open(path).await?;
+    let len = f.metadata().await?.len();
+    let mut head = vec![0u8; 65536.min(len as usize)];
+    f.read_exact(&mut head).await?;
+    let mut tail = vec![0u8; 4.min(len as usize)];
+    if len >= 4 {
+        use tokio::io::AsyncSeekExt;
+        f.seek(std::io::SeekFrom::End(-4)).await?;
+        f.read_exact(&mut tail).await?;
+    }
+    Ok((head, tail, len))
+}
+
+async fn put_immutable_from_file(
+    storage: &Storage,
+    k: &ObjectKey,
+    path: &Path,
+    expect_size: u64,
+) -> Result<(), JobError> {
+    match storage
+        .put_stream(k, file_stream(path.to_path_buf()), expect_size)
+        .await
+    {
+        Ok(_) => Ok(()),
+        // Written by an earlier attempt: verify instead of rewriting.
+        Err(StorageError::AlreadyExists) => {
+            let info = storage
+                .head(k)
+                .await
+                .map_err(retry("could not verify the stored original"))?;
+            if info.size == expect_size {
+                Ok(())
+            } else {
+                Err(JobError::permanent("stored original does not match"))
+            }
+        }
+        Err(e) => Err(retry("could not store the original file")(e)),
+    }
+}
+
+async fn reject(
+    ctx: &JobContext,
+    file: &DatasetFile,
+    reason: &str,
+) -> Result<serde_json::Value, JobError> {
+    ctx.db
+        .mark_file_rejected(&ctx.scope, file.id, reason)
+        .await
+        .map_err(retry("could not record the rejection"))?;
+    Ok(serde_json::json!({ "dataset_file_id": file.id, "status": "rejected", "reason": reason }))
+}
+
+pub async fn ingest(ctx: JobContext, storage: Storage) -> Result<serde_json::Value, JobError> {
+    let file_id = ctx.job.payload["dataset_file_id"]
+        .as_str()
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| JobError::permanent("job payload has no dataset_file_id"))?;
+    let file = match ctx.db.get_dataset_file(&ctx.scope, file_id).await {
+        Ok(f) => f,
+        Err(rdl_db::DbError::NotFound) => {
+            return Err(JobError::permanent("dataset file not found"));
+        }
+        Err(e) => return Err(retry("could not load the dataset file")(e)),
+    };
+    if matches!(file.status.as_str(), "ready" | "rejected") {
+        return Ok(serde_json::json!({ "dataset_file_id": file.id, "status": file.status }));
+    }
+    ctx.db
+        .mark_file_processing(&ctx.scope, file.id)
+        .await
+        .map_err(retry("could not update the file status"))?;
+    let project = ProjectId(file.project_id);
+
+    // 1. Spool the quarantined upload to local disk, verifying its checksum.
+    let dir = tempfile::tempdir().map_err(retry("could not create a scratch directory"))?;
+    let input = dir.path().join("input");
+    let qkey = key(
+        &ctx,
+        project,
+        Zone::Quarantine,
+        &format!("uploads/{}/{}", file.upload_id, file.file_name),
+    )?;
+    let mut stream = storage
+        .get_stream(&qkey)
+        .await
+        .map_err(retry("could not read the uploaded file"))?;
+    let mut out = tokio::fs::File::create(&input)
+        .await
+        .map_err(retry("could not write the scratch file"))?;
+    let mut hasher = Sha256::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(retry("could not read the uploaded file"))?;
+        hasher.update(&chunk);
+        out.write_all(&chunk)
+            .await
+            .map_err(retry("could not write the scratch file"))?;
+    }
+    out.flush()
+        .await
+        .map_err(retry("could not write the scratch file"))?;
+    drop(out);
+    if hex::encode(hasher.finalize()) != file.sha256 {
+        return Err(JobError::permanent(
+            "the stored upload failed its integrity check",
+        ));
+    }
+    ctx.set_progress(0.1);
+
+    // 2. Detect and validate the format.
+    let (head, tail, len) = read_head_tail(&input)
+        .await
+        .map_err(retry("could not read the scratch file"))?;
+    let format = match detect::detect(&file.original_name, &head, &tail, len) {
+        Ok(f) => f,
+        Err(e) => return reject(&ctx, &file, &e.to_string()).await,
+    };
+
+    // 3. Parse to Arrow and write standardized Parquet (CPU-bound → blocking pool).
+    let parquet_path = dir.path().join("data.parquet");
+    let (inp, outp, scratch) = (
+        input.clone(),
+        parquet_path.clone(),
+        dir.path().to_path_buf(),
+    );
+    let converted =
+        tokio::task::spawn_blocking(move || convert::convert(format, &inp, &outp, &scratch))
+            .await
+            .map_err(retry("the conversion task failed"))?;
+    let converted = match converted {
+        Ok(c) => c,
+        Err(convert::ConvertError::Invalid(m)) => return reject(&ctx, &file, &m).await,
+        Err(e) => return Err(retry("conversion failed")(e)),
+    };
+    ctx.set_progress(0.6);
+
+    // 4. Bronze Parquet (mutable zone: a retry simply overwrites).
+    let bronze = key(
+        &ctx,
+        project,
+        Zone::Bronze,
+        &format!("files/{}/data.parquet", file.id),
+    )?;
+    storage
+        .put_stream(&bronze, file_stream(parquet_path.clone()), u64::MAX)
+        .await
+        .map_err(retry("could not store the Parquet file"))?;
+    ctx.set_progress(0.8);
+
+    // 5. Promote the original into the immutable raw zone, plus its manifest.
+    let raw = key(
+        &ctx,
+        project,
+        Zone::Raw,
+        &format!("files/{}/{}", file.id, file.file_name),
+    )?;
+    put_immutable_from_file(&storage, &raw, &input, file.size as u64).await?;
+    let schema = convert::schema_json(&converted.schema);
+    let manifest = serde_json::json!({
+        "manifest_version": 1,
+        "dataset_file_id": file.id,
+        "tenant_id": file.tenant_id,
+        "project_id": file.project_id,
+        "upload_id": file.upload_id,
+        "original_name": file.original_name,
+        "size": file.size,
+        "sha256": file.sha256,
+        "format": format.name(),
+        "uploaded_by": file.created_by,
+        "uploaded_at": file.created_at,
+        "ingested_at": chrono::Utc::now(),
+        "ingest_job_id": ctx.job.id,
+        "raw_key": raw.as_str(),
+        "bronze_key": bronze.as_str(),
+        "rows": converted.rows,
+        "columns": converted.schema.fields().len(),
+        "schema": schema,
+        "tool": format!("rdl-ingest {}", env!("CARGO_PKG_VERSION")),
+    });
+    let mkey = key(
+        &ctx,
+        project,
+        Zone::Raw,
+        &format!("files/{}/manifest.json", file.id),
+    )?;
+    match storage
+        .put(
+            &mkey,
+            Bytes::from(serde_json::to_vec_pretty(&manifest).unwrap_or_default()),
+        )
+        .await
+    {
+        Ok(_) | Err(StorageError::AlreadyExists) => {}
+        Err(e) => return Err(retry("could not store the manifest")(e)),
+    }
+
+    // 6. Ready.
+    let result = IngestResult {
+        format: format.name().into(),
+        raw_key: raw.as_str().into(),
+        bronze_key: bronze.as_str().into(),
+        row_count: converted.rows,
+        column_count: converted.schema.fields().len() as i32,
+        schema,
+    };
+    ctx.db
+        .mark_file_ready(&ctx.scope, file.id, &result)
+        .await
+        .map_err(retry("could not mark the file ready"))?;
+    Ok(serde_json::json!({
+        "dataset_file_id": file.id,
+        "status": "ready",
+        "format": result.format,
+        "rows": result.row_count,
+        "columns": result.column_count,
+    }))
+}

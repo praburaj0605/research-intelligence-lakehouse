@@ -40,7 +40,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-2.1 | Sign in and create personal workspace | DONE-V | — | `GET /v1/me` idempotent provisioning (dev HS256 tokens) |
 | US-2.2 | Create org tenant and invite members | IN_PROGRESS | — | Create org: DONE-V. Add existing user by email: DONE-V. **Remaining:** email invitations for new users |
 | US-2.3 | Roles and membership enforced on every API op | DONE-V | — | `authorize()` default-deny + `scope_for`; mutation-tested |
-| US-2.4 | Background jobs retain tenant/actor/project scope | TODO | JOB-1 | |
+| US-2.4 | Background jobs retain tenant/actor/project scope | DONE-V | — | Job row stores tenant/actor/project; worker rebuilds scope via `resolve_scope` at run time (revoked actors fail the job); mutation-tested |
 | US-2.5 | Isolation tests: metadata, storage, search, query, cache, AI memory | IN_PROGRESS | — | Metadata: DONE-V (11 DB + 1 API cross-route test). Others as those layers arrive |
 | ID-004 | Production OIDC: JWKS validation, key rotation, MFA via IdP | DONE-V | — | **Web DONE-V:** PKCE login via oidc-client-ts (sessionStorage, silent renew, callback, sign-out). **API DONE-V:** `auth.mode=oidc`, discovery, JWKS cache (TTL, rate-limited refresh, stale-key fallback), alg pinning per key, iss/aud/exp/nbf, `require_mfa` via amr; dev tokens refused outside dev/test. Validation against a real IdP is tracked in KI-006 |
 | ID-005 | Project-level membership and permissions | TODO | US-3.5 | Today: tenant-level roles only |
@@ -65,7 +65,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-4.6 | Standardized Parquet representation | TODO | US-4.3 |
 | US-4.7 | Ingestion manifest and provenance | TODO | US-4.3 |
 | STO-1 | RustFS integration, tenant-scoped prefixes, S3 compatibility tests | TODO | DG-6 |
-| JOB-1 | Durable job/workflow state machine (Postgres-backed), idempotency keys | TODO | — |
+| JOB-1 | Durable job/workflow state machine (Postgres-backed), idempotency keys | DONE-V | — |
 
 ## Epic 5: Profiling and catalog (M1)
 | ID | Item | Status | Depends |

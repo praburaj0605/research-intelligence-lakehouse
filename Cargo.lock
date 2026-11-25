@@ -1881,6 +1881,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdl-jobs"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rdl-core",
+ "rdl-db",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,14 +1,14 @@
 # Current Task
 _Last updated: 2026-11-25 (Session 2)_
 
-## Next: JOB-1, durable job state machine (M1 foundation)
-**Why next:** ingestion (Epic 4), profiling (Epic 5) and query jobs (Epic 6) all run asynchronously, and US-2.4 requires jobs to keep tenant, actor and project scope. Doc 02 §10 says to start with a database-backed state machine before adopting a workflow engine.
+## Next: STO-1 + DG-6, object storage layer and RustFS compatibility gate
+**Why next:** upload (US-4.1) and immutable originals (US-4.5) need tenant-scoped object storage. DG-6 must pass before relying on RustFS.
 
 **Scope**
-1. Migration `0003_jobs.sql`: `jobs` table (tenant_id, project_id, actor_id, kind, idempotency_key UNIQUE per tenant, status queued → running → succeeded | failed | cancelled, attempts, max_attempts, run_after, lease_owner, lease_expires_at, payload/result JSONB, error, timestamps). Forced RLS; a worker role that can claim jobs across tenants **only** through a SECURITY DEFINER claim function returning the job's scope.
-2. `rdl-jobs` crate: enqueue (idempotent), claim with `FOR UPDATE SKIP LOCKED` + lease, heartbeat, complete or fail with exponential backoff, cancel, lease-expiry recovery. Workers run handlers inside a `TenantScope` rebuilt from the job row.
-3. Audit events for enqueue, cancel and terminal failure.
-4. API: `GET /v1/tenants/{id}/jobs/{job_id}` (status and progress), `POST …/cancel`.
-5. Tests: idempotency, concurrent claim (no double execution), lease expiry and retry, backoff, tenant isolation of job rows, scope propagation to handlers, cancellation.
+1. `rdl-storage` crate on `object_store` (S3 backend with path-style addressing for RustFS; in-memory and local-filesystem backends for tests and dev).
+2. `TenantStore`: every key is built as `tenants/{tenant_id}/projects/{project_id}/{zone}/…` from a verified `TenantScope`. Callers never pass raw paths; zone enum per doc 02 §5 (raw, bronze, silver, gold, features, documents, artifacts); key-component validation (no `..`, no separators).
+3. Put/get/head/delete, multipart upload with SHA-256 computed while streaming, immutable writes for `raw/` (`PutMode::Create`).
+4. DG-6 suite (`crates/rdl-storage/tests/s3_compat.rs`), run against RustFS in a CI job when `RDL_TEST_S3_ENDPOINT` is set: put/get/head/list, multipart over 5 MiB, conditional create (immutability), range reads, delete, large-object checksum, prefix isolation. Same suite against in-memory and local backends everywhere.
+5. Record the DG-6 capability matrix in TECHNICAL_DECISIONS.
 
-**Then:** STO-1 + DG-6 (object_store S3 backend; compatibility suite against RustFS in CI) → US-4.1–4.7 upload and ingestion → US-5.x profiling.
+**Then:** US-4.1–4.7 upload sessions → ingestion job (CSV/XLSX/JSON/Parquet → Arrow → Parquet) using JOB-1 → US-5.1/5.2 profiling.

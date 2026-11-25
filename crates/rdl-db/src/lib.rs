@@ -5,12 +5,14 @@
 //! applies. Repositories also filter by tenant explicitly (defence in depth).
 
 pub mod audit;
+pub mod jobs;
 pub mod models;
 mod repo;
 #[cfg(feature = "testing")]
 pub mod testing;
 
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
+pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
 
 use rdl_core::{TenantScope, UserId};
@@ -28,6 +30,9 @@ pub enum DbError {
     Conflict(String),
     #[error("invalid input: {0}")]
     Invalid(String),
+    /// A worker tried to change a job whose lease it no longer holds.
+    #[error("job lease lost")]
+    LeaseLost,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
 }

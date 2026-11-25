@@ -6,6 +6,7 @@ use crate::{Db, MIGRATOR};
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 
 pub const APP_LOGIN_ROLE: &str = "rdl_api_test";
+pub const WORKER_LOGIN_ROLE: &str = "rdl_worker_test";
 
 fn admin_url() -> String {
     std::env::var("RDL_TEST_ADMIN_URL")
@@ -27,6 +28,8 @@ fn with_db(url: &str, db: &str, user: Option<&str>) -> String {
 
 pub struct TestDb {
     pub db: Db,
+    /// Connection as a worker login (member of rdl_app AND rdl_worker).
+    pub worker: Db,
     pub admin: Db,
     pub name: String,
 }
@@ -45,6 +48,10 @@ pub async fn test_db() -> TestDb {
         .execute(AssertSqlSafe(format!(
             "DO $$ BEGIN
                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_app') THEN CREATE ROLE rdl_app NOLOGIN NOBYPASSRLS; END IF;
+               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_worker') THEN CREATE ROLE rdl_worker NOLOGIN NOBYPASSRLS; END IF;
+               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{WORKER_LOGIN_ROLE}') THEN
+                 CREATE ROLE {WORKER_LOGIN_ROLE} LOGIN PASSWORD '{WORKER_LOGIN_ROLE}' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app, rdl_worker;
+               END IF;
                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_LOGIN_ROLE}') THEN
                  CREATE ROLE {APP_LOGIN_ROLE} LOGIN PASSWORD '{APP_LOGIN_ROLE}' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app;
                END IF;
@@ -58,5 +65,14 @@ pub async fn test_db() -> TestDb {
     MIGRATOR.run(admin.pool()).await.expect("migrations");
     let app_url = with_db(&admin_url, &name, Some(APP_LOGIN_ROLE));
     let db = Db::connect(&app_url, 5).await.expect("connect as app role");
-    TestDb { db, admin, name }
+    let worker_url = with_db(&admin_url, &name, Some(WORKER_LOGIN_ROLE));
+    let worker = Db::connect(&worker_url, 5)
+        .await
+        .expect("connect as worker role");
+    TestDb {
+        db,
+        worker,
+        admin,
+        name,
+    }
 }

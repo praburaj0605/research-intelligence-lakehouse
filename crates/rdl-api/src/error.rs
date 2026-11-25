@@ -31,6 +31,7 @@ impl From<DbError> for ApiError {
             DbError::NotFound => ApiError::NotFound,
             DbError::Conflict(m) => ApiError::Conflict(m),
             DbError::Invalid(m) => ApiError::Invalid(m),
+            DbError::LeaseLost => ApiError::Conflict("changed concurrently".into()),
             DbError::Sqlx(e) => ApiError::Internal(e.into()),
         }
     }

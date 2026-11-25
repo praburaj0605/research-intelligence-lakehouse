@@ -478,3 +478,132 @@ async fn audit_log_is_not_reachable_cross_tenant() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn job_status_and_cancellation_follow_ownership_and_roles() {
+    let s = state().await;
+    let (ta, tid, _, _) = setup(&s, "alice").await;
+    let (_, idb, _, _) = setup(&s, "bob").await;
+    let tr = token("rita");
+    call(&s, "GET", "/v1/me", Some(&tr), None).await;
+    call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&ta),
+        Some(json!({"email":"rita@example.org","role":"researcher"})),
+    )
+    .await;
+
+    // Rita (researcher) enqueues a job; Alice (tenant admin) enqueues another.
+    let tenant = rdl_core::TenantId(uuid::Uuid::parse_str(&tid).unwrap());
+    let rita = s.db.upsert_user("rita", None, None).await.unwrap();
+    let alice = s.db.upsert_user("alice", None, None).await.unwrap();
+    let rs =
+        s.db.resolve_scope(rdl_core::UserId(rita.id), tenant)
+            .await
+            .unwrap()
+            .unwrap();
+    let als =
+        s.db.resolve_scope(rdl_core::UserId(alice.id), tenant)
+            .await
+            .unwrap()
+            .unwrap();
+    let nj = |k: &str| rdl_db::NewJob {
+        kind: "ingest.file".into(),
+        idempotency_key: k.into(),
+        project_id: None,
+        payload: json!({}),
+        max_attempts: 3,
+    };
+    let (rj, _) = s.db.enqueue_job(&rs, nj("r1")).await.unwrap();
+    let (aj, _) = s.db.enqueue_job(&als, nj("a1")).await.unwrap();
+
+    let (st, job) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/jobs/{}", rj.id),
+        Some(&tr),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(job["status"], "queued");
+    assert!(
+        job.get("payload").is_none() && job.get("lease_owner").is_none(),
+        "internals not exposed: {job}"
+    );
+    let (_, list) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/jobs"),
+        Some(&tr),
+        None,
+    )
+    .await;
+    assert_eq!(list.as_array().unwrap().len(), 2);
+
+    // Researcher cannot cancel someone else's job, but can cancel their own.
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/jobs/{}/cancel", aj.id),
+            Some(&tr),
+            None
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (st, c) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/jobs/{}/cancel", rj.id),
+        Some(&tr),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (st, c["status"].as_str()),
+        (StatusCode::OK, Some("cancelled"))
+    );
+    // Admin can cancel anyone's.
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/jobs/{}/cancel", aj.id),
+            Some(&ta),
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    // Cross-tenant: 404.
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{idb}/jobs/{}", rj.id),
+            Some(&ta),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{tid}/jobs/{}", uuid::Uuid::now_v7()),
+            Some(&ta),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}

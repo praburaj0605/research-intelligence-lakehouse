@@ -81,3 +81,11 @@
 - `.github/workflows/ci.yml` `containers` job: lists published RustFS tags, `docker compose up --build`, runs `deploy/dev/smoke_test.py` (stdlib only: readiness, 401, provisioning, project create/read, audit trail, cross-user 404, OpenAPI, RustFS reachable), logs on failure, teardown.
 - First run found RustFS crashing with "File access denied" on a root-owned bind mount. Fixed with named volumes. RustFS pinned to 1.0.6 by digest.
 - Compose API service now sets `RDL_ENV=dev` and `RDL_AUTH__MODE=dev_hs256` explicitly.
+
+### JOB-1 + US-2.4: durable jobs with retained tenant scope (DONE-V)
+- `crates/rdl-db/migrations/0003_jobs.sql`: `jobs` table (idempotency key unique per tenant, status machine, attempts/max, run_after, lease owner/expiry, cancel flag, progress, bounded payload/result/error); composite FK to the tenant's own project (adds `UNIQUE (tenant_id, id)` on projects); forced tenant RLS plus `rdl_worker` policy (cross-tenant **queue** access only); CHECK that `running` ⇔ lease set.
+- `crates/rdl-db/src/jobs.rs`: idempotent `enqueue_job` (audited once), `get_job`, `list_jobs`, `cancel_job` (queued → cancelled; running → flagged; idempotent; audited); worker ops `claim_job` (`FOR UPDATE SKIP LOCKED`, lease), `heartbeat_job` (returns cancel flag), `complete_job`, `mark_job_cancelled`, `fail_job` (backoff 5 s·2ⁿ capped at 10 min; terminal failures audited in the job's tenant), `recover_expired_leases`. All worker writes fenced by `lease_owner` (`DbError::LeaseLost`).
+- `crates/rdl-jobs`: `Worker` (handler registry, `run_once`/`run`, re-resolves the actor's membership before running, heartbeat with progress, abort on cancel, panic → retry), `JobContext`, `JobError::{retryable, permanent}`.
+- API: `GET /v1/tenants/{id}/jobs`, `GET …/jobs/{job_id}`, `POST …/jobs/{job_id}/cancel` (owner, or `JobCancelAny` for tenant_admin/workspace_owner). Payload and lease internals are not serialized.
+- RBAC: `Action::JobRead`, `Action::JobCancelAny`.
+- Tests: `crates/rdl-jobs/tests/jobs.rs` (11: idempotency, scope propagation, backoff, permanent and exhausted failure, 4 concurrent workers × 30 jobs with no duplicates, lease expiry + fencing, queued and running cancellation, revoked actor, tenant isolation incl. worker role can't read tenant data, panic + progress), 1 API test, 1 RBAC unit test. Mutation-tested: fencing and actor re-validation.

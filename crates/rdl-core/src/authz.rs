@@ -62,6 +62,9 @@ pub enum Action {
     ProjectRead,
     ProjectUpdate,
     AuditRead,
+    JobRead,
+    /// Cancel any job in the tenant (owners can always cancel their own).
+    JobCancelAny,
 }
 
 impl Action {
@@ -76,6 +79,8 @@ impl Action {
             Action::ProjectRead => "project.read",
             Action::ProjectUpdate => "project.update",
             Action::AuditRead => "audit.read",
+            Action::JobRead => "job.read",
+            Action::JobCancelAny => "job.cancel_any",
         }
     }
 }
@@ -103,6 +108,8 @@ fn allows(role: Role, action: Action) -> bool {
                 | ProjectRead
                 | ProjectUpdate
                 | AuditRead
+                | JobRead
+                | JobCancelAny
         ),
         WorkspaceOwner => matches!(
             action,
@@ -112,18 +119,20 @@ fn allows(role: Role, action: Action) -> bool {
                 | ProjectCreate
                 | ProjectRead
                 | ProjectUpdate
+                | JobRead
+                | JobCancelAny
         ),
         ProjectOwner | Researcher => matches!(
             action,
-            TenantRead | WorkspaceRead | ProjectCreate | ProjectRead | ProjectUpdate
+            TenantRead | WorkspaceRead | ProjectCreate | ProjectRead | ProjectUpdate | JobRead
         ),
         Collaborator => matches!(
             action,
-            TenantRead | WorkspaceRead | ProjectRead | ProjectUpdate
+            TenantRead | WorkspaceRead | ProjectRead | ProjectUpdate | JobRead
         ),
-        DataSteward => matches!(action, TenantRead | WorkspaceRead | ProjectRead),
+        DataSteward => matches!(action, TenantRead | WorkspaceRead | ProjectRead | JobRead),
         Auditor => matches!(action, TenantRead | AuditRead),
-        ReadOnly => matches!(action, TenantRead | WorkspaceRead | ProjectRead),
+        ReadOnly => matches!(action, TenantRead | WorkspaceRead | ProjectRead | JobRead),
     }
 }
 
@@ -184,6 +193,19 @@ mod tests {
             let ok = authorize(r, Action::TenantManageMembers).is_ok();
             assert_eq!(ok, r == Role::TenantAdmin, "{r:?}");
         }
+    }
+
+    #[test]
+    fn only_admins_may_cancel_other_peoples_jobs() {
+        for r in ALL_ROLES {
+            let ok = authorize(r, Action::JobCancelAny).is_ok();
+            assert_eq!(
+                ok,
+                matches!(r, Role::TenantAdmin | Role::WorkspaceOwner),
+                "{r:?}"
+            );
+        }
+        assert!(authorize(Role::Auditor, Action::JobRead).is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use rdl_core::{Action, ProjectId, Role, TenantId, TenantScope, WorkspaceId, authorize};
 use rdl_db::{
-    AuditEvent, AuditRecord, NewProject, Outcome, Project, Tenant, TenantWithRole, Workspace,
+    AuditEvent, AuditRecord, Job, NewProject, Outcome, Project, Tenant, TenantWithRole, Workspace,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -34,6 +34,12 @@ pub fn router() -> Router<AppState> {
             get(get_project),
         )
         .route("/v1/tenants/{tenant_id}/audit", get(list_audit))
+        .route("/v1/tenants/{tenant_id}/jobs", get(list_jobs))
+        .route("/v1/tenants/{tenant_id}/jobs/{job_id}", get(get_job))
+        .route(
+            "/v1/tenants/{tenant_id}/jobs/{job_id}/cancel",
+            post(cancel_job),
+        )
 }
 
 #[utoipa::path(get, path = "/readyz", tag = "health", security(()), responses((status = 200, description = "Database reachable"), (status = 503, description = "Not ready")))]
@@ -281,13 +287,48 @@ async fn list_audit(
     }))
 }
 
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/jobs", tag = "jobs", params(("tenant_id" = Uuid, Path, description = "Tenant id")), responses((status = 200, body = [Job]), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody)))]
+async fn list_jobs(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<Job>>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::JobRead).await?;
+    Ok(Json(s.db.list_jobs(&scope, 50).await?))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/jobs/{job_id}", tag = "jobs", params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("job_id" = Uuid, Path, description = "Job id")), responses((status = 200, body = Job), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody)))]
+async fn get_job(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, job_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Job>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::JobRead).await?;
+    Ok(Json(s.db.get_job(&scope, job_id).await?))
+}
+
+/// Cancel a job. Its owner may always cancel it; others need `JobCancelAny`.
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/jobs/{job_id}/cancel", tag = "jobs", params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("job_id" = Uuid, Path, description = "Job id")), responses((status = 200, description = "Cancelled, or flagged for cancellation if running", body = Job), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody)))]
+async fn cancel_job(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, job_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Job>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::JobRead).await?;
+    let job = s.db.get_job(&scope, job_id).await?;
+    if job.actor_id != u.user_id.as_uuid() {
+        scope_for(&s, &u, tenant_id, Action::JobCancelAny).await?;
+    }
+    Ok(Json(s.db.cancel_job(&scope, job_id).await?))
+}
+
 /// OpenAPI 3.1 contract for the HTTP API (US-1.1). Served at `/openapi.json`
 /// and committed as `docs/api/openapi.json`; a test fails if they drift.
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "Research Intelligence Lakehouse API", description = "Multi-tenant research data platform API."),
     paths(readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
-          list_projects, create_project, get_project, list_audit),
+          list_projects, create_project, get_project, list_audit, list_jobs, get_job, cancel_job),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

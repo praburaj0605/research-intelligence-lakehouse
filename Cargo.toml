@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/rdl-core", "crates/rdl-db", "crates/rdl-api"]
+members = ["crates/rdl-core", "crates/rdl-db", "crates/rdl-jobs", "crates/rdl-api"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ rust-version = "1.97"
 [workspace.dependencies]
 rdl-core = { path = "crates/rdl-core" }
 rdl-db = { path = "crates/rdl-db" }
+rdl-jobs = { path = "crates/rdl-jobs" }
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["macros"] }
 config = { version = "0.15.27", default-features = false, features = ["toml"] }

@@ -379,7 +379,10 @@ async fn revoked_access_stops_queued_work() {
         t.db.upsert_user("bob", Some("bob@example.org"), None)
             .await
             .unwrap();
-    t.db.add_member_by_email(&admin_scope, "bob@example.org", Role::Researcher)
+    t.db.invite_member(&admin_scope, "bob@example.org", Role::Researcher)
+        .await
+        .unwrap();
+    t.db.accept_invitations(UserId(bob.id), "bob@example.org", None)
         .await
         .unwrap();
     let bob_scope =

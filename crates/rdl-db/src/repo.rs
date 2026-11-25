@@ -185,25 +185,46 @@ impl Db {
         }))
     }
 
-    /// Add an existing user (by email) to the tenant in scope.
-    pub async fn add_member_by_email(
+    /// Invite someone by email (US-2.2, KI-009). The result is the same
+    /// whether or not the email has an account, so callers cannot probe for
+    /// registered users. Re-inviting replaces the pending role. Invitations
+    /// expire after 14 days.
+    pub async fn invite_member(
         &self,
         scope: &TenantScope,
         email: &str,
         role: Role,
-    ) -> DbResult<UserId> {
+    ) -> DbResult<()> {
         if role == Role::PlatformAdmin {
             return Err(DbError::Invalid("role".into()));
         }
-        let user_id: Option<Uuid> =
-            sqlx::query_scalar("SELECT id FROM users WHERE lower(email) = lower($1)")
-                .bind(email)
-                .fetch_optional(self.pool())
-                .await?;
-        let user_id = UserId(user_id.ok_or(DbError::NotFound)?);
+        let email = email.trim().to_lowercase();
+        let valid = email.len() <= 320
+            && email.split_once('@').is_some_and(|(l, d)| {
+                !l.is_empty() && d.contains('.') && !d.starts_with('.') && !d.ends_with('.')
+            })
+            && !email.contains(char::is_whitespace);
+        if !valid {
+            return Err(DbError::Invalid("email".into()));
+        }
         let mut tx = self.tenant_tx(scope).await?;
-        insert_membership(&mut tx, scope.tenant_id, user_id, role).await?;
-        let ev = AuditEvent::success("membership.add", "user", user_id.as_uuid())
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO invitations (id, tenant_id, email, role, invited_by, expires_at)
+             VALUES ($1, $2, $3, $4, $5, now() + interval '14 days')
+             ON CONFLICT (tenant_id, email) WHERE accepted_at IS NULL
+             DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by, expires_at = EXCLUDED.expires_at
+             RETURNING id",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(&email)
+        .bind(role.as_str())
+        .bind(scope.actor.as_uuid())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        // The email is personal data: the audit records the invitation id and role only.
+        let ev = AuditEvent::success("invitation.create", "invitation", id)
             .with_metadata(serde_json::json!({ "role": role.as_str() }));
         audit::record(
             &mut tx,
@@ -213,7 +234,66 @@ impl Db {
         )
         .await?;
         tx.commit().await?;
-        Ok(user_id)
+        Ok(())
+    }
+
+    /// Accept pending invitations addressed to `verified_email` (optionally
+    /// only for one tenant). Callers must pass an email the identity provider
+    /// has verified. Returns the number of tenants joined.
+    pub async fn accept_invitations(
+        &self,
+        user: UserId,
+        verified_email: &str,
+        only: Option<TenantId>,
+    ) -> DbResult<usize> {
+        let email = verified_email.trim().to_lowercase();
+        let mut tx = self.user_tx(user).await?;
+        sqlx::query("SELECT set_config('app.user_email', $1, true)")
+            .bind(&email)
+            .execute(&mut *tx)
+            .await?;
+        let pending: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+            "SELECT id, tenant_id, role FROM invitations
+              WHERE email = $1 AND accepted_at IS NULL AND expires_at > now() AND ($2::uuid IS NULL OR tenant_id = $2)
+              ORDER BY created_at",
+        )
+        .bind(&email)
+        .bind(only.map(|t| t.as_uuid()))
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut joined = 0;
+        for (inv, tenant, role) in pending {
+            set_context(&mut tx, Some(tenant), Some(user.as_uuid())).await?;
+            sqlx::query("SELECT set_config('app.user_email', $1, true)")
+                .bind(&email)
+                .execute(&mut *tx)
+                .await?;
+            let added = sqlx::query(
+                "INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            )
+            .bind(tenant)
+            .bind(user.as_uuid())
+            .bind(&role)
+            .execute(&mut *tx)
+            .await
+            .map_err(DbError::from_sqlx)?
+            .rows_affected();
+            sqlx::query(
+                "UPDATE invitations SET accepted_at = now(), accepted_by = $2 WHERE id = $1",
+            )
+            .bind(inv)
+            .bind(user.as_uuid())
+            .execute(&mut *tx)
+            .await?;
+            if added > 0 {
+                let ev = AuditEvent::success("membership.accept", "invitation", inv)
+                    .with_metadata(serde_json::json!({ "role": role }));
+                audit::record(&mut tx, tenant, user.as_uuid(), &ev).await?;
+                joined += 1;
+            }
+        }
+        tx.commit().await?;
+        Ok(joined)
     }
 
     pub async fn create_workspace(&self, scope: &TenantScope, name: &str) -> DbResult<Workspace> {

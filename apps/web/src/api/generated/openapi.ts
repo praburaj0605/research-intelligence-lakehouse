@@ -655,8 +655,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Member added */
-            201: {
+            /** @description Invitation recorded; accepted when the person signs in with this verified email */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

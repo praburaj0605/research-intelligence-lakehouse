@@ -35,6 +35,9 @@ pub struct Claims {
     /// Authentication methods (RFC 8176), used for `require_mfa`.
     #[serde(default)]
     pub amr: Vec<String>,
+    /// OIDC `email_verified`. Invitations are only accepted for verified emails.
+    #[serde(default)]
+    pub email_verified: bool,
 }
 
 pub enum Authenticator {
@@ -105,9 +108,14 @@ impl Authenticator {
 
     pub async fn verify(&self, token: &str) -> Result<Claims, ApiError> {
         match self {
-            Authenticator::DevHs256 { key, validation } => decode::<Claims>(token, key, validation)
-                .map(|d| d.claims)
-                .map_err(|_| ApiError::Unauthorized),
+            Authenticator::DevHs256 { key, validation } => {
+                // Dev tokens come from our own tool; their email counts as verified.
+                let mut c = decode::<Claims>(token, key, validation)
+                    .map(|d| d.claims)
+                    .map_err(|_| ApiError::Unauthorized)?;
+                c.email_verified = c.email.is_some();
+                Ok(c)
+            }
             Authenticator::Oidc {
                 jwks,
                 issuer,
@@ -169,6 +177,8 @@ pub fn mint_dev_token(secret: &str, claims: &DevClaims<'_>) -> anyhow::Result<St
 pub struct AuthUser {
     pub user_id: UserId,
     pub subject: String,
+    /// Present only when the identity provider verified the email.
+    pub verified_email: Option<String>,
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -187,7 +197,15 @@ impl FromRequestParts<AppState> for AuthUser {
             .strip_prefix("Bearer ")
             .ok_or(ApiError::Unauthorized)?;
         let claims = state.auth.verify(token).await?;
-        let (email, name) = (claims.email.as_deref(), claims.name.as_deref());
+        // Only a verified email is stored: the users.email column is unique,
+        // so storing unverified addresses would let anyone squat someone
+        // else's email and lock them out.
+        let email = if claims.email_verified {
+            claims.email.as_deref()
+        } else {
+            None
+        };
+        let name = claims.name.as_deref();
         let user_id = match state.users.get(&claims.sub, email, name) {
             Some(id) => id,
             None => {
@@ -196,9 +214,15 @@ impl FromRequestParts<AppState> for AuthUser {
                 UserId(user.id)
             }
         };
+        let verified_email = if claims.email_verified {
+            claims.email.clone()
+        } else {
+            None
+        };
         Ok(AuthUser {
             user_id,
             subject: claims.sub,
+            verified_email,
         })
     }
 }

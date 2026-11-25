@@ -243,7 +243,7 @@ async fn roles_are_enforced_on_every_operation() {
         Some(json!({"email":"rita@example.org","role":"read_only"})),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(st, StatusCode::ACCEPTED);
 
     // Read-only can read...
     assert_eq!(
@@ -410,7 +410,8 @@ async fn audit_log_endpoint_records_actions_denials_and_request_ids() {
         vec![
             ("audit.read", "denied"),
             ("project.create", "denied"),
-            ("membership.add", "success"),
+            ("membership.accept", "success"),
+            ("invitation.create", "success"),
             ("project.create", "success"),
             ("workspace.create", "success"),
             ("tenant.create", "success"),
@@ -444,7 +445,7 @@ async fn audit_log_endpoint_records_actions_denials_and_request_ids() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{p2}");
-    assert_eq!(p2["events"].as_array().unwrap().len(), 2);
+    assert_eq!(p2["events"].as_array().unwrap().len(), 3);
     assert!(p2["next_before"].is_null());
     assert_eq!(
         call(
@@ -494,6 +495,7 @@ async fn job_status_and_cancellation_follow_ownership_and_roles() {
         Some(json!({"email":"rita@example.org","role":"researcher"})),
     )
     .await;
+    call(&s, "GET", "/v1/me", Some(&tr), None).await; // accepts the invitation
 
     // Rita (researcher) enqueues a job; Alice (tenant admin) enqueues another.
     let tenant = rdl_core::TenantId(uuid::Uuid::parse_str(&tid).unwrap());
@@ -640,4 +642,99 @@ async fn user_row_is_not_rewritten_on_every_request() {
             .await
             .unwrap();
     assert_eq!(email.as_deref(), Some("alice@new.example"));
+}
+
+#[tokio::test]
+async fn inviting_does_not_reveal_whether_an_email_has_an_account() {
+    let s = state().await;
+    let (ta, tid, _, pid) = setup(&s, "alice").await;
+    let known = token("known");
+    call(&s, "GET", "/v1/me", Some(&known), None).await;
+    let r1 = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&ta),
+        Some(json!({"email":"known@example.org","role":"researcher"})),
+    )
+    .await;
+    let r2 = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&ta),
+        Some(json!({"email":"newcomer@example.org","role":"researcher"})),
+    )
+    .await;
+    assert_eq!(r1, r2, "identical response for existing and unknown emails");
+    assert_eq!(r1.0, StatusCode::ACCEPTED);
+    // Inviting an existing member again is also indistinguishable.
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/members"),
+            Some(&ta),
+            Some(json!({"email":"alice@example.org","role":"read_only"}))
+        )
+        .await,
+        r1
+    );
+    // The audit log shows the same event type for both and no email addresses.
+    let (_, audit) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&ta),
+        None,
+    )
+    .await;
+    let text = audit.to_string();
+    assert!(
+        !text.contains("@example.org"),
+        "emails must not be in the audit log"
+    );
+    let invites = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["action"] == "invitation.create")
+        .count();
+    assert_eq!(invites, 3);
+    // The newcomer signs up later and gets access on first sign-in.
+    let newcomer = token("newcomer");
+    let (_, me) = call(&s, "GET", "/v1/me", Some(&newcomer), None).await;
+    assert!(
+        me["tenants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == tid.as_str() && t["role"] == "researcher"),
+        "{me}"
+    );
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{tid}/projects/{pid}"),
+            Some(&newcomer),
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    // Bad input is still rejected.
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/members"),
+            Some(&ta),
+            Some(json!({"email":"not-an-email","role":"researcher"}))
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 }

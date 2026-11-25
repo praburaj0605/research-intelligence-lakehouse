@@ -254,43 +254,102 @@ async fn personal_tenant_provisioning_is_idempotent_and_concurrent_safe() {
 }
 
 #[tokio::test]
-async fn members_added_by_email_get_scoped_access() {
+async fn invitations_are_accepted_only_by_the_verified_invitee() {
     let t = test_db().await;
     let a = fixture(&t.db, "alice").await;
     let dave =
         t.db.upsert_user("dave", Some("Dave@Example.org"), None)
             .await
             .unwrap();
+    let eve =
+        t.db.upsert_user("eve", Some("eve@example.org"), None)
+            .await
+            .unwrap();
     let sa = t.db.resolve_scope(a.user, a.tenant).await.unwrap().unwrap();
-    t.db.add_member_by_email(&sa, "dave@example.org", Role::ReadOnly)
+    // Existing and unknown emails behave identically.
+    t.db.invite_member(&sa, " Dave@Example.org ", Role::ReadOnly)
         .await
         .unwrap();
+    t.db.invite_member(&sa, "nobody@example.org", Role::Researcher)
+        .await
+        .unwrap();
+    // Re-inviting replaces the pending role instead of failing.
+    t.db.invite_member(&sa, "dave@example.org", Role::Researcher)
+        .await
+        .unwrap();
+    assert!(
+        t.db.resolve_scope(UserId(dave.id), a.tenant)
+            .await
+            .unwrap()
+            .is_none(),
+        "not a member until accepted"
+    );
+    // Someone else cannot claim Dave's invitation.
+    assert_eq!(
+        t.db.accept_invitations(UserId(eve.id), "eve@example.org", None)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(
+        t.db.resolve_scope(UserId(eve.id), a.tenant)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // Dave accepts with his verified email; once only.
+    assert_eq!(
+        t.db.accept_invitations(UserId(dave.id), "dave@example.org", None)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        t.db.accept_invitations(UserId(dave.id), "dave@example.org", None)
+            .await
+            .unwrap(),
+        0
+    );
     let sd =
         t.db.resolve_scope(UserId(dave.id), a.tenant)
             .await
             .unwrap()
             .unwrap();
-    assert_eq!(sd.role, Role::ReadOnly);
+    assert_eq!(sd.role, Role::Researcher);
     assert_eq!(
         t.db.get_project(&sd, a.project).await.unwrap().id,
         a.project.as_uuid()
     );
-    // Duplicate membership is a conflict; unknown email is not found.
+    // An invitee only ever sees invitations addressed to them.
+    let mut tx = t.db.user_tx(UserId(eve.id)).await.unwrap();
+    sqlx::query("SELECT set_config('app.user_email', 'eve@example.org', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM invitations")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    drop(tx);
+    // Validation.
     assert!(matches!(
-        t.db.add_member_by_email(&sa, "dave@example.org", Role::Researcher)
-            .await,
-        Err(DbError::Conflict(_))
-    ));
-    assert!(matches!(
-        t.db.add_member_by_email(&sa, "nobody@example.org", Role::Researcher)
-            .await,
-        Err(DbError::NotFound)
-    ));
-    assert!(matches!(
-        t.db.add_member_by_email(&sa, "dave@example.org", Role::PlatformAdmin)
+        t.db.invite_member(&sa, "dave@example.org", Role::PlatformAdmin)
             .await,
         Err(DbError::Invalid(_))
     ));
+    for bad in ["", "no-at-sign", "@example.org", "a@b", "a b@example.org"] {
+        assert!(
+            matches!(
+                t.db.invite_member(&sa, bad, Role::Researcher).await,
+                Err(DbError::Invalid(_))
+            ),
+            "{bad:?}"
+        );
+    }
+    // Audit: invitation ids and roles, never the email address.
+    let log = serde_json::to_string(&t.db.list_audit(&sa, 50, None).await.unwrap()).unwrap();
+    assert!(!log.to_lowercase().contains("@example.org"));
 }
 
 #[tokio::test]

@@ -369,3 +369,77 @@ async fn dev_tokens_are_rejected_in_oidc_mode() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn invitations_need_a_verified_email_from_the_identity_provider() {
+    let (r1, _, _) = keys();
+    let idp = start_idp(vec![jwk(r1, true)]).await;
+    let s = oidc_state(&idp, |_| {}).await;
+    let mut admin = claims(&idp, "oidc|alice");
+    admin["email_verified"] = json!(true);
+    let at = sign(r1, Algorithm::RS256, admin);
+    let (_, t) = call(
+        &s,
+        "POST",
+        "/v1/tenants",
+        Some(&at),
+        Some(json!({"name":"Lab"})),
+    )
+    .await;
+    let tid = t["id"].as_str().unwrap().to_string();
+    let (st, _) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&at),
+        Some(json!({"email":"bob@uni.example","role":"researcher"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+
+    // An account claiming bob's address without verification gets nothing.
+    let unverified = sign(r1, Algorithm::RS256, claims(&idp, "oidc|mallory"));
+    let mut c = claims(&idp, "oidc|mallory");
+    c["email"] = json!("bob@uni.example");
+    let mallory = sign(r1, Algorithm::RS256, c);
+    let (_, me) = call(&s, "GET", "/v1/me", Some(&mallory), None).await;
+    assert!(
+        me["tenants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x["id"] != tid.as_str()),
+        "{me}"
+    );
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{tid}/workspaces"),
+            Some(&mallory),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let _ = unverified;
+
+    // The real bob, verified by the IdP, joins.
+    let mut b = claims(&idp, "oidc|bob");
+    b["email"] = json!("Bob@Uni.Example");
+    b["email_verified"] = json!(true);
+    let bob = sign(r1, Algorithm::RS256, b);
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{tid}/workspaces"),
+            Some(&bob),
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+}

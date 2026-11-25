@@ -166,8 +166,8 @@
           "required": true
         },
         "responses": {
-          "201": {
-            "description": "Member added"
+          "202": {
+            "description": "Invitation recorded; accepted when the person signs in with this verified email"
           },
           "401": {
             "description": "Missing or invalid token",

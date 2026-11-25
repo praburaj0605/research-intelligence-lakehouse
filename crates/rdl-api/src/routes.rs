@@ -58,7 +58,18 @@ pub(crate) async fn scope_for(
     tenant: Uuid,
     action: Action,
 ) -> ApiResult<TenantScope> {
-    let Some(scope) = s.db.resolve_scope(u.user_id, TenantId(tenant)).await? else {
+    let mut found = s.db.resolve_scope(u.user_id, TenantId(tenant)).await?;
+    if found.is_none()
+        && let Some(email) = u.verified_email.as_deref()
+        && s.db
+            .accept_invitations(u.user_id, email, Some(TenantId(tenant)))
+            .await?
+            > 0
+    {
+        // First visit after being invited: the invitation was just accepted.
+        found = s.db.resolve_scope(u.user_id, TenantId(tenant)).await?;
+    }
+    let Some(scope) = found else {
         // Not a member: nothing may be written into that tenant's log, so the
         // probe goes to the security log instead (KI-013).
         tracing::warn!(target: "security", actor = %u.user_id, tenant = %tenant, action = action.as_str(), "tenant access denied: not a member");
@@ -90,6 +101,9 @@ pub struct MeResponse {
 
 #[utoipa::path(get, path = "/v1/me", tag = "identity", responses((status = 200, body = MeResponse), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody)))]
 async fn me(State(s): State<AppState>, u: AuthUser) -> ApiResult<Json<MeResponse>> {
+    if let Some(email) = u.verified_email.as_deref() {
+        s.db.accept_invitations(u.user_id, email, None).await?;
+    }
     let personal = s.db.ensure_personal_tenant(u.user_id).await?;
     let tenants = s.db.list_my_tenants(u.user_id).await?;
     Ok(Json(MeResponse {
@@ -131,7 +145,7 @@ pub struct AddMember {
     role: String,
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/members", tag = "tenants", params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = AddMember, responses((status = 201, description = "Member added"), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody), (status = 409, description = "Already exists", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/members", tag = "tenants", params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = AddMember, responses((status = 202, description = "Invitation recorded; accepted when the person signs in with this verified email"), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody), (status = 409, description = "Already exists", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
 async fn add_member(
     State(s): State<AppState>,
     u: AuthUser,
@@ -140,8 +154,9 @@ async fn add_member(
 ) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     let role = Role::parse(&b.role).ok_or_else(|| ApiError::Invalid("unknown role".into()))?;
-    s.db.add_member_by_email(&scope, &b.email, role).await?;
-    Ok(StatusCode::CREATED)
+    s.db.invite_member(&scope, &b.email, role).await?;
+    // Same answer whether or not the email has an account (KI-009).
+    Ok(StatusCode::ACCEPTED)
 }
 
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/workspaces", tag = "workspaces", params(("tenant_id" = Uuid, Path, description = "Tenant id")), responses((status = 200, body = [Workspace]), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody)))]

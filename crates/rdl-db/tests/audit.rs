@@ -148,7 +148,10 @@ async fn denied_events_and_member_changes_are_recorded() {
         t.db.upsert_user("bob", Some("bob@example.org"), None)
             .await
             .unwrap();
-    t.db.add_member_by_email(&s, "bob@example.org", Role::ReadOnly)
+    t.db.invite_member(&s, "bob@example.org", Role::ReadOnly)
+        .await
+        .unwrap();
+    t.db.accept_invitations(UserId(bob.id), "bob@example.org", None)
         .await
         .unwrap();
     let sb =
@@ -171,8 +174,9 @@ async fn denied_events_and_member_changes_are_recorded() {
     let log = t.db.list_audit(&s, 10, None).await.unwrap();
     assert_eq!(log[0].outcome, "denied");
     assert_eq!(log[0].actor_id, Some(bob.id));
-    assert_eq!(log[1].action, "membership.add");
+    assert_eq!(log[1].action, "membership.accept");
     assert_eq!(log[1].metadata["role"], "read_only");
+    assert_eq!(log[2].action, "invitation.create");
 }
 
 #[tokio::test]

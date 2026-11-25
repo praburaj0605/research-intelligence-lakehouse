@@ -58,3 +58,28 @@ DG-6 matrix for RustFS 1.0.6 (digest `ee717072…`), verified in CI:
 | Lifecycle, IAM-scoped credentials, backup/restore | ⏳ not yet tested |
 
 Accepted for the data path; the open rows must pass before the pilot (M7).
+
+**TD-018: Iceberg-Rust is the table writer for silver/gold (DG-1 passed).** Spike: `spikes/dg1-iceberg` (9 capability tests; CI workflow `dg1-spike.yml` runs them on every catalog × storage pair).
+Pinned: `iceberg`, `iceberg-catalog-sql`, `iceberg-datafusion`, `iceberg-storage-opendal` (feature `opendal-s3`) all `=0.11.0`; these bring Arrow/Parquet 58.4, DataFusion 54.2, sqlx 0.8.6.
+
+| # | Capability | Memory catalog + local FS | SQL catalog (Postgres 16) + local FS | S3 (RustFS 1.0.6), both catalogs, CI run 45671708240 |
+|---|---|---|---|---|
+| C1 | Namespace per tenant/project (flat `t_{id}__p_{tag}`), create table, list | ✅ | ✅ | ✅ |
+| C2 | Append via DataFusion `INSERT INTO`, read back with SQL filters | ✅ | ✅ | ✅ |
+| C3 | Snapshot list, time travel by snapshot id (scan API and snapshot-pinned DataFusion provider) | ✅ | ✅ | ✅ |
+| C4 | Schema evolution (add optional column); old rows read as NULL | ✅ | ✅ | ✅ |
+| C5 | Identity-partitioned write, one file per partition, partition pruning in planning | ✅ | ✅ | ✅ |
+| C6 | Expire snapshots (retain last N); current data intact | ✅ | ✅ | ✅ |
+| C7 | Two concurrent DataFusion appends: both land, no lost or duplicated rows | ✅ | ✅ | ✅ |
+| C8 | Catalog survives restart (new catalog instance sees table + snapshots) | n/a | ✅ | ✅ (SQL catalog) |
+| C9 | Commit from a stale base rebases; the earlier writer's change is kept | ✅ | ✅ | ✅ |
+
+Mutation checks: removing the snapshot pin (C3) and the expiry policy (C6) both fail their tests.
+
+Findings that shape the design:
+1. **SQL catalog bootstrap isn't concurrency-safe.** It runs `CREATE TABLE IF NOT EXISTS` when it loads, and parallel first loads hit a `pg_type` unique violation. The product must create the catalog tables in a migration and never at runtime.
+2. **There's no public "add existing Parquet files" API** (`parquet_files_to_data_files` is `pub(crate)`). Data reaches Iceberg tables through iceberg's own writer: DataFusion `INSERT` or the `ParquetWriter` → `fast_append` path.
+3. **Version split.** The product uses Arrow/Parquet 60 and iceberg needs 58. Both resolve in one workspace, and so do sqlx 0.8 and 0.9 (verified with a resolve-only check; there's no `links` conflict). Decision: confine all iceberg, Arrow 58 and DataFusion 54 code to one new crate, `rdl-lake`. Bronze stays plain immutable Parquet written by `rdl-ingest` (Arrow 60). The two crates exchange object-store paths, never Arrow types. Converge on one Arrow version when iceberg-rust upgrades (KI-019).
+4. **The catalog isn't a tenant boundary.** The SQL catalog has no RLS and no per-namespace auth. Tenant isolation stays in the API: namespaces are derived from `TenantScope` only, and the query layer registers only the caller's tables (DG-5). DG-4 decides whether a REST catalog with credential vending replaces this.
+
+Fallback (versioned Parquet with our own snapshot manifest) is **not needed**. Accepted.

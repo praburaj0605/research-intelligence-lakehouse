@@ -110,7 +110,7 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 ## Decision gates (doc 02 §13): must pass before dependent work
 | ID | Gate | Status |
 |----|------|--------|
-| DG-1 | Iceberg Rust capability matrix (write, commit, schema evolution, maintenance, catalog), version pin | TODO |
+| DG-1 | Iceberg Rust capability matrix (write, commit, schema evolution, maintenance, catalog), version pin | DONE: passed, Iceberg-Rust 0.11 adopted (TD-018) |
 | DG-2 | Python/R statistical worker contract (Arrow/Parquet) | TODO |
 | DG-3 | RisingWave excluded from MVP unless a pilot needs it | DONE-V (decision recorded, TD-013) |
 | DG-4 | Iceberg REST catalog selection | TODO |

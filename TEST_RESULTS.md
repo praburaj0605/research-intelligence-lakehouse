@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 4, 2026-11-25: DG-1 spike (`spikes/dg1-iceberg`, Rust 1.97.0, PostgreSQL 16)
+| Configuration | Command | Result |
+|---|---|---|
+| Memory catalog + local FS | `cargo test` | 9 passed / 0 failed |
+| SQL catalog (Postgres) + local FS, fresh DB | `DG1_SQL_URL=… cargo test` | 7 passed / 1 failed: c02 hit a `pg_type` unique violation from the parallel catalog bootstrap (finding, KI-020) |
+| SQL catalog (Postgres) + local FS, bootstrapped | same, 3 runs | 8 passed / 0 failed each run (before C9 was added), then C9 passed on both catalogs |
+| Mutation: snapshot pin removed (C3), expiry removed (C6) | `cargo test` | C3 and C6 FAILED, as expected. Restored: 9/9 |
+| fmt / clippy | `cargo fmt`, `cargo clippy --tests` | clean |
+| CI run 45671708240 (`dg1-spike.yml`) | memory+FS, SQL+FS, memory+S3 (RustFS 1.0.6), SQL+S3 | 9 passed / 0 failed in each of the four configurations (C8 skips itself on the memory catalog). Main `ci` run 45671708225: green |
+
 ## Session 1, 2026-11-25 (cloud workspace: Rust 1.97.0, PostgreSQL 16.15, Node 22.23.5, pnpm 10.28.0)
 | Suite | Command | Result |
 |-------|---------|--------|

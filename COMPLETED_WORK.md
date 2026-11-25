@@ -1,5 +1,12 @@
 # Completed Work
 
+## Session 4, 2026-11-25
+### DG-1: Iceberg-Rust capability matrix (passed)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| DG-1 | `spikes/dg1-iceberg` (standalone workspace, pinned iceberg 0.11.0 crates): C1 namespaces, C2 DataFusion INSERT/SELECT, C3 time travel, C4 schema evolution, C5 partitioning + pruning, C6 snapshot expiry, C7 concurrent appends, C8 catalog persistence, C9 stale-base rebase | 9/9 locally on the memory catalog and on the SQL catalog (Postgres 16); 2 mutation checks fail as expected; `.github/workflows/dg1-spike.yml` adds S3 (RustFS) |
+| Decision | TD-018 (adopt Iceberg-Rust in an isolated `rdl-lake` crate), KI-019 (two Arrow versions), KI-020 (catalog bootstrap race) | Resolve-only check that iceberg 0.11 and the product's sqlx 0.9 and Arrow 60 coexist |
+
 ## Session 1, 2026-11-25
 ### Bootstrap (BL-000, BL-001, BL-002)
 - Created the repo and the 9 state files. Converted the 6 spec .docx files to `docs/specs/*.md` with pandoc.

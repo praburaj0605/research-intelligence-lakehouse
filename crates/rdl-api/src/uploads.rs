@@ -1,0 +1,319 @@
+//! Resumable uploads (US-4.1, 4.2, 4.5, 4.7).
+//!
+//! 1. `POST /v1/tenants/{t}/projects/{p}/uploads` opens a session.
+//! 2. `PUT  /v1/tenants/{t}/uploads/{u}/parts/{n}` stores part *n* (≤ 16 MiB).
+//!    Each part is checksummed; a failed part is simply sent again.
+//! 3. `POST /v1/tenants/{t}/uploads/{u}/complete` streams the parts, in
+//!    order, into one immutable quarantine object (SHA-256 computed on the
+//!    way), records the dataset file and enqueues its ingestion job.
+
+use crate::AppState;
+use crate::auth::AuthUser;
+use crate::error::{ApiError, ApiResult};
+use crate::routes::scope_for;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use bytes::Bytes;
+use futures::StreamExt;
+use rdl_core::{Action, ProjectId, TenantScope};
+use rdl_db::{DatasetFile, Job, UploadPart, UploadSession};
+use rdl_storage::{ObjectKey, StorageError, Zone, sanitize_file_name};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// Largest accepted part. Clients should send 8 MiB parts.
+pub const MAX_PART_BYTES: usize = 16 * 1024 * 1024;
+pub const RECOMMENDED_PART_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_PARTS: i32 = 10_000;
+pub const INGEST_JOB_KIND: &str = "ingest.file";
+
+/// Routes with a large body limit (parts) and the rest of the upload API.
+pub fn part_router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/v1/tenants/{tenant_id}/uploads/{upload_id}/parts/{part_number}",
+            put(put_part),
+        )
+        // axum's own 2 MB extractor default would silently cap parts; the
+        // tower-http RequestBodyLimitLayer in `app()` enforces MAX_PART_BYTES.
+        .layer(axum::extract::DefaultBodyLimit::disable())
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/uploads",
+            post(create_upload),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/uploads/{upload_id}/complete",
+            post(complete_upload),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/uploads/{upload_id}",
+            delete(abort_upload),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/files",
+            get(list_files),
+        )
+        .route("/v1/tenants/{tenant_id}/files/{file_id}", get(get_file))
+}
+
+fn staging_key(scope: &TenantScope, s: &UploadSession, n: i32) -> ApiResult<ObjectKey> {
+    ObjectKey::new(
+        scope,
+        ProjectId(s.project_id),
+        Zone::Staging,
+        &format!("uploads/{}/part-{n:05}", s.id),
+    )
+    .map_err(|e| ApiError::Internal(e.into()))
+}
+
+fn quarantine_key(scope: &TenantScope, s: &UploadSession) -> ApiResult<ObjectKey> {
+    ObjectKey::new(
+        scope,
+        ProjectId(s.project_id),
+        Zone::Quarantine,
+        &format!("uploads/{}/{}", s.id, s.file_name),
+    )
+    .map_err(|e| ApiError::Internal(e.into()))
+}
+
+fn storage_err(e: StorageError) -> ApiError {
+    match e {
+        StorageError::NotFound => ApiError::NotFound,
+        StorageError::AlreadyExists => ApiError::Conflict("already exists".into()),
+        StorageError::TooLarge { limit } => {
+            ApiError::Invalid(format!("file larger than {limit} bytes"))
+        }
+        other => ApiError::Internal(other.into()),
+    }
+}
+
+/// The session must be open, unexpired, in this tenant and owned by the caller.
+async fn own_open_session(s: &AppState, scope: &TenantScope, id: Uuid) -> ApiResult<UploadSession> {
+    let session = s.db.open_upload_session(scope, id).await?;
+    if session.actor_id != scope.actor.as_uuid() {
+        return Err(ApiError::NotFound);
+    }
+    Ok(session)
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateUpload {
+    /// Original file name as chosen by the user (sanitised for storage).
+    pub file_name: String,
+    /// Exact size in bytes; the assembled upload must match it.
+    pub size: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct UploadSessionResponse {
+    pub session: UploadSession,
+    pub recommended_part_size: usize,
+    pub max_part_size: usize,
+    pub max_parts: i32,
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/projects/{project_id}/uploads", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    request_body = CreateUpload,
+    responses((status = 201, body = UploadSessionResponse), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn create_upload(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<CreateUpload>,
+) -> ApiResult<(StatusCode, Json<UploadSessionResponse>)> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    let max = s.settings.storage.max_upload_bytes;
+    if b.size <= 0 || b.size as u64 > max {
+        return Err(ApiError::Invalid(format!(
+            "size must be between 1 and {max} bytes"
+        )));
+    }
+    if (b.size as u64).div_ceil(MAX_PART_BYTES as u64) > MAX_PARTS as u64 {
+        return Err(ApiError::Invalid("file needs too many parts".into()));
+    }
+    let project = ProjectId(project_id);
+    s.db.get_project(&scope, project).await?;
+    let session =
+        s.db.create_upload_session(
+            &scope,
+            project,
+            &b.file_name,
+            &sanitize_file_name(&b.file_name),
+            b.size,
+            24,
+        )
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(UploadSessionResponse {
+            session,
+            recommended_part_size: RECOMMENDED_PART_BYTES,
+            max_part_size: MAX_PART_BYTES,
+            max_parts: MAX_PARTS,
+        }),
+    ))
+}
+
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/uploads/{upload_id}/parts/{part_number}", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("upload_id" = Uuid, Path, description = "Upload session id"), ("part_number" = i32, Path, description = "1-based part number")),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses((status = 200, body = UploadPart), (status = 404, body = crate::error::ErrorBody), (status = 413, description = "Part too large"), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn put_part(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, upload_id, part_number)): Path<(Uuid, Uuid, i32)>,
+    body: Bytes,
+) -> ApiResult<Json<UploadPart>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    let session = own_open_session(&s, &scope, upload_id).await?;
+    if !(1..=MAX_PARTS).contains(&part_number) {
+        return Err(ApiError::Invalid("part number".into()));
+    }
+    if body.is_empty() {
+        return Err(ApiError::Invalid("empty part".into()));
+    }
+    let sha = hex::encode(Sha256::digest(&body));
+    let size = body.len() as i64;
+    s.storage
+        .put(&staging_key(&scope, &session, part_number)?, body)
+        .await
+        .map_err(storage_err)?;
+    Ok(Json(
+        s.db.record_upload_part(&scope, upload_id, part_number, size, &sha)
+            .await?,
+    ))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CompletedUpload {
+    pub file: DatasetFile,
+    pub job: Job,
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/uploads/{upload_id}/complete", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("upload_id" = Uuid, Path, description = "Upload session id")),
+    responses((status = 202, description = "Stored in quarantine; ingestion queued", body = CompletedUpload), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn complete_upload(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, upload_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<(StatusCode, Json<CompletedUpload>)> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    let session = own_open_session(&s, &scope, upload_id).await?;
+    let parts = s.db.list_upload_parts(&scope, upload_id).await?;
+    if parts.is_empty() {
+        return Err(ApiError::Invalid("no parts uploaded".into()));
+    }
+    if let Some((i, _)) = parts
+        .iter()
+        .enumerate()
+        .find(|(i, p)| p.part_number != *i as i32 + 1)
+    {
+        return Err(ApiError::Invalid(format!("part {} is missing", i + 1)));
+    }
+    let total: i64 = parts.iter().map(|p| p.size).sum();
+    if total != session.declared_size {
+        return Err(ApiError::Invalid(format!(
+            "uploaded {total} bytes but {} were declared",
+            session.declared_size
+        )));
+    }
+
+    // Stream parts in order into the immutable quarantine object.
+    let storage = s.storage.clone();
+    let keys: Vec<ObjectKey> = parts
+        .iter()
+        .map(|p| staging_key(&scope, &session, p.part_number))
+        .collect::<ApiResult<_>>()?;
+    let st = storage.clone();
+    let chunks = futures::stream::iter(keys.clone())
+        .then(move |k| {
+            let st = st.clone();
+            async move { st.get_stream(&k).await }
+        })
+        .map(|r| match r {
+            Ok(inner) => inner.boxed(),
+            Err(e) => futures::stream::once(async move { Err(e) }).boxed(),
+        })
+        .flatten();
+    let qkey = quarantine_key(&scope, &session)?;
+    let stored = storage
+        .put_stream(&qkey, Box::pin(chunks), session.declared_size as u64)
+        .await
+        .map_err(storage_err)?;
+
+    let (file, job) =
+        s.db.complete_upload(
+            &scope,
+            &session,
+            qkey.as_str(),
+            stored.size as i64,
+            &stored.sha256,
+            INGEST_JOB_KIND,
+        )
+        .await?;
+    for k in keys {
+        if let Err(e) = storage.delete(&k).await {
+            tracing::warn!(error = %e, "failed to delete upload part; it will be cleaned up later");
+        }
+    }
+    Ok((StatusCode::ACCEPTED, Json(CompletedUpload { file, job })))
+}
+
+#[utoipa::path(delete, path = "/v1/tenants/{tenant_id}/uploads/{upload_id}", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("upload_id" = Uuid, Path, description = "Upload session id")),
+    responses((status = 204, description = "Aborted"), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn abort_upload(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, upload_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<StatusCode> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    let session = own_open_session(&s, &scope, upload_id).await?;
+    let parts = s.db.list_upload_parts(&scope, upload_id).await?;
+    s.db.abort_upload(&scope, upload_id).await?;
+    for p in parts {
+        let _ = s
+            .storage
+            .delete(&staging_key(&scope, &session, p.part_number)?)
+            .await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/projects/{project_id}/files", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    responses((status = 200, body = [DatasetFile]), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn list_files(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Vec<DatasetFile>>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    s.db.get_project(&scope, ProjectId(project_id)).await?;
+    Ok(Json(
+        s.db.list_dataset_files(&scope, ProjectId(project_id))
+            .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/files/{file_id}", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("file_id" = Uuid, Path, description = "Dataset file id")),
+    responses((status = 200, body = DatasetFile), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn get_file(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, file_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<DatasetFile>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    Ok(Json(s.db.get_dataset_file(&scope, file_id).await?))
+}

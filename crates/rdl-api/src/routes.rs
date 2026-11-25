@@ -52,7 +52,7 @@ async fn readyz(State(s): State<AppState>) -> Result<&'static str, StatusCode> {
 
 /// Resolve the URL's tenant against the caller's real membership, then check
 /// the action. Non-members get 404 (existence is not revealed).
-async fn scope_for(
+pub(crate) async fn scope_for(
     s: &AppState,
     u: &AuthUser,
     tenant: Uuid,
@@ -328,7 +328,9 @@ async fn cancel_job(
 #[openapi(
     info(title = "Research Intelligence Lakehouse API", description = "Multi-tenant research data platform API."),
     paths(readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
-          list_projects, create_project, get_project, list_audit, list_jobs, get_job, cancel_job),
+          list_projects, create_project, get_project, list_audit, list_jobs, get_job, cancel_job,
+          crate::uploads::create_upload, crate::uploads::put_part, crate::uploads::complete_upload,
+          crate::uploads::abort_upload, crate::uploads::list_files, crate::uploads::get_file),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

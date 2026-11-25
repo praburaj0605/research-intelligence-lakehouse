@@ -7,6 +7,11 @@ license.workspace = true
 
 [dependencies]
 rdl-core.workspace = true
+rdl-storage = { path = "../rdl-storage" }
+sha2 = "0.11.1"
+hex = "0.4.3"
+bytes = "1.12.2"
+futures = "0.3.34"
 rdl-db = { workspace = true, features = ["openapi"] }
 anyhow.workspace = true
 chrono.workspace = true
@@ -35,6 +40,7 @@ opentelemetry_sdk = { workspace = true, features = ["testing"] }
 rdl-db = { path = "../rdl-db", features = ["testing"] }
 http-body-util = "0.1"
 jsonwebtoken = { workspace = true, features = ["use_pem"] }
+uuid.workspace = true
 
 [lints]
 workspace = true

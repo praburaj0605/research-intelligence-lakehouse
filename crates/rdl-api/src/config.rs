@@ -14,6 +14,98 @@ pub enum Environment {
     Production,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageBackend {
+    Memory,
+    Local,
+    S3,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct StorageSettings {
+    pub backend: StorageBackend,
+    #[serde(default)]
+    pub local_path: Option<String>,
+    #[serde(default)]
+    pub s3_endpoint: Option<String>,
+    #[serde(default)]
+    pub s3_region: Option<String>,
+    #[serde(default)]
+    pub s3_bucket: Option<String>,
+    #[serde(default)]
+    pub s3_access_key: Option<String>,
+    #[serde(default)]
+    pub s3_secret_key: Option<String>,
+    #[serde(default)]
+    pub s3_allow_http: bool,
+    /// Largest accepted upload (whole file).
+    pub max_upload_bytes: u64,
+}
+
+impl std::fmt::Debug for StorageSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StorageSettings")
+            .field("backend", &self.backend)
+            .field("local_path", &self.local_path)
+            .field("s3_endpoint", &self.s3_endpoint)
+            .field("s3_bucket", &self.s3_bucket)
+            .field(
+                "s3_access_key",
+                &self.s3_access_key.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "s3_secret_key",
+                &self.s3_secret_key.as_ref().map(|_| "<redacted>"),
+            )
+            .field("max_upload_bytes", &self.max_upload_bytes)
+            .finish()
+    }
+}
+
+impl StorageSettings {
+    pub fn memory() -> Self {
+        Self {
+            backend: StorageBackend::Memory,
+            local_path: None,
+            s3_endpoint: None,
+            s3_region: None,
+            s3_bucket: None,
+            s3_access_key: None,
+            s3_secret_key: None,
+            s3_allow_http: false,
+            max_upload_bytes: 2 * 1024 * 1024 * 1024,
+        }
+    }
+
+    pub fn build(&self) -> anyhow::Result<rdl_storage::Storage> {
+        Ok(match self.backend {
+            StorageBackend::Memory => rdl_storage::Storage::memory(),
+            StorageBackend::Local => {
+                let p = self
+                    .local_path
+                    .as_deref()
+                    .ok_or_else(|| anyhow::anyhow!("storage.local_path required"))?;
+                rdl_storage::Storage::local(std::path::Path::new(p))?
+            }
+            StorageBackend::S3 => {
+                let req = |v: &Option<String>, n: &str| {
+                    v.clone()
+                        .ok_or_else(|| anyhow::anyhow!("storage.{n} required"))
+                };
+                rdl_storage::Storage::s3(&rdl_storage::S3Config {
+                    endpoint: req(&self.s3_endpoint, "s3_endpoint")?,
+                    region: self.s3_region.clone().unwrap_or_else(|| "us-east-1".into()),
+                    bucket: req(&self.s3_bucket, "s3_bucket")?,
+                    access_key: req(&self.s3_access_key, "s3_access_key")?,
+                    secret_key: req(&self.s3_secret_key, "s3_secret_key")?,
+                    allow_http: self.s3_allow_http,
+                })?
+            }
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub env: Environment,
@@ -24,6 +116,7 @@ pub struct Settings {
     pub db_max_connections: u32,
     pub run_migrations: bool,
     pub auth: AuthSettings,
+    pub storage: StorageSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
@@ -89,6 +182,7 @@ struct Raw {
     db_max_connections: u32,
     run_migrations: bool,
     auth: AuthSettings,
+    storage: StorageSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -114,6 +208,9 @@ impl Settings {
             .set_default("auth.leeway_secs", 30)?
             .set_default("auth.jwks_ttl_secs", 600)?
             .set_default("auth.jwks_min_refresh_secs", 30)?
+            .set_default("storage.backend", "local")?
+            .set_default("storage.local_path", "./data/objects")?
+            .set_default("storage.max_upload_bytes", 2_147_483_648_u64)?
             .add_source(config::File::with_name("config/api").required(false))
             .add_source(
                 config::Environment::with_prefix("RDL")
@@ -133,6 +230,7 @@ impl Settings {
             db_max_connections: r.db_max_connections,
             run_migrations: r.run_migrations,
             auth: r.auth,
+            storage: r.storage,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -191,6 +289,14 @@ impl Settings {
                 }
             }
         }
+        if matches!(self.env, Environment::Staging | Environment::Production) {
+            if self.storage.backend != StorageBackend::S3 {
+                anyhow::bail!("storage.backend must be s3 outside dev/test");
+            }
+            if self.storage.s3_allow_http {
+                anyhow::bail!("storage.s3_allow_http is not allowed outside dev/test");
+            }
+        }
         Ok(())
     }
 }
@@ -219,6 +325,7 @@ mod tests {
                 jwks_ttl_secs: 600,
                 jwks_min_refresh_secs: 30,
             },
+            storage: StorageSettings::memory(),
             log_json: false,
             otel_enabled: false,
             request_timeout_secs: 1,
@@ -272,7 +379,12 @@ mod tests {
         s.auth.mode = AuthMode::Oidc;
         s.auth.hs256_secret = None;
         s.auth.issuer = "https://idp.example.org/realms/rdl".into();
+        assert!(s.validate().is_err(), "memory storage in production");
+        s.storage.backend = StorageBackend::S3;
         s.validate().expect("valid production config");
+        s.storage.s3_allow_http = true;
+        assert!(s.validate().is_err(), "plain-http S3 in production");
+        s.storage.s3_allow_http = false;
         s.auth.jwks_url = Some("http://idp.example.org/jwks".into());
         assert!(s.validate().is_err(), "http JWKS in production");
         s.auth.jwks_url = None;

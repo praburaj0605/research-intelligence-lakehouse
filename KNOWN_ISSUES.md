@@ -17,4 +17,6 @@ _Last updated: 2026-11-25 (Session 1)_
 | KI-013 | Low | Cross-tenant probes by NON-members can't be written to the target tenant's audit log (the actor has no scope there), so they go to the `security` tracing target only. A platform-level security event store may be needed (DG-7). | OPEN |
 | KI-014 | Low | Web bundle 518 kB (155 kB gzip), over Vite's 500 kB warning. Add route-level code splitting and lazy-load oidc-client-ts. | OPEN |
 | KI-015 | Med | Container images can't be pulled in the cloud workspace (Docker Hub and GHCR blocked) and RustFS 1.0.1 needs rustc 1.98.1 (local is 1.97.0). Container and RustFS checks must run in GitHub Actions (TD-016). | ACCEPTED |
+| KI-016 | High | No malware scanning of uploads (doc 01 §7, doc 02 §6 step 4). Plan: ClamAV (clamd) scan step in the ingest job before promotion from quarantine; files stay in quarantine until it passes. Required before the pilot. | OPEN |
+| KI-017 | Low | Abandoned upload sessions (never completed or aborted) leave staging parts until a cleanup job exists. Add a periodic job that aborts expired sessions and deletes their parts. | OPEN |
 | KI-012 | Low | CI annotation: `pnpm/action-setup@v4` targets deprecated Node 20 (GitHub forces Node 24). Bump once a Node 24 release of the action is available. | OPEN |

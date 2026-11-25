@@ -54,6 +54,8 @@ pub type StorageResult<T> = Result<T, StorageError>;
 /// Data zones (doc 02 §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Zone {
+    /// Temporary upload parts (mutable so a failed part can be re-sent).
+    Staging,
     /// Uploads awaiting validation. Immutable.
     Quarantine,
     /// Validated original files. Immutable.
@@ -69,6 +71,7 @@ pub enum Zone {
 impl Zone {
     pub fn as_str(self) -> &'static str {
         match self {
+            Zone::Staging => "staging",
             Zone::Quarantine => "quarantine",
             Zone::Raw => "raw",
             Zone::Bronze => "bronze",

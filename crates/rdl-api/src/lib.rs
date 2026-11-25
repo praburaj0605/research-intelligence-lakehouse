@@ -4,6 +4,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 mod routes;
+pub mod uploads;
 pub use routes::ApiDoc;
 pub mod telemetry;
 
@@ -19,16 +20,19 @@ pub struct AppState {
     pub db: Db,
     pub settings: Arc<config::Settings>,
     pub auth: Arc<auth::Authenticator>,
+    pub storage: rdl_storage::Storage,
 }
 
 impl AppState {
     pub fn new(db: Db, settings: config::Settings) -> anyhow::Result<Self> {
         settings.validate()?;
         let auth = Arc::new(auth::Authenticator::from_settings(&settings.auth)?);
+        let storage = settings.storage.build()?;
         Ok(Self {
             db,
             settings: Arc::new(settings),
             auth,
+            storage,
         })
     }
 }
@@ -50,12 +54,17 @@ async fn request_id_scope(
 pub fn app(state: AppState) -> Router {
     let timeout = Duration::from_secs(state.settings.request_timeout_secs);
     let max_body = state.settings.max_body_bytes;
-    routes::router()
+    let api = routes::router()
+        .merge(uploads::router())
+        .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
+    let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
+        uploads::MAX_PART_BYTES + 64 * 1024,
+    ));
+    api.merge(parts)
         .with_state(state)
         // route_layer: runs after routing, so MatchedPath is available.
         .route_layer(axum::middleware::from_fn(telemetry::record_metrics))
         .layer(axum::middleware::from_fn(request_id_scope))
-        .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body))
         .layer(tower_http::timeout::TimeoutLayer::with_status_code(
             axum::http::StatusCode::REQUEST_TIMEOUT,
             timeout,

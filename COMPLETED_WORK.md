@@ -94,3 +94,12 @@
 - `crates/rdl-storage/src/lib.rs`: `Zone` (quarantine, raw, bronze, silver, gold, features, documents, artifacts), `ObjectKey::new(scope, project, zone, name)` with segment validation (no traversal, hidden, empty or non-ASCII segments; ≤ 8 segments), `sanitize_file_name`, `Storage::{memory, local, s3}`, `put` (conditional create in immutable zones), `put_stream` (8 MiB multipart parts, SHA-256 while streaming, size limit, abort on error), `get`, `get_stream`, `get_range`, `head`, `exists`, `delete` (idempotent), scoped `list`. `S3Config` Debug redacts credentials.
 - Tests: 4 unit tests + `tests/compat.rs` suite on memory, local FS, and RustFS in CI (`RDL_REQUIRE_S3=1` prevents silent skips).
 - CI rust job starts RustFS 1.0.6 by digest and creates the bucket with the AWS CLI.
+
+### US-4.1 / 4.5 (+ part of 4.2, 4.7): resumable uploads (DONE-V)
+- `crates/rdl-db/migrations/0004_uploads_datasets.sql`: `upload_sessions`, `upload_parts`, `dataset_files` (forced tenant RLS, composite FKs to the tenant's own project, sanitised `file_name` CHECK).
+- `crates/rdl-db/src/uploads.rs`: session create/open (open, unexpired), part upsert (re-send replaces), atomic `complete_upload` (close session + dataset_file + `ingest.file` job keyed `upload:{id}` + 2 audit events), abort, file list/get, worker-side `mark_file_{processing,rejected,ready}` (audited).
+- `crates/rdl-api/src/uploads.rs`: `POST …/projects/{p}/uploads`, `PUT …/uploads/{u}/parts/{n}` (own 16 MiB limit; axum's 2 MB extractor default disabled, caught by test), `POST …/complete` (streams parts in order into quarantine with SHA-256 + exact size check, deletes staging parts), `DELETE …/uploads/{u}`, file list/get. Sessions are private to their creator. Storage keys are never serialised.
+- `rdl-storage`: `Zone::Staging` (mutable temp parts).
+- Config: `storage.*` (memory/local/s3, max_upload_bytes); staging/production require S3 over https.
+- Tests: `crates/rdl-api/tests/uploads.rs` (3).
+- Build hygiene: dev profile `debug = "line-tables-only"`, deps without debug info (target 24 GB → 1.3 GB); the test harness drops test databases older than 1 h.

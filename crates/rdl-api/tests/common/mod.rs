@@ -19,6 +19,7 @@ pub fn settings(auth: AuthSettings) -> Settings {
         db_max_connections: 5,
         run_migrations: false,
         auth,
+        storage: rdl_api::config::StorageSettings::memory(),
         log_json: false,
         otel_enabled: false,
         request_timeout_secs: 10,

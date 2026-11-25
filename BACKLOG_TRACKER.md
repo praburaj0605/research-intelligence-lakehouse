@@ -57,11 +57,11 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 ## Epic 4: Upload and ingestion (M1)
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
-| US-4.1 | Resumable multipart upload | TODO | STO-1 |
-| US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | TODO | US-4.1 |
+| US-4.1 | Resumable multipart upload | DONE-V | — | Session → numbered checksummed parts (re-sendable, ≤ 16 MiB) → complete |
+| US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | IN_PROGRESS | — | Size, part checksums, whole-file SHA-256 and declared-size match done at upload. Type/parse validation goes in the ingest job. **Malware scan not implemented** (KI-016) |
 | US-4.3 | Ingest CSV, Excel, JSON, Parquet | TODO | US-4.2, JOB-1 |
 | US-4.4 | Ingestion progress, errors, retry status | TODO | JOB-1 |
-| US-4.5 | Original file immutable | TODO | STO-1 |
+| US-4.5 | Original file immutable | DONE-V | — | Assembled into immutable quarantine (conditional create) |
 | US-4.6 | Standardized Parquet representation | TODO | US-4.3 |
 | US-4.7 | Ingestion manifest and provenance | TODO | US-4.3 |
 | STO-1 | RustFS integration, tenant-scoped prefixes, S3 compatibility tests | DONE-V | — | `rdl-storage`; suite green on memory, local FS and RustFS 1.0.6 (CI run 45633422040) |

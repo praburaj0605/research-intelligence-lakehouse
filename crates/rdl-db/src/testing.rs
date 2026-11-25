@@ -58,6 +58,7 @@ pub async fn test_db() -> TestDb {
              END $$;"
         )))
         .await;
+    drop_stale_test_databases(&mut conn).await;
     conn.close().await.ok();
 
     let owner_url = with_db(&admin_url, &name, None);
@@ -74,5 +75,38 @@ pub async fn test_db() -> TestDb {
         worker,
         admin,
         name,
+    }
+}
+
+/// Test databases are named with a UUIDv7, which embeds its creation time.
+/// Drop those older than an hour so repeated runs don't fill the disk.
+async fn drop_stale_test_databases(conn: &mut PgConnection) {
+    let names: Vec<String> =
+        sqlx::query_scalar("SELECT datname FROM pg_database WHERE datname LIKE 'rdl\\_test\\_%'")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap_or_default();
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    for name in names {
+        let Some(hex) = name.strip_prefix("rdl_test_") else {
+            continue;
+        };
+        let Ok(id) = uuid::Uuid::parse_str(hex) else {
+            continue;
+        };
+        let Some((secs, nanos)) = id.get_timestamp().map(|t| t.to_unix()) else {
+            continue;
+        };
+        let created_ms = secs * 1000 + u64::from(nanos) / 1_000_000;
+        if now_ms.saturating_sub(created_ms) > 3_600_000 {
+            let _ = conn
+                .execute(AssertSqlSafe(format!(
+                    "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+                )))
+                .await;
+        }
     }
 }

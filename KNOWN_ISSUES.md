@@ -14,3 +14,4 @@ _Last updated: 2026-11-25 (Session 1)_
 | KI-009 | Low | `users` table has no RLS (global identity). `add_member_by_email` lets a tenant admin learn whether an email is registered (404 vs 201). Revisit with email invitations (US-2.2). | OPEN |
 | KI-010 | Info | Device VM is 2 CPU / 3 GB with no Rust or Docker. All builds and tests run in the cloud workspace; the device holds the repo. | ACCEPTED |
 | KI-011 | Low | `Cargo.lock` is committed, but the Dockerfile uses `--locked`, so CI fails if the lock drifts. Intended; noted for awareness. | ACCEPTED |
+| KI-012 | Low | CI annotation: `pnpm/action-setup@v4` targets deprecated Node 20 (GitHub forces Node 24). Bump once a Node 24 release of the action is available. | OPEN |

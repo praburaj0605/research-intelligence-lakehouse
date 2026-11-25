@@ -41,3 +41,4 @@ Run [45618681720](https://github.com/praburaj0605/research-intelligence-lakehous
 
 This confirms the test suite passes on a clean machine, not just in the dev workspace, and that `cargo audit` finds no known vulnerabilities.
 Follow-up in the same session: the CI workflow now uses `actions/checkout@v5` and `setup-node@v5` (Node 20 deprecation warning) and a prebuilt `cargo-audit` (`taiki-e/install-action`). Result of that run is recorded below.
+Run [45620806828](https://github.com/praburaj0605/research-intelligence-lakehouse/actions/runs/45620806828) on commit `029b091`: **success**. rust 1m06s (was 12m01s), web 20s. Remaining annotation: `pnpm/action-setup@v4` targets Node 20 (KI-012).

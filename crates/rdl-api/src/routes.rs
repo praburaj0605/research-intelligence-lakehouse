@@ -6,7 +6,9 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use rdl_core::{Action, ProjectId, Role, TenantId, TenantScope, WorkspaceId, authorize};
-use rdl_db::{NewProject, Project, Tenant, TenantWithRole, Workspace};
+use rdl_db::{
+    AuditEvent, AuditRecord, NewProject, Outcome, Project, Tenant, TenantWithRole, Workspace,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -29,6 +31,7 @@ pub fn router() -> Router<AppState> {
             "/v1/tenants/{tenant_id}/projects/{project_id}",
             get(get_project),
         )
+        .route("/v1/tenants/{tenant_id}/audit", get(list_audit))
 }
 
 async fn readyz(State(s): State<AppState>) -> Result<&'static str, StatusCode> {
@@ -46,11 +49,25 @@ async fn scope_for(
     tenant: Uuid,
     action: Action,
 ) -> ApiResult<TenantScope> {
-    let scope =
-        s.db.resolve_scope(u.user_id, TenantId(tenant))
-            .await?
-            .ok_or(ApiError::NotFound)?;
-    authorize(scope.role, action)?;
+    let Some(scope) = s.db.resolve_scope(u.user_id, TenantId(tenant)).await? else {
+        // Not a member: nothing may be written into that tenant's log, so the
+        // probe goes to the security log instead (KI-013).
+        tracing::warn!(target: "security", actor = %u.user_id, tenant = %tenant, action = action.as_str(), "tenant access denied: not a member");
+        return Err(ApiError::NotFound);
+    };
+    if let Err(e) = authorize(scope.role, action) {
+        let ev = AuditEvent {
+            action: action.as_str(),
+            resource_type: "tenant",
+            resource_id: Some(tenant),
+            outcome: Outcome::Denied,
+            metadata: serde_json::json!({ "role": scope.role.as_str() }),
+        };
+        if let Err(err) = s.db.record_audit(&scope, ev).await {
+            tracing::error!(error = ?err, "failed to record denied-action audit event");
+        }
+        return Err(e.into());
+    }
     Ok(scope)
 }
 
@@ -199,4 +216,52 @@ async fn get_project(
 ) -> ApiResult<Json<Project>> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
     Ok(Json(s.db.get_project(&scope, ProjectId(project_id)).await?))
+}
+
+#[derive(Deserialize)]
+struct AuditQuery {
+    limit: Option<i64>,
+    /// Cursor from the previous page: `<occurred_at RFC3339>,<id>`.
+    before: Option<String>,
+}
+
+#[derive(Serialize)]
+struct AuditPage {
+    events: Vec<AuditRecord>,
+    next_before: Option<String>,
+}
+
+async fn list_audit(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+    axum::extract::Query(q): axum::extract::Query<AuditQuery>,
+) -> ApiResult<Json<AuditPage>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::AuditRead).await?;
+    let before = match q.before.as_deref() {
+        None => None,
+        Some(c) => {
+            let (ts, id) = c
+                .split_once(',')
+                .ok_or_else(|| ApiError::Invalid("cursor".into()))?;
+            let ts = chrono::DateTime::parse_from_rfc3339(ts)
+                .map_err(|_| ApiError::Invalid("cursor".into()))?
+                .with_timezone(&chrono::Utc);
+            let id = Uuid::parse_str(id).map_err(|_| ApiError::Invalid("cursor".into()))?;
+            Some((ts, id))
+        }
+    };
+    let limit = q.limit.unwrap_or(100);
+    let events = s.db.list_audit(&scope, limit, before).await?;
+    let next_before = (events.len() as i64 == limit.clamp(1, 500))
+        .then(|| {
+            events
+                .last()
+                .map(|e| format!("{},{}", e.occurred_at.to_rfc3339(), e.id))
+        })
+        .flatten();
+    Ok(Json(AuditPage {
+        events,
+        next_before,
+    }))
 }

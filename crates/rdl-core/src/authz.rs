@@ -64,6 +64,22 @@ pub enum Action {
     AuditRead,
 }
 
+impl Action {
+    /// Stable audit name, `<area>.<verb>`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Action::TenantRead => "tenant.read",
+            Action::TenantManageMembers => "membership.manage",
+            Action::WorkspaceCreate => "workspace.create",
+            Action::WorkspaceRead => "workspace.read",
+            Action::ProjectCreate => "project.create",
+            Action::ProjectRead => "project.read",
+            Action::ProjectUpdate => "project.update",
+            Action::AuditRead => "audit.read",
+        }
+    }
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum AuthzError {
     #[error("forbidden: role {role:?} may not perform {action:?}")]

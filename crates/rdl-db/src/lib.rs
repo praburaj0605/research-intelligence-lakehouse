@@ -4,11 +4,13 @@
 //! transaction with `app.tenant_id` / `app.user_id` set so row-level security
 //! applies. Repositories also filter by tenant explicitly (defence in depth).
 
+pub mod audit;
 pub mod models;
 mod repo;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use models::*;
 
 use rdl_core::{TenantScope, UserId};
@@ -121,10 +123,12 @@ pub(crate) async fn set_context(
     // set_config(..., is_local => true) lasts only for this transaction, so a
     // pooled connection never carries a previous request's tenant.
     sqlx::query(
-        "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+        "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true),
+                set_config('app.request_id', $3, true)",
     )
     .bind(tenant.map(|t| t.to_string()).unwrap_or_default())
     .bind(user.map(|u| u.to_string()).unwrap_or_default())
+    .bind(audit::current_request_id().unwrap_or_default())
     .execute(&mut **tx)
     .await?;
     Ok(())

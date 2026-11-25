@@ -1,5 +1,6 @@
 //! Repository functions. Every tenant-data function takes a `TenantScope`.
 
+use crate::audit::{self, AuditEvent};
 use crate::{
     Db, DbError, DbResult, NewProject, Project, Tenant, TenantWithRole, User, Workspace,
     set_context,
@@ -104,6 +105,13 @@ impl Db {
         .await
         .map_err(DbError::from_sqlx)?;
         insert_membership(&mut tx, tenant_id, user, Role::TenantAdmin).await?;
+        audit::record(
+            &mut tx,
+            tenant.id,
+            user.as_uuid(),
+            &AuditEvent::success("tenant.create", "tenant", tenant.id),
+        )
+        .await?;
         tx.commit().await?;
         Ok(tenant)
     }
@@ -188,6 +196,15 @@ impl Db {
         let user_id = UserId(user_id.ok_or(DbError::NotFound)?);
         let mut tx = self.tenant_tx(scope).await?;
         insert_membership(&mut tx, scope.tenant_id, user_id, role).await?;
+        let ev = AuditEvent::success("membership.add", "user", user_id.as_uuid())
+            .with_metadata(serde_json::json!({ "role": role.as_str() }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(user_id)
     }
@@ -205,6 +222,13 @@ impl Db {
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
+        audit::record(
+            &mut tx,
+            ws.tenant_id,
+            scope.actor.as_uuid(),
+            &AuditEvent::success("workspace.create", "workspace", ws.id),
+        )
+        .await?;
         tx.commit().await?;
         Ok(ws)
     }
@@ -265,6 +289,9 @@ impl Db {
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
+        let ev = AuditEvent::success("project.create", "project", proj.id)
+            .with_metadata(serde_json::json!({ "workspace_id": proj.workspace_id }));
+        audit::record(&mut tx, proj.tenant_id, scope.actor.as_uuid(), &ev).await?;
         tx.commit().await?;
         Ok(proj)
     }

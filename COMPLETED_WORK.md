@@ -30,3 +30,12 @@
 - Pushed to private repo `praburaj0605/research-intelligence-lakehouse`; first CI run green.
 - CI: checkout and setup-node moved to v5; prebuilt cargo-audit.
 - State files switched to GitHub as the primary remote (TD-011 revised).
+
+## Session 2, 2026-11-25
+### US-10.2a: audit foundation (DONE-V)
+- `crates/rdl-db/migrations/0002_audit.sql`: `audit_events` (append-only; UPDATE/DELETE/TRUNCATE rejected by trigger for every role; `rdl_app` has SELECT/INSERT only; forced tenant RLS; 4 KB metadata cap; request_id from the `app.request_id` GUC).
+- `crates/rdl-db/src/audit.rs`: `AuditEvent`, `record()` in the caller's transaction, `Db::record_audit`, `Db::list_audit` (keyset pagination), task-local request id (`with_request_id`).
+- Events: `tenant.provision`, `tenant.create`, `membership.add` (role only), `workspace.create`, `project.create` (ids only, never titles), plus `<action>` with outcome `denied` for role failures.
+- API: `request_id_scope` middleware; `scope_for` records denials; `GET /v1/tenants/{id}/audit?limit&before` (tenant_admin, auditor).
+- `rdl-core`: `Action::as_str()`.
+- Tests: `crates/rdl-db/tests/audit.rs` (6), plus 2 API tests. Mutation: removing the trigger fails `audit_is_append_only_even_for_the_owner`.

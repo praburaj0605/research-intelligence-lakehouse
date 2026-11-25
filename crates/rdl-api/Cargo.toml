@@ -9,6 +9,7 @@ license.workspace = true
 rdl-core.workspace = true
 rdl-db.workspace = true
 anyhow.workspace = true
+chrono.workspace = true
 axum.workspace = true
 config.workspace = true
 jsonwebtoken.workspace = true

@@ -1,0 +1,161 @@
+//! Audit trail. Events are written in the SAME transaction as the change they
+//! describe, so a committed change always has its audit record and a rolled
+//! back change never does. Metadata must stay minimal: ids, roles, counts —
+//! never titles, data values, tokens or uploaded content (doc 04 §5, §9).
+
+use crate::{Db, DbError, DbResult};
+use chrono::{DateTime, Utc};
+use rdl_core::TenantScope;
+use serde::Serialize;
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+tokio::task_local! {
+    static REQUEST_ID: String;
+}
+
+/// Run `fut` with a request id that tenant transactions attach to audit rows.
+pub async fn with_request_id<F: std::future::Future>(id: String, fut: F) -> F::Output {
+    REQUEST_ID.scope(id, fut).await
+}
+
+pub(crate) fn current_request_id() -> Option<String> {
+    REQUEST_ID.try_with(|r| r.clone()).ok()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Success,
+    Denied,
+    Failure,
+}
+
+impl Outcome {
+    fn as_str(self) -> &'static str {
+        match self {
+            Outcome::Success => "success",
+            Outcome::Denied => "denied",
+            Outcome::Failure => "failure",
+        }
+    }
+}
+
+/// An event to record. `action` is `<area>.<verb>`, e.g. `project.create`.
+#[derive(Debug, Clone)]
+pub struct AuditEvent {
+    pub action: &'static str,
+    pub resource_type: &'static str,
+    pub resource_id: Option<Uuid>,
+    pub outcome: Outcome,
+    pub metadata: serde_json::Value,
+}
+
+impl AuditEvent {
+    pub fn success(action: &'static str, resource_type: &'static str, resource_id: Uuid) -> Self {
+        Self {
+            action,
+            resource_type,
+            resource_id: Some(resource_id),
+            outcome: Outcome::Success,
+            metadata: serde_json::json!({}),
+        }
+    }
+
+    pub fn with_metadata(mut self, metadata: serde_json::Value) -> Self {
+        self.metadata = metadata;
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
+pub struct AuditRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub actor_id: Option<Uuid>,
+    pub action: String,
+    pub resource_type: String,
+    pub resource_id: Option<Uuid>,
+    pub outcome: String,
+    pub request_id: Option<String>,
+    pub metadata: serde_json::Value,
+    pub occurred_at: DateTime<Utc>,
+}
+
+/// Insert an audit row inside an existing tenant-scoped transaction.
+pub(crate) async fn record(
+    tx: &mut Transaction<'static, Postgres>,
+    tenant_id: Uuid,
+    actor_id: Uuid,
+    ev: &AuditEvent,
+) -> DbResult<()> {
+    sqlx::query(
+        "INSERT INTO audit_events (id, tenant_id, actor_id, action, resource_type, resource_id, outcome, metadata)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(tenant_id)
+    .bind(actor_id)
+    .bind(ev.action)
+    .bind(ev.resource_type)
+    .bind(ev.resource_id)
+    .bind(ev.outcome.as_str())
+    .bind(&ev.metadata)
+    .execute(&mut **tx)
+    .await
+    .map_err(DbError::from_sqlx)?;
+    Ok(())
+}
+
+impl Db {
+    /// Record a standalone event (e.g. a denied action) in its own transaction.
+    pub async fn record_audit(&self, scope: &TenantScope, ev: AuditEvent) -> DbResult<()> {
+        let mut tx = self.tenant_tx(scope).await?;
+        record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Newest-first page of the tenant's audit log. `before` is an exclusive
+    /// (occurred_at, id) cursor taken from the last row of the previous page.
+    pub async fn list_audit(
+        &self,
+        scope: &TenantScope,
+        limit: i64,
+        before: Option<(DateTime<Utc>, Uuid)>,
+    ) -> DbResult<Vec<AuditRecord>> {
+        let limit = limit.clamp(1, 500);
+        let mut tx = self.tenant_tx(scope).await?;
+        let rows = match before {
+            Some((ts, id)) => {
+                sqlx::query_as::<_, AuditRecord>(
+                    "SELECT * FROM audit_events WHERE tenant_id = $1 AND (occurred_at, id) < ($2, $3)
+                     ORDER BY occurred_at DESC, id DESC LIMIT $4",
+                )
+                .bind(scope.tenant_id.as_uuid())
+                .bind(ts)
+                .bind(id)
+                .bind(limit)
+                .fetch_all(&mut *tx)
+                .await?
+            }
+            None => {
+                sqlx::query_as::<_, AuditRecord>(
+                    "SELECT * FROM audit_events WHERE tenant_id = $1 ORDER BY occurred_at DESC, id DESC LIMIT $2",
+                )
+                .bind(scope.tenant_id.as_uuid())
+                .bind(limit)
+                .fetch_all(&mut *tx)
+                .await?
+            }
+        };
+        tx.commit().await?;
+        Ok(rows)
+    }
+}

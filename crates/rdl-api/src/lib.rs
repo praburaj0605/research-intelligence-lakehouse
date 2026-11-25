@@ -18,11 +18,26 @@ pub struct AppState {
     pub settings: Arc<config::Settings>,
 }
 
+/// Make the request id visible to the data layer so audit rows carry it.
+async fn request_id_scope(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let id = req
+        .headers()
+        .get("x-request-id")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.chars().take(128).collect::<String>())
+        .unwrap_or_default();
+    rdl_db::with_request_id(id, next.run(req)).await
+}
+
 pub fn app(state: AppState) -> Router {
     let timeout = Duration::from_secs(state.settings.request_timeout_secs);
     let max_body = state.settings.max_body_bytes;
     routes::router()
         .with_state(state)
+        .layer(axum::middleware::from_fn(request_id_scope))
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body))
         .layer(tower_http::timeout::TimeoutLayer::with_status_code(
             axum::http::StatusCode::REQUEST_TIMEOUT,

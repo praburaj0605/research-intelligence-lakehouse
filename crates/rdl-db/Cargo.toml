@@ -13,13 +13,14 @@ testing = []
 rdl-core.workspace = true
 chrono.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
 rdl-db = { path = ".", features = ["testing"] }
 
 [lints]

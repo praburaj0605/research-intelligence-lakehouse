@@ -408,3 +408,133 @@ async fn errors_do_not_leak_internals_and_body_limit_applies() {
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn audit_log_endpoint_records_actions_denials_and_request_ids() {
+    let s = state().await;
+    let (ta, tid, wid, _pid) = setup(&s, "alice").await;
+    let tr = token("rita");
+    call(&s, "GET", "/v1/me", Some(&tr), None).await;
+    call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&ta),
+        Some(json!({"email":"rita@example.org","role":"read_only"})),
+    )
+    .await;
+    // Denied write by read-only member.
+    let (st, _) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/workspaces/{wid}/projects"),
+        Some(&tr),
+        Some(json!({"title":"x"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    // Read-only may not read the audit log; admin may.
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{tid}/audit"),
+            Some(&tr),
+            None
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (st, page) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&ta),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let ev = page["events"].as_array().unwrap();
+    let actions: Vec<(&str, &str)> = ev
+        .iter()
+        .map(|e| {
+            (
+                e["action"].as_str().unwrap(),
+                e["outcome"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actions,
+        vec![
+            ("audit.read", "denied"),
+            ("project.create", "denied"),
+            ("membership.add", "success"),
+            ("project.create", "success"),
+            ("workspace.create", "success"),
+            ("tenant.create", "success"),
+        ]
+    );
+    assert!(
+        ev.iter()
+            .all(|e| e["request_id"].as_str().is_some_and(|r| r.len() == 36)),
+        "every API event carries the request id"
+    );
+    // Cursor pagination over HTTP.
+    let (_, p1) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit?limit=4"),
+        Some(&ta),
+        None,
+    )
+    .await;
+    let cur = p1["next_before"].as_str().unwrap().to_string();
+    let enc = cur
+        .replace('+', "%2B")
+        .replace(':', "%3A")
+        .replace(',', "%2C");
+    let (st, p2) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit?limit=4&before={enc}"),
+        Some(&ta),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{p2}");
+    assert_eq!(p2["events"].as_array().unwrap().len(), 2);
+    assert!(p2["next_before"].is_null());
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{tid}/audit?before=garbage"),
+            Some(&ta),
+            None
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+}
+
+#[tokio::test]
+async fn audit_log_is_not_reachable_cross_tenant() {
+    let s = state().await;
+    let (ta, _, _, _) = setup(&s, "alice").await;
+    let (_, idb, _, _) = setup(&s, "bob").await;
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{idb}/audit"),
+            Some(&ta),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}

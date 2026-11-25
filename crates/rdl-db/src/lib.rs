@@ -1,0 +1,131 @@
+//! PostgreSQL control plane.
+//!
+//! All tenant data access goes through [`Db::tenant_tx`], which opens a
+//! transaction with `app.tenant_id` / `app.user_id` set so row-level security
+//! applies. Repositories also filter by tenant explicitly (defence in depth).
+
+pub mod models;
+mod repo;
+#[cfg(feature = "testing")]
+pub mod testing;
+
+pub use models::*;
+
+use rdl_core::{TenantScope, UserId};
+use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::{Postgres, Transaction};
+use thiserror::Error;
+
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+#[derive(Debug, Error)]
+pub enum DbError {
+    #[error("not found")]
+    NotFound,
+    #[error("conflict: {0}")]
+    Conflict(String),
+    #[error("invalid input: {0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Sqlx(#[from] sqlx::Error),
+}
+
+impl DbError {
+    /// Map constraint violations to domain errors; never leak SQL text.
+    pub(crate) fn from_sqlx(e: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(db) = &e {
+            match db.code().as_deref() {
+                Some("23505") => return DbError::Conflict("already exists".into()),
+                Some("23503") => return DbError::NotFound,
+                Some("23514") => return DbError::Invalid("constraint violated".into()),
+                // RLS WITH CHECK failure surfaces as insufficient_privilege.
+                Some("42501") => return DbError::NotFound,
+                _ => {}
+            }
+        }
+        DbError::Sqlx(e)
+    }
+}
+
+pub type DbResult<T> = Result<T, DbError>;
+
+#[derive(Clone)]
+pub struct Db {
+    pool: PgPool,
+}
+
+impl Db {
+    pub async fn connect(url: &str, max_connections: u32) -> DbResult<Self> {
+        let pool = PgPoolOptions::new()
+            .max_connections(max_connections)
+            .acquire_timeout(std::time::Duration::from_secs(5))
+            .connect(url)
+            .await?;
+        Ok(Self { pool })
+    }
+
+    pub fn from_pool(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// Fail closed if this connection's role could bypass row-level security
+    /// (superuser or BYPASSRLS). The API must never run with such a role.
+    pub async fn assert_rls_enforced(&self) -> DbResult<()> {
+        let (superuser, bypass): (bool, bool) = sqlx::query_as(
+            "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        if superuser || bypass {
+            return Err(DbError::Invalid(
+                "database role bypasses row-level security; connect as a non-superuser member of rdl_app".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub async fn ping(&self) -> DbResult<()> {
+        sqlx::query("SELECT 1").execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// Transaction scoped to a verified tenant membership.
+    pub async fn tenant_tx(&self, scope: &TenantScope) -> DbResult<Transaction<'static, Postgres>> {
+        let mut tx = self.pool.begin().await?;
+        set_context(
+            &mut tx,
+            Some(scope.tenant_id.as_uuid()),
+            Some(scope.actor.as_uuid()),
+        )
+        .await?;
+        Ok(tx)
+    }
+
+    /// Transaction scoped only to a user (lists their memberships; no tenant data).
+    pub async fn user_tx(&self, user: UserId) -> DbResult<Transaction<'static, Postgres>> {
+        let mut tx = self.pool.begin().await?;
+        set_context(&mut tx, None, Some(user.as_uuid())).await?;
+        Ok(tx)
+    }
+}
+
+pub(crate) async fn set_context(
+    tx: &mut Transaction<'static, Postgres>,
+    tenant: Option<uuid::Uuid>,
+    user: Option<uuid::Uuid>,
+) -> DbResult<()> {
+    // set_config(..., is_local => true) lasts only for this transaction, so a
+    // pooled connection never carries a previous request's tenant.
+    sqlx::query(
+        "SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+    )
+    .bind(tenant.map(|t| t.to_string()).unwrap_or_default())
+    .bind(user.map(|u| u.to_string()).unwrap_or_default())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}

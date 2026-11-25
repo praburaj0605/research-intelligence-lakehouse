@@ -1,14 +1,120 @@
 # Backlog Tracker
-_Last updated: 
+_Last updated: 2026-11-25 (Session 1). Source: docs/specs/05_Implementation_Roadmap_Backlog.md, plus decision gates from 02 §13._
 
-Statuses: TODO · IN_PROGRESS · BLOCKED · DONE (verified) · DONE (unverified)
+**Statuses:** `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE-V` (done, verified by tests in this repo) · `DONE-U` (done, not yet verified; see the notes)
+Verify `DONE-*` items again when touching related code. Never trust this file alone.
 
-| ID | Item | Phase | Status | Depends on | Notes |
-|----|------|-------|--------|------------|-------|
-| BL-000 | Bootstrap repo and state files | 0 | DONE (verified) | — | Commit 1 |
-| BL-001 | Capture requirements and scope | 1 | BLOCKED | user input | KI-001 |
-| BL-002 | Choose persistent repo location | 0 | BLOCKED | user input | KI-002 |
-| BL-003 | Architecture decisions (storage, formats, catalog, query) | 2 | TODO | BL-001 | |
-| BL-004 | Project skeleton, test harness, CI | 3 | TODO | BL-003 | |
+## Milestones (doc 05)
+| M | Goal | Exit criteria | Status |
+|---|------|---------------|--------|
+| M0 | Foundation: repo, CI/CD, design system, auth, tenancy, observability | Secure skeleton deployed; tenant isolation tests pass | IN_PROGRESS |
+| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | TODO |
+| M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | TODO |
+| M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | TODO |
+| M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | TODO |
+| M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | TODO |
+| M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | TODO |
+| M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
+| M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | TODO |
 
-Items for Phases 4–7 are added once BL-001 and BL-003 are done.
+## Epic 0: Project bootstrap
+| ID | Item | Status | Depends | Notes |
+|----|------|--------|---------|-------|
+| BL-000 | Repo and state files | DONE-V | — | |
+| BL-001 | Requirements captured | DONE-V | — | Specs converted to `docs/specs/*.md` |
+| BL-002 | Persistent repo location | DONE-V | — | `D:\researchDataLake\platform` (TD-011) |
+
+## Epic 1: Platform foundation (M0)
+| ID | Item | Status | Depends | Notes |
+|----|------|--------|---------|-------|
+| US-1.1 | Monorepo with shared contracts | IN_PROGRESS | — | Cargo workspace + `apps/web` done. **Remaining:** generated OpenAPI → TS client (today: hand-written Zod schemas) |
+| US-1.2 | dev/test/staging/prod environments, automated deploy | IN_PROGRESS | US-1.3 | Dev compose + API Dockerfile written, **not executed** (KI-003). Staging/prod TODO |
+| US-1.3 | CI: fmt, lint, tests, security scans, reproducible builds | DONE-U | — | `.github/workflows/ci.yml`; never run, no git remote (KI-005) |
+| US-1.4 | OpenTelemetry across API and jobs | IN_PROGRESS | — | `tracing` + request-id + JSON logs done. **Remaining:** OTLP exporter, metrics, trace propagation |
+| US-1.5 | Config, secrets, feature flags | IN_PROGRESS | — | Layered config + env, secret redaction done. **Remaining:** feature flags, secret-manager integration |
+| FE-1 | Design system, accessible primitives, routing | TODO | — | Minimal CSS only. Choose Radix + tokens, router |
+
+## Epic 2: Identity and tenant isolation (M0)
+| ID | Item | Status | Depends | Notes |
+|----|------|--------|---------|-------|
+| US-2.1 | Sign in and create personal workspace | DONE-V | — | `GET /v1/me` idempotent provisioning (dev HS256 tokens) |
+| US-2.2 | Create org tenant and invite members | IN_PROGRESS | — | Create org: DONE-V. Add existing user by email: DONE-V. **Remaining:** email invitations for new users |
+| US-2.3 | Roles and membership enforced on every API op | DONE-V | — | `authorize()` default-deny + `scope_for`; mutation-tested |
+| US-2.4 | Background jobs retain tenant/actor/project scope | TODO | JOB-1 | |
+| US-2.5 | Isolation tests: metadata, storage, search, query, cache, AI memory | IN_PROGRESS | — | Metadata: DONE-V (11 DB + 1 API cross-route test). Others as those layers arrive |
+| ID-004 | Production OIDC: JWKS validation, key rotation, MFA via IdP | TODO | — | **Production blocker** (KI-006) |
+| ID-005 | Project-level membership and permissions | TODO | US-3.5 | Today: tenant-level roles only |
+
+## Epic 3: Research projects
+| ID | Item | Status | Depends | Notes |
+|----|------|--------|---------|-------|
+| US-3.1 | Create project: title, description, domain, questions, tags | DONE-V | — | API + UI. No update/delete yet |
+| US-3.2 | Hypotheses, variables, methodology notes, milestones | TODO | US-3.1 | |
+| US-3.3 | Attach datasets, analyses, reports, documents | TODO | US-4.x | |
+| US-3.4 | Project activity and analysis history | TODO | US-10.2 | |
+| US-3.5 | Share project with controlled permissions | TODO | ID-005 | |
+
+## Epic 4: Upload and ingestion (M1)
+| ID | Item | Status | Depends |
+|----|------|--------|---------|
+| US-4.1 | Resumable multipart upload | TODO | STO-1 |
+| US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | TODO | US-4.1 |
+| US-4.3 | Ingest CSV, Excel, JSON, Parquet | TODO | US-4.2, JOB-1 |
+| US-4.4 | Ingestion progress, errors, retry status | TODO | JOB-1 |
+| US-4.5 | Original file immutable | TODO | STO-1 |
+| US-4.6 | Standardized Parquet representation | TODO | US-4.3 |
+| US-4.7 | Ingestion manifest and provenance | TODO | US-4.3 |
+| STO-1 | RustFS integration, tenant-scoped prefixes, S3 compatibility tests | TODO | DG-6 |
+| JOB-1 | Durable job/workflow state machine (Postgres-backed), idempotency keys | TODO | — |
+
+## Epic 5: Profiling and catalog (M1)
+| ID | Item | Status | Depends |
+|----|------|--------|---------|
+| US-5.1 | Rows, columns, types, nulls, duplicates, cardinality | TODO | US-4.3 |
+| US-5.2 | Numeric, categorical, temporal, text profiles | TODO | US-5.1 |
+| US-5.3 | Detect identifiers, dates, units, semantic meaning | TODO | US-5.2 |
+| US-5.4 | Suggest joins with confidence and evidence | TODO | US-5.3 |
+| US-5.5 | Accept, reject or edit AI suggestions | TODO | US-5.4 |
+| US-5.6 | Dataset search: name, tags, description, semantic | TODO | US-5.1 |
+
+## Epic 6: Lakehouse and query (M2–M3)
+| ID | Item | Status | Depends |
+|----|------|--------|---------|
+| US-6.1 | Raw files in tenant-scoped RustFS paths | TODO | STO-1 |
+| US-6.2 | Iceberg tables and catalog entries | TODO | DG-1, DG-4 |
+| US-6.3 | SQL via DataFusion with controlled table access | TODO | US-6.2, DG-5 |
+| US-6.4 | Preview, pagination, cancellation, explain, job status | TODO | US-6.3 |
+| US-6.5 | Tenant/project policies and resource quotas | TODO | US-6.3 |
+| US-6.6 | Query metadata, result artifacts, metrics | TODO | US-6.3 |
+| US-6.7 | Schema evolution and snapshot reproducibility | TODO | US-6.2 |
+
+## Epic 7: AI research copilot (M4)
+US-7.1 NL question in project context · US-7.2 dataset/field discovery · US-7.3 analysis plan + assumptions · US-7.4 SQL plan + explanation · US-7.5 SQL policy validation · US-7.6 evidence-linked interpretation · US-7.7 limitations/missingness/uncertainty · US-7.8 inspect tool runs and rerun. **All TODO.** Depend on US-6.3 and the skill registry (doc 03 §3–4).
+
+## Epic 8: Statistics and visualization (M5)
+US-8.1 descriptive stats · US-8.2 correlation · US-8.3 hypothesis tests + diagnostics · US-8.4 regression · US-8.5 interactive charts with source links · US-8.6 export figures/tables · US-8.7 save code and parameters. **All TODO.** Depend on DG-2.
+
+## Epic 9: Reproducibility and reports (M5–M6)
+US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.3 rerun on newer data and compare · US-9.4 report with methodology and evidence · US-9.5 reproducibility bundle export. **All TODO.**
+
+## Epic 10: Governance and institutional readiness (M6–M8)
+| ID | Item | Status | Depends |
+|----|------|--------|---------|
+| US-10.1 | Sensitivity labels, steward review | TODO | US-5.x |
+| US-10.2 | Audit events: access, query, export, sharing, AI execution | TODO | — |
+| US-10.3 | Retention, archive, deletion, export workflows | TODO | US-6.x |
+| US-10.4 | Institutional SSO and role mapping | TODO | ID-004 |
+| US-10.5 | Dedicated deployment configuration | TODO | US-1.2 |
+| US-10.6 | Tenant-configurable AI model/provider policy | TODO | US-7.x |
+
+## Decision gates (doc 02 §13): must pass before dependent work
+| ID | Gate | Status |
+|----|------|--------|
+| DG-1 | Iceberg Rust capability matrix (write, commit, schema evolution, maintenance, catalog), version pin | TODO |
+| DG-2 | Python/R statistical worker contract (Arrow/Parquet) | TODO |
+| DG-3 | RisingWave excluded from MVP unless a pilot needs it | DONE-V (decision recorded, TD-013) |
+| DG-4 | Iceberg REST catalog selection | TODO |
+| DG-5 | DataFusion: Iceberg scans, tenant filters, cancellation, memory limits | TODO |
+| DG-6 | RustFS S3 compatibility: multipart, lifecycle, IAM, consistency, backup | TODO |
+| DG-7 | Multi-tenant threat model and penetration test | TODO |
+| DG-8 | AI execution safety: allow-listed tools, sandbox, SQL policy, budgets | TODO |

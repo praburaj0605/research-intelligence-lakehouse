@@ -1,6 +1,27 @@
 # Completed Work
 
-## Session 1 — 2026-11-25
-- **BL-000** Bootstrap: initialized git repo `personal-research-datalake`, created the 9 state files.
-  - Files: PROJECT_STATUS.md, IMPLEMENTATION_PLAN.md, BACKLOG_TRACKER.md, CURRENT_TASK.md, COMPLETED_WORK.md, KNOWN_ISSUES.md, TECHNICAL_DECISIONS.md, TEST_RESULTS.md, PRODUCTION_READINESS.md
-  - Verified: files exist and are committed (`git log`).
+## Session 1, 2026-11-25
+### Bootstrap (BL-000, BL-001, BL-002)
+- Created the repo and the 9 state files. Converted the 6 spec .docx files to `docs/specs/*.md` with pandoc.
+- Repo moved to `D:\researchDataLake\platform`. Cloud workspace syncs through a git bundle (TD-011).
+
+### M0 foundation
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| US-1.1 (partial) | Cargo workspace `Cargo.toml`; crates `rdl-core`, `rdl-db`, `rdl-api`; `apps/web` | Build + all tests |
+| US-1.3 | `.github/workflows/ci.yml` (fmt, clippy -D warnings, tests with Postgres service, cargo-audit; web lint, typecheck, test, build, pnpm audit) | **Not run** (KI-005) |
+| US-1.4 (partial) | `tower-http` TraceLayer, x-request-id set and propagated, optional JSON logs | Smoke test: request id header present |
+| US-1.5 (partial) | `crates/rdl-api/src/config.rs`: defaults < `config/api.toml` < `RDL_*` env; secret min length; Debug redaction | `config::tests::loads_from_rdl_env_vars_and_rejects_short_secrets` |
+| RBAC | `crates/rdl-core/src/authz.rs`: 9 roles from doc 04, default-deny `authorize()`, platform admin has no implicit data access | 5 unit tests |
+| Tenancy schema | `crates/rdl-db/migrations/0001_tenancy.sql`: users, tenants, memberships, workspaces, projects; FORCE'd RLS; composite FK (tenant_id, workspace_id) | 11 isolation tests; RLS mutation test (3 fail with RLS off) |
+| US-2.1 | `Db::ensure_personal_tenant`, `GET /v1/me` (idempotent, race-safe) | DB + API tests |
+| US-2.2 (partial) | `POST /v1/tenants`, `POST /v1/tenants/{id}/members` (existing users by email) | DB + API tests |
+| US-2.3 | `routes.rs::scope_for`: server-side membership resolution then `authorize`; non-members get 404 | API role tests; authz mutation test (fails with check removed) |
+| US-2.5 (metadata) | `crates/rdl-db/tests/tenant_isolation.rs`, `crates/rdl-api/tests/api.rs::tenant_a_cannot_reach_tenant_b_through_any_route` | Passing |
+| RLS guard | `Db::assert_rls_enforced`: API refuses to start as superuser or BYPASSRLS; separate migration owner URL | Test + smoke test |
+| US-3.1 | Project create, list and get API; `apps/web` ProjectsPage with create form | API + Vitest component tests |
+| Dev tooling | `dev-token` bin (needs `RDL_ENV=dev`), `deploy/dev/compose.yaml`, `deploy/docker/api.Dockerfile`, `.env.example`, README | dev-token: run. Compose/Docker: **not run** (KI-003) |
+
+### Bugs found and fixed this session
+- Config ignored `RDL_AUTH__*` variables (wrong prefix separator). Fixed and covered by a test.
+- Dev compose connected the API as the `postgres` superuser, which bypasses RLS. Fixed with a dedicated `rdl_api` role and a startup guard.

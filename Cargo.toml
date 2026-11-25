@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = ["crates/rdl-core", "crates/rdl-db", "crates/rdl-api"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Proprietary"
+rust-version = "1.97"
+
+[workspace.dependencies]
+rdl-core = { path = "crates/rdl-core" }
+rdl-db = { path = "crates/rdl-db" }
+anyhow = "1.0.105"
+axum = { version = "0.8.9", features = ["macros"] }
+config = { version = "0.15.27", default-features = false, features = ["toml"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "migrate", "macros"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["trace", "request-id", "cors", "timeout", "limit"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+uuid = { version = "1.29.3", features = ["v7", "serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[profile.dev.package."*"]
+opt-level = 1

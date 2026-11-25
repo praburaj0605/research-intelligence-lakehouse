@@ -1,8 +1,15 @@
-# Project Status — Personal Research DataLake
-_Last updated: 2026-11-25 (Session 1)_
+# Project Status: Research Intelligence Lakehouse
+_Last updated: 2026-11-25 (end of Session 1)_
 
-**Phase:** 0 — Bootstrap. Requirements not yet defined.
-**Overall:** Repository and state-tracking files created. No product code exists.
-**Last verified implementation:** None (repository bootstrap only).
-**Next task:** BL-001 — Capture requirements and scope (blocked on user input).
-**Blockers:** See KNOWN_ISSUES.md (KI-001, KI-002).
+**Phase:** M0 Foundation, in progress.
+**Last verified implementation:** tenancy foundation. Rust workspace, Postgres RLS tenancy, Axum API with JWT auth and RBAC, React project page. 26 Rust + 5 web tests passing (see TEST_RESULTS.md).
+**Next task:** US-10.2a audit event foundation (see CURRENT_TASK.md).
+**Blockers:** none for the next task. Decisions pending from the user: GitHub remote for CI (KI-005).
+
+## State files
+[IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md) · [BACKLOG_TRACKER](BACKLOG_TRACKER.md) · [CURRENT_TASK](CURRENT_TASK.md) · [COMPLETED_WORK](COMPLETED_WORK.md) · [KNOWN_ISSUES](KNOWN_ISSUES.md) · [TECHNICAL_DECISIONS](TECHNICAL_DECISIONS.md) · [TEST_RESULTS](TEST_RESULTS.md) · [PRODUCTION_READINESS](PRODUCTION_READINESS.md)
+
+## Session log
+| # | Date | Outcome |
+|---|------|---------|
+| 1 | 2026-11-25 | Bootstrap; specs imported; M0 tenancy foundation (US-2.1, 2.3, 3.1 done; 1.1, 1.4, 1.5, 2.2, 2.5 partial; 1.3 unverified) |

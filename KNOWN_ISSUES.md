@@ -1,7 +1,16 @@
 # Known Issues and Blockers
-_Last updated: 
+_Last updated: 2026-11-25 (Session 1)_
 
-| ID | Type | Description | Status |
-|----|------|-------------|--------|
-| KI-001 | Blocker | No requirements or spec exist; the project scope is undefined. | OPEN |
-| KI-002 | Blocker | This repo lives in an ephemeral cloud workspace that is **not** carried into new sessions. It must move to a GitHub repo or a folder on the user's computer before any substantial work, or continuity will be lost. | OPEN |
+| ID | Sev | Description | Status |
+|----|-----|-------------|--------|
+| KI-001 | — | Requirements undefined | RESOLVED (specs in `docs/specs`) |
+| KI-002 | — | Repo in ephemeral workspace | RESOLVED (repo on `D:\researchDataLake\platform`) |
+| KI-003 | Med | `deploy/dev/compose.yaml` and `api.Dockerfile` never executed: no Docker daemon in the cloud workspace or the device VM. Run `docker compose ... up --build` on a Docker host and record the result. | OPEN |
+| KI-004 | Med | RustFS image is `latest`, not pinned. Pin and validate as part of DG-6 before M2. | OPEN |
+| KI-005 | High | CI workflow never run: the repo has no GitHub remote. Push to a private GitHub repo to activate CI and cargo-audit. | OPEN (needs user decision) |
+| KI-006 | High | Authentication is HS256 shared-secret JWT, for **dev only**. Production needs OIDC/JWKS (ID-004). Production blocker. | OPEN |
+| KI-007 | Low | `rust-toolchain.toml` removed because the cloud workspace can't reach static.rust-lang.org. Version pinned to 1.97.0 in CI; MSRV in Cargo.toml. | ACCEPTED |
+| KI-008 | Low | `AuthUser` extractor upserts the user row on every request (one write per request). Cache by subject or upsert only on `/v1/me` later. | OPEN |
+| KI-009 | Low | `users` table has no RLS (global identity). `add_member_by_email` lets a tenant admin learn whether an email is registered (404 vs 201). Revisit with email invitations (US-2.2). | OPEN |
+| KI-010 | Info | Device VM is 2 CPU / 3 GB with no Rust or Docker. All builds and tests run in the cloud workspace; the device holds the repo. | ACCEPTED |
+| KI-011 | Low | `Cargo.lock` is committed, but the Dockerfile uses `--locked`, so CI fails if the lock drifts. Intended; noted for awareness. | ACCEPTED |

@@ -1,0 +1,85 @@
+//! API error type. Responses are actionable but never include SQL, stack
+//! traces, tokens or data values (doc 05 Definition of Done).
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use rdl_core::AuthzError;
+use rdl_db::DbError;
+use serde_json::json;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    #[error("authentication required")]
+    Unauthorized,
+    #[error("forbidden")]
+    Forbidden,
+    #[error("not found")]
+    NotFound,
+    #[error("conflict")]
+    Conflict(String),
+    #[error("invalid request: {0}")]
+    Invalid(String),
+    #[error("internal error")]
+    Internal(#[source] anyhow::Error),
+}
+
+impl From<DbError> for ApiError {
+    fn from(e: DbError) -> Self {
+        match e {
+            DbError::NotFound => ApiError::NotFound,
+            DbError::Conflict(m) => ApiError::Conflict(m),
+            DbError::Invalid(m) => ApiError::Invalid(m),
+            DbError::Sqlx(e) => ApiError::Internal(e.into()),
+        }
+    }
+}
+
+impl From<AuthzError> for ApiError {
+    fn from(_: AuthzError) -> Self {
+        ApiError::Forbidden
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, code, message) = match &self {
+            ApiError::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "Sign in to continue.".to_string(),
+            ),
+            ApiError::Forbidden => (
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "Your role does not allow this action.".to_string(),
+            ),
+            ApiError::NotFound => (
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "Resource not found.".to_string(),
+            ),
+            ApiError::Conflict(m) => (StatusCode::CONFLICT, "conflict", format!("Resource {m}.")),
+            ApiError::Invalid(m) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid",
+                format!("Invalid request: {m}."),
+            ),
+            ApiError::Internal(e) => {
+                tracing::error!(error = ?e, "internal error");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "Something went wrong. Try again.".to_string(),
+                )
+            }
+        };
+        (
+            status,
+            Json(json!({ "error": { "code": code, "message": message } })),
+        )
+            .into_response()
+    }
+}
+
+pub type ApiResult<T> = Result<T, ApiError>;

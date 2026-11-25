@@ -1,0 +1,178 @@
+//! RBAC baseline (doc 04 §4) with a default-deny decision function.
+//!
+//! Anything not explicitly granted in [`allows`] is denied. ABAC extensions
+//! (sensitivity, consent, purpose, residency) layer on top later (backlog
+//! GOV items) and may only further restrict.
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    PlatformAdmin,
+    TenantAdmin,
+    WorkspaceOwner,
+    ProjectOwner,
+    Researcher,
+    Collaborator,
+    DataSteward,
+    Auditor,
+    ReadOnly,
+}
+
+impl Role {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Role::PlatformAdmin => "platform_admin",
+            Role::TenantAdmin => "tenant_admin",
+            Role::WorkspaceOwner => "workspace_owner",
+            Role::ProjectOwner => "project_owner",
+            Role::Researcher => "researcher",
+            Role::Collaborator => "collaborator",
+            Role::DataSteward => "data_steward",
+            Role::Auditor => "auditor",
+            Role::ReadOnly => "read_only",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Role> {
+        Some(match s {
+            "platform_admin" => Role::PlatformAdmin,
+            "tenant_admin" => Role::TenantAdmin,
+            "workspace_owner" => Role::WorkspaceOwner,
+            "project_owner" => Role::ProjectOwner,
+            "researcher" => Role::Researcher,
+            "collaborator" => Role::Collaborator,
+            "data_steward" => Role::DataSteward,
+            "auditor" => Role::Auditor,
+            "read_only" => Role::ReadOnly,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Action {
+    TenantRead,
+    TenantManageMembers,
+    WorkspaceCreate,
+    WorkspaceRead,
+    ProjectCreate,
+    ProjectRead,
+    ProjectUpdate,
+    AuditRead,
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum AuthzError {
+    #[error("forbidden: role {role:?} may not perform {action:?}")]
+    Forbidden { role: Role, action: Action },
+}
+
+fn allows(role: Role, action: Action) -> bool {
+    use Action::*;
+    use Role::*;
+    match role {
+        // Platform admins operate the platform; they get no implicit access to
+        // tenant research data (privacy by design).
+        PlatformAdmin => false,
+        TenantAdmin => matches!(
+            action,
+            TenantRead
+                | TenantManageMembers
+                | WorkspaceCreate
+                | WorkspaceRead
+                | ProjectCreate
+                | ProjectRead
+                | ProjectUpdate
+                | AuditRead
+        ),
+        WorkspaceOwner => matches!(
+            action,
+            TenantRead
+                | WorkspaceCreate
+                | WorkspaceRead
+                | ProjectCreate
+                | ProjectRead
+                | ProjectUpdate
+        ),
+        ProjectOwner | Researcher => matches!(
+            action,
+            TenantRead | WorkspaceRead | ProjectCreate | ProjectRead | ProjectUpdate
+        ),
+        Collaborator => matches!(
+            action,
+            TenantRead | WorkspaceRead | ProjectRead | ProjectUpdate
+        ),
+        DataSteward => matches!(action, TenantRead | WorkspaceRead | ProjectRead),
+        Auditor => matches!(action, TenantRead | AuditRead),
+        ReadOnly => matches!(action, TenantRead | WorkspaceRead | ProjectRead),
+    }
+}
+
+/// Default-deny authorization check.
+pub fn authorize(role: Role, action: Action) -> Result<(), AuthzError> {
+    if allows(role, action) {
+        Ok(())
+    } else {
+        Err(AuthzError::Forbidden { role, action })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL_ROLES: [Role; 9] = [
+        Role::PlatformAdmin,
+        Role::TenantAdmin,
+        Role::WorkspaceOwner,
+        Role::ProjectOwner,
+        Role::Researcher,
+        Role::Collaborator,
+        Role::DataSteward,
+        Role::Auditor,
+        Role::ReadOnly,
+    ];
+
+    #[test]
+    fn role_string_round_trip() {
+        for r in ALL_ROLES {
+            assert_eq!(Role::parse(r.as_str()), Some(r));
+        }
+        assert_eq!(Role::parse("superuser"), None);
+    }
+
+    #[test]
+    fn platform_admin_has_no_implicit_data_access() {
+        for a in [
+            Action::ProjectRead,
+            Action::WorkspaceRead,
+            Action::TenantRead,
+        ] {
+            assert!(authorize(Role::PlatformAdmin, a).is_err());
+        }
+    }
+
+    #[test]
+    fn read_only_cannot_write() {
+        assert!(authorize(Role::ReadOnly, Action::ProjectRead).is_ok());
+        assert!(authorize(Role::ReadOnly, Action::ProjectCreate).is_err());
+        assert!(authorize(Role::ReadOnly, Action::ProjectUpdate).is_err());
+    }
+
+    #[test]
+    fn only_tenant_admin_manages_members() {
+        for r in ALL_ROLES {
+            let ok = authorize(r, Action::TenantManageMembers).is_ok();
+            assert_eq!(ok, r == Role::TenantAdmin, "{r:?}");
+        }
+    }
+
+    #[test]
+    fn auditor_reads_audit_but_not_project_data() {
+        assert!(authorize(Role::Auditor, Action::AuditRead).is_ok());
+        assert!(authorize(Role::Auditor, Action::ProjectRead).is_err());
+    }
+}

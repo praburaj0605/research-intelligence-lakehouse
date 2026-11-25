@@ -1,0 +1,30 @@
+[package]
+name = "rdl-api"
+description = "HTTP API / BFF (Axum): authentication, tenant resolution, workspaces and projects."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rdl-core.workspace = true
+rdl-db.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+config.workspace = true
+jsonwebtoken.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rdl-db = { path = "../rdl-db", features = ["testing"] }
+http-body-util = "0.1"
+
+[lints]
+workspace = true

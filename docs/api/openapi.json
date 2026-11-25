@@ -1589,7 +1589,7 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/DatasetFileStatus"
           },
           "rejection_reason": {
             "type": [
@@ -1644,6 +1644,17 @@
             "format": "date-time"
           }
         }
+      },
+      "DatasetFileStatus": {
+        "type": "string",
+        "description": "Documentation-only enum for `dataset_files.status`.",
+        "enum": [
+          "quarantined",
+          "processing",
+          "ready",
+          "rejected",
+          "failed"
+        ]
       },
       "DatasetProfile": {
         "type": "object",

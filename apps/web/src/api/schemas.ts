@@ -60,3 +60,72 @@ export const AuditPage = z.object({
   next_before: z.string().nullable(),
 });
 export type AuditPage = z.infer<typeof AuditPage>;
+
+export const Job = z.object({
+  id: z.string().uuid(),
+  kind: z.string(),
+  status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
+  attempts: z.number(),
+  progress: z.number().nullable(),
+  error: z.string().nullable(),
+});
+export type Job = z.infer<typeof Job>;
+
+export const DatasetFile = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  original_name: z.string(),
+  format: z.string().nullable(),
+  size: z.number(),
+  sha256: z.string(),
+  status: z.enum(["quarantined", "processing", "ready", "rejected", "failed"]),
+  rejection_reason: z.string().nullable(),
+  row_count: z.number().nullable(),
+  column_count: z.number().nullable(),
+  ingest_job_id: z.string().uuid().nullable(),
+  created_at: z.string(),
+});
+export type DatasetFile = z.infer<typeof DatasetFile>;
+
+export const UploadSessionResponse = z.object({
+  session: z.object({ id: z.string().uuid(), file_name: z.string(), declared_size: z.number() }),
+  recommended_part_size: z.number(),
+  max_part_size: z.number(),
+  max_parts: z.number(),
+});
+export type UploadSessionResponse = z.infer<typeof UploadSessionResponse>;
+
+export const CompletedUpload = z.object({ file: DatasetFile, job: Job });
+export type CompletedUpload = z.infer<typeof CompletedUpload>;
+
+export const ColumnProfile = z.object({
+  name: z.string(),
+  data_type: z.string(),
+  kind: z.enum(["numeric", "text", "boolean", "temporal", "other"]),
+  count: z.number(),
+  nulls: z.number(),
+  null_fraction: z.number(),
+  distinct: z.number(),
+  distinct_is_lower_bound: z.boolean(),
+  likely_identifier: z.boolean(),
+  numeric: z
+    .object({ min: z.number(), max: z.number(), mean: z.number(), stddev: z.number(), median: z.number() })
+    .optional(),
+  text: z.object({ min_length: z.number(), max_length: z.number(), blank: z.number() }).optional(),
+  boolean: z.object({ true_count: z.number(), false_count: z.number() }).optional(),
+  temporal: z.object({ min: z.string(), max: z.string() }).optional(),
+  top_values: z.array(z.object({ value: z.string(), count: z.number() })).optional(),
+});
+export type ColumnProfile = z.infer<typeof ColumnProfile>;
+
+export const DatasetProfile = z.object({
+  id: z.string().uuid(),
+  dataset_file_id: z.string().uuid(),
+  version: z.number(),
+  row_count: z.number(),
+  column_count: z.number(),
+  duplicate_rows: z.number(),
+  columns: z.array(ColumnProfile),
+  created_at: z.string(),
+});
+export type DatasetProfile = z.infer<typeof DatasetProfile>;

@@ -3,7 +3,19 @@
 // schemas (schemas.ts) disagree. This file emits no runtime code.
 import type { components } from "./generated/openapi";
 import type { ApiClient } from "./client";
-import type { AuditPage, AuditRecord, Me, Project, TenantWithRole, Workspace } from "./schemas";
+import type {
+  AuditPage,
+  AuditRecord,
+  CompletedUpload,
+  DatasetFile,
+  DatasetProfile,
+  Job,
+  Me,
+  Project,
+  TenantWithRole,
+  UploadSessionResponse,
+  Workspace,
+} from "./schemas";
 
 type S = components["schemas"];
 
@@ -18,6 +30,11 @@ export type ContractChecks = [
   Assert<Satisfies<S["Project"], Project>>,
   Assert<Satisfies<S["AuditPage"], AuditPage>>,
   Assert<Satisfies<S["AuditRecord"], AuditRecord>>,
+  Assert<Satisfies<S["Job"], Job>>,
+  Assert<Satisfies<S["DatasetFile"], DatasetFile>>,
+  Assert<Satisfies<S["UploadSessionResponse"], UploadSessionResponse>>,
+  Assert<Satisfies<S["CompletedUpload"], CompletedUpload>>,
+  Assert<Satisfies<Omit<S["DatasetProfile"], "columns">, Omit<DatasetProfile, "columns">>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

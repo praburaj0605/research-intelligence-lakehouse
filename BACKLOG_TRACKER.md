@@ -8,7 +8,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M | Goal | Exit criteria | Status |
 |---|------|---------------|--------|
 | M0 | Foundation: repo, CI/CD, design system, auth, tenancy, observability | Secure skeleton deployed; tenant isolation tests pass | DONE-V (exit criteria met in CI run 45629627704; leftovers: US-1.2 staging/prod, US-1.5 flags, US-2.2 invites) |
-| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | IN_PROGRESS (upload, scan, ingest, profile DONE-V; "queryable" arrives with M2 DataFusion; remaining US-4.4 UI, US-5.6 search) |
+| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | IN_PROGRESS (upload, scan, ingest, profile DONE-V; "queryable" arrives with M2 DataFusion; remaining US-5.6 search) |
 | M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | TODO |
 | M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | TODO |
 | M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | TODO |
@@ -60,7 +60,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-4.1 | Resumable multipart upload | DONE-V | — | Session → numbered checksummed parts (re-sendable, ≤ 16 MiB) → complete |
 | US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | DONE-V | — | Incl. ClamAV scan before promotion (KI-016) |
 | US-4.3 | Ingest CSV, Excel, JSON, Parquet | DONE-V | — | CSV/TSV/semicolon, JSON array/object, NDJSON, Parquet, XLSX (first sheet) |
-| US-4.4 | Ingestion progress, errors, retry status | IN_PROGRESS | — | API DONE-V (job progress/status/error; file status + rejection reason). **Remaining:** web UI |
+| US-4.4 | Ingestion progress, errors, retry status | DONE-V | — | API + web: resumable client upload (per-part retry, progress bar), status badges with polling, rejection reasons, file page with schema/profile |
 | US-4.5 | Original file immutable | DONE-V | — | Assembled into immutable quarantine (conditional create) |
 | US-4.6 | Standardized Parquet representation | DONE-V | — | Bronze zstd Parquet, normalised column names |
 | US-4.7 | Ingestion manifest and provenance | DONE-V | — | `raw/files/{id}/manifest.json` (checksum, uploader, times, job, keys, schema, tool version) |

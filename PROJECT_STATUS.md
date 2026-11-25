@@ -1,9 +1,9 @@
 # Project Status: Research Intelligence Lakehouse
 _Last updated: 2026-11-25 (end of Session 1)_
 
-**Phase:** M0 done. M1 (data upload) mostly done: upload, validation, ingestion and storage are verified on RustFS; profiling and the malware scan remain.
+**Phase:** M0 done; M1 done apart from dataset search (US-5.6); M2 (lakehouse tables + SQL) next.
 **Last verified implementation:** JOB-1 durable jobs, STO-1 tenant-scoped storage (DG-6 data path on RustFS 1.0.6), resumable uploads, ingest.file job (CSV/JSON/NDJSON/Parquet/XLSX → bronze Parquet + immutable raw + manifest), rdl-worker. 78 Rust + 17 web tests; CI green incl. a containers job that uploads and ingests a CSV through API + worker + RustFS (run 45641300555).
-**Next task:** US-4.4 web UI for uploads, file status and profiles (see CURRENT_TASK.md).
+**Next task:** M2 decision gates. DG-1 Iceberg capability matrix (see CURRENT_TASK.md).
 **Blockers:** none. Open known issues: none.
 **Repository:** https://github.com/praburaj0605/research-intelligence-lakehouse (private); local copy `D:\researchDataLake\platform`.
 
@@ -13,7 +13,7 @@ _Last updated: 2026-11-25 (end of Session 1)_
 ## Session log
 | # | Date | Outcome |
 |---|------|---------|
-| 3 | 2026-11-25 | US-5.1/5.2 profiling done (verified in CI). Fixed all 9 open known issues (KI-006/008/009/012/013/014/016/017/018); US-2.2 and US-4.2 done; real ClamAV and Keycloak checks in CI; fixed an email-squatting lockout |
+| 3 | 2026-11-25 | US-4.4 web upload/files/profile UI, US-5.1/5.2 profiling done (verified in CI). Fixed all 9 open known issues (KI-006/008/009/012/013/014/016/017/018); US-2.2 and US-4.2 done; real ClamAV and Keycloak checks in CI; fixed an email-squatting lockout |
 | 2 | 2026-11-25 | (continued) JOB-1 + US-2.4 jobs, STO-1 + DG-6 storage on RustFS, US-4.1/4.5 resumable uploads, US-4.2/4.3/4.6/4.7 ingestion + worker; compose stack ingests end to end in CI. Fixed: axum 2 MB body cap on parts (caught by test), disk exhaustion from test DBs and debug info |
 | 2a | 2026-11-25 | US-10.2a audit, ID-004 OIDC (API + web), US-1.4 OTel, US-1.1 OpenAPI contract, FE-1 design system + routing, compose verified in CI (KI-003/004). M0 exit criteria met. 2 real bugs found and fixed (missing provision audit, RustFS volume perms) |
 | 1 | 2026-11-25 | Bootstrap; specs imported; M0 tenancy foundation (US-1.3, 2.1, 2.3, 3.1 done; 1.1, 1.4, 1.5, 2.2, 2.5 partial); GitHub private repo + green CI |

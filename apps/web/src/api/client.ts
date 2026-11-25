@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { ApiErrorBody, AuditPage, Me, Project, Workspace } from "./schemas";
+import {
+  ApiErrorBody,
+  AuditPage,
+  CompletedUpload,
+  DatasetFile,
+  DatasetProfile,
+  Me,
+  Project,
+  UploadSessionResponse,
+  Workspace,
+} from "./schemas";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -17,6 +27,12 @@ export interface ApiClient {
   listProjects(tenantId: string, workspaceId: string): Promise<Project[]>;
   getProject(tenantId: string, projectId: string): Promise<Project>;
   listAudit(tenantId: string, before?: string | null): Promise<AuditPage>;
+  createUpload(tenantId: string, projectId: string, body: { file_name: string; size: number }): Promise<UploadSessionResponse>;
+  putPart(tenantId: string, uploadId: string, partNumber: number, data: Blob): Promise<void>;
+  completeUpload(tenantId: string, uploadId: string): Promise<CompletedUpload>;
+  listFiles(tenantId: string, projectId: string): Promise<DatasetFile[]>;
+  getFile(tenantId: string, fileId: string): Promise<DatasetFile>;
+  getProfile(tenantId: string, fileId: string): Promise<DatasetProfile>;
   createProject(
     tenantId: string,
     workspaceId: string,
@@ -56,6 +72,19 @@ export function createApiClient(
     getProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}`),
     listAudit: (t, before) =>
       request(AuditPage, `/v1/tenants/${t}/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+    createUpload: (t, p, body) =>
+      request(UploadSessionResponse, `/v1/tenants/${t}/projects/${p}/uploads`, { method: "POST", body: JSON.stringify(body) }),
+    putPart: async (t, u, n, data) => {
+      await request(z.unknown(), `/v1/tenants/${t}/uploads/${u}/parts/${n}`, {
+        method: "PUT",
+        body: data,
+        headers: { "content-type": "application/octet-stream" },
+      });
+    },
+    completeUpload: (t, u) => request(CompletedUpload, `/v1/tenants/${t}/uploads/${u}/complete`, { method: "POST" }),
+    listFiles: (t, p) => request(z.array(DatasetFile), `/v1/tenants/${t}/projects/${p}/files`),
+    getFile: (t, f) => request(DatasetFile, `/v1/tenants/${t}/files/${f}`),
+    getProfile: (t, f) => request(DatasetProfile, `/v1/tenants/${t}/files/${f}/profile`),
     createProject: (t, w, body) =>
       request(Project, `/v1/tenants/${t}/workspaces/${w}/projects`, {
         method: "POST",

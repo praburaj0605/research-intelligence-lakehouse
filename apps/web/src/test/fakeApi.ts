@@ -1,13 +1,23 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AuditRecord, Me, Project, Workspace } from "../api/schemas";
+import type { AuditRecord, DatasetFile, DatasetProfile, Me, Project, Workspace } from "../api/schemas";
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
 export const W1 = "22222222-2222-4222-8222-222222222222";
 
 /** In-memory API with the same tenant scoping rules as the server. */
-export function fakeApi(opts: { auditForbidden?: boolean; auditEvents?: number } = {}): ApiClient & { projects: Project[] } {
+export interface FakeExtras {
+  projects: Project[];
+  files: DatasetFile[];
+  profiles: Map<string, DatasetProfile>;
+  parts: Map<string, Map<number, number>>;
+  putCalls: number;
+}
+
+export function fakeApi(
+  opts: { auditForbidden?: boolean; auditEvents?: number; failPartTimes?: number } = {},
+): ApiClient & FakeExtras {
   const me: Me = {
     user_id: T1,
     subject: "alice",
@@ -31,8 +41,16 @@ export function fakeApi(opts: { auditForbidden?: boolean; auditEvents?: number }
     metadata: {},
     occurred_at: new Date(Date.UTC(2026, 10, 25, 12, 0, 60 - i)).toISOString(),
   }));
-  return {
+  const uploads = new Map<string, { project: string; name: string; size: number }>();
+  let failures = opts.failPartTimes ?? 0;
+  const extras = {
     projects,
+    files: [] as DatasetFile[],
+    profiles: new Map<string, DatasetProfile>(),
+    parts: new Map<string, Map<number, number>>(),
+    putCalls: 0,
+  };
+  const client: ApiClient = {
     me: async () => me,
     listWorkspaces: async (t) => workspaces.filter((w) => w.tenant_id === t),
     listProjects: async (t, w) => projects.filter((p) => p.tenant_id === t && p.workspace_id === w),
@@ -47,7 +65,62 @@ export function fakeApi(opts: { auditForbidden?: boolean; auditEvents?: number }
       const page = audit.slice(start, start + 2);
       return { events: page, next_before: start + 2 < audit.length ? String(start + 2) : null };
     },
-    createProject: async (t, w, body) => {
+    createUpload: async (_t: string, p: string, body: { file_name: string; size: number }) => {
+      const id = crypto.randomUUID();
+      uploads.set(id, { project: p, name: body.file_name, size: body.size });
+      extras.parts.set(id, new Map());
+      return {
+        session: { id, file_name: body.file_name, declared_size: body.size },
+        recommended_part_size: 8 * 1024 * 1024,
+        max_part_size: 16 * 1024 * 1024,
+        max_parts: 10000,
+      };
+    },
+    putPart: async (_t: string, u: string, n: number, data: Blob) => {
+      extras.putCalls++;
+      if (failures > 0) {
+        failures--;
+        throw new ApiError(503, "unavailable", "Temporarily unavailable.");
+      }
+      extras.parts.get(u)!.set(n, data.size);
+      return undefined;
+    },
+    completeUpload: async (_t: string, u: string) => {
+      const up = uploads.get(u)!;
+      const total = [...extras.parts.get(u)!.values()].reduce((a, b) => a + b, 0);
+      if (total !== up.size) throw new ApiError(422, "invalid", "Invalid request: size mismatch.");
+      const file: DatasetFile = {
+        id: crypto.randomUUID(),
+        project_id: up.project,
+        original_name: up.name,
+        format: null,
+        size: up.size,
+        sha256: "a".repeat(64),
+        status: "quarantined",
+        rejection_reason: null,
+        row_count: null,
+        column_count: null,
+        ingest_job_id: crypto.randomUUID(),
+        created_at: new Date().toISOString(),
+      };
+      extras.files.unshift(file);
+      return {
+        file,
+        job: { id: file.ingest_job_id!, kind: "ingest.file", status: "queued" as const, attempts: 0, progress: null, error: null },
+      };
+    },
+    listFiles: async (_t: string, p: string) => extras.files.filter((f) => f.project_id === p).map((f) => ({ ...f })),
+    getFile: async (_t: string, id: string) => {
+      const f = extras.files.find((x) => x.id === id);
+      if (!f) throw new ApiError(404, "not_found", "Resource not found.");
+      return { ...f };
+    },
+    getProfile: async (_t: string, id: string) => {
+      const p = extras.profiles.get(id);
+      if (!p) throw new ApiError(404, "not_found", "Resource not found.");
+      return p;
+    },
+    createProject: async (t: string, w: string, body: { title: string; description?: string; domain?: string; questions?: string[]; tags?: string[] }) => {
       const p: Project = {
         id: crypto.randomUUID(),
         tenant_id: t,
@@ -63,4 +136,5 @@ export function fakeApi(opts: { auditForbidden?: boolean; auditEvents?: number }
       return p;
     },
   };
+  return Object.assign(extras, client);
 }

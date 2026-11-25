@@ -1,14 +1,16 @@
 # Current Task
 _Last updated: 2026-11-25 (Session 3)_
 
-## Next: US-4.4 web UI for uploads, file status and profiles
-**Why next:** upload, ingestion, scanning and profiling work through the API, but researchers can't use them from the web app.
+## Next: M2 decision gates. DG-1 (Iceberg Rust capability matrix), then DG-4 (catalog) and DG-5 (DataFusion)
+**Why next:** M1 is complete except dataset search (US-5.6, small; can follow). M1's "queryable" criterion and all of M2–M4 depend on the lakehouse table layer, and the spec makes Iceberg-Rust maturity an explicit gate (doc 02 §13).
 
-**Scope**
-1. Project detail page: "Data files" section. Upload button (file picker + drag and drop), client-side splitting into 8 MiB parts with retry per part (resumable), progress bar, then complete.
-2. File list with status badges (quarantined → processing → ready / rejected / failed), polling while not terminal; rejection reasons shown.
-3. File detail: schema table + profile (per column: type, nulls %, distinct, min/max/mean, top values), with accessible tables.
-4. Contract checks for DatasetFile, DatasetProfile, Job, UploadSessionResponse.
-5. Tests: upload flow with a fake API (part retry), status polling, profile rendering; browser check in light/dark/mobile.
+**DG-1 scope (a spike with tests, not production code)**
+1. Pin `iceberg` (0.11.x) + `iceberg-datafusion`; record the dependency tree and versions in TECHNICAL_DECISIONS.
+2. Capability tests against RustFS-compatible storage (memory/local here, RustFS in CI) and a catalog (SQL catalog on Postgres, or the REST catalog if DG-4 picks one): create a namespace per tenant/project, create a table from a bronze Parquet schema, append (fast-append) data files, read back via scan, snapshot list + time travel by snapshot id, schema evolution (add column), partition spec, maintenance (expire snapshots), concurrent commit conflict handling.
+3. Record a pass/fail matrix with the exact versions. Decide: Iceberg-Rust as writer, or fallback (versioned Parquet + our own snapshot manifest in Postgres, with Iceberg export later).
 
-**Then:** US-5.6 dataset search → M2 decision gates (DG-1 Iceberg capability matrix, DG-4 catalog, DG-5 DataFusion).
+**DG-4:** compare the Iceberg REST catalog options (Apache Polaris, Lakekeeper, Gravitino, the iceberg-rust SQL catalog) on Rust client compatibility, multi-tenant namespace auth, deployment footprint and maturity. Recommend one with rationale.
+
+**DG-5:** DataFusion over the chosen tables: tenant-scoped table providers, memory limits, cancellation, query timeouts.
+
+**Then:** US-6.2 (tables from ingested files), US-6.3 (SQL API), US-5.6 search.

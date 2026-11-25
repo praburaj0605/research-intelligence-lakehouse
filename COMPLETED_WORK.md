@@ -132,3 +132,11 @@
 - `profile.file` job: queued by ingest (key `profile:{file_id}`, also re-queued by an idempotent ingest re-run), spools bronze Parquet, profiles on the blocking pool.
 - API `GET /v1/tenants/{t}/files/{id}/profile`; contract + web types regenerated.
 - Tests: 4 ingest tests (exact stats on a hand-checked fixture; identifier privacy; 150k rows with capped distinct and sampled median; versioning + tenant isolation), 1 API test; mutation: exposing identifier values fails the privacy test. CI smoke test checks profiling in the compose stack (run 45655691497).
+
+### US-4.4 (web): uploads, file status and profiles (DONE-V)
+- `apps/web/src/features/files/upload.ts`: client-side resumable upload (8 MiB parts by default, exponential retry per part, progress callback, abort signal).
+- `FilesSection.tsx` on the project page: upload control (accessible label + file input), progress bar, file table with status badges (Scanning/Processing/Ready/Rejected/Failed), polling every 2 s while any file is not terminal.
+- `FileDetailPage.tsx` (`/projects/:projectId/files/:fileId`): status, rows/columns, SHA-256, rejection reason, column profile table (type, missing %, distinct, summary, identifier badge).
+- API client methods + Zod schemas + contract checks (caught the untyped `DatasetFile.status`, fixed in the Rust spec with a status enum).
+- Tests: `src/features/files/files.test.tsx` (6); 23 web tests total.
+- Browser check: real API + worker + Vite + Chrome; uploaded a 500-row CSV through the UI, saw Scanning → Ready and the profile; light, dark and 375 px; no console errors, no page overflow. Fixed two visual issues (table border, status label case).

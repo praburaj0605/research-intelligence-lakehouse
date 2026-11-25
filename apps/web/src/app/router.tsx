@@ -8,6 +8,7 @@ const ProjectsPage = lazy(() => import("../features/projects/ProjectsPage").then
 const ProjectDetailPage = lazy(() =>
   import("../features/projects/ProjectDetailPage").then((m) => ({ default: m.ProjectDetailPage })),
 );
+const FileDetailPage = lazy(() => import("../features/files/FileDetailPage").then((m) => ({ default: m.FileDetailPage })));
 const AuditPage = lazy(() => import("../features/audit/AuditPage").then((m) => ({ default: m.AuditPage })));
 
 function Page({ children }: { children: ReactNode }) {
@@ -36,6 +37,14 @@ export function AppRouter({ onSignOut }: { onSignOut?: () => void }) {
             { index: true, element: <Navigate to="/projects" replace /> },
             { path: "projects", element: <Page><ProjectsPage /></Page> },
             { path: "projects/:projectId", element: <Page><ProjectDetailPage /></Page> },
+            {
+              path: "projects/:projectId/files/:fileId",
+              element: (
+                <Page>
+                  <FileDetailPage />
+                </Page>
+              ),
+            },
             { path: "audit", element: <Page><AuditPage /></Page> },
             { path: "*", element: <NotFound /> },
           ],

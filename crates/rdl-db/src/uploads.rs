@@ -58,6 +58,7 @@ pub struct DatasetFile {
     pub raw_key: Option<String>,
     #[serde(skip)]
     pub bronze_key: Option<String>,
+    #[cfg_attr(feature = "openapi", schema(value_type = DatasetFileStatus))]
     pub status: String,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub rejection_reason: Option<String>,
@@ -72,6 +73,18 @@ pub struct DatasetFile {
     pub created_by: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Documentation-only enum for `dataset_files.status`.
+#[cfg(feature = "openapi")]
+#[derive(utoipa::ToSchema)]
+#[schema(rename_all = "snake_case")]
+pub enum DatasetFileStatus {
+    Quarantined,
+    Processing,
+    Ready,
+    Rejected,
+    Failed,
 }
 
 /// Outcome of ingestion written back by the worker.

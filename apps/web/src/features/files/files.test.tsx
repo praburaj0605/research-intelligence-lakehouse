@@ -1,0 +1,104 @@
+import { QueryClient } from "@tanstack/react-query";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "../../App";
+import { fakeApi, T1, W1 } from "../../test/fakeApi";
+import { uploadFile } from "./upload";
+
+afterEach(() => window.history.replaceState(null, "", "/"));
+
+async function withProject() {
+  const api = fakeApi();
+  const p = await api.createProject(T1, W1, { title: "Attendance study" });
+  return { api, p };
+}
+
+function renderAt(path: string, api: ReturnType<typeof fakeApi>) {
+  window.history.replaceState(null, "", path);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<App api={api} queryClient={qc} />);
+}
+
+describe("uploadFile", () => {
+  it("splits into parts, retries a failing part, and completes", async () => {
+    const api = fakeApi({ failPartTimes: 2 });
+    const p = await api.createProject(T1, W1, { title: "P" });
+    const file = new File([new Uint8Array(2500)], "data.csv");
+    const progress: number[] = [];
+    const done = await uploadFile(api, T1, p.id, file, { partSize: 1000, retryDelayMs: 0, onProgress: (f) => progress.push(f) });
+    expect(done.file.size).toBe(2500);
+    expect(api.putCalls).toBe(5); // 3 parts + 2 retries
+    expect(progress).toEqual([0, 0.4, 0.8, 1]);
+  });
+
+  it("gives up after the retry budget", async () => {
+    const api = fakeApi({ failPartTimes: 10 });
+    const p = await api.createProject(T1, W1, { title: "P" });
+    await expect(uploadFile(api, T1, p.id, new File(["x"], "a.csv"), { retries: 2, retryDelayMs: 0 })).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe("files UI", () => {
+  it("uploads from the project page and lists the file with its status", async () => {
+    const { api, p } = await withProject();
+    renderAt(`/projects/${p.id}`, api);
+    expect(await screen.findByText(/No data files yet/)).toBeInTheDocument();
+    const input = screen.getByLabelText("Upload a data file");
+    await userEvent.upload(input, new File(["id,score\n1,2\n"], "grades.csv", { type: "text/csv" }));
+    const table = await screen.findByRole("table", { name: "Data files" });
+    expect(within(table).getByRole("link", { name: "grades.csv" })).toBeInTheDocument();
+    expect(within(table).getByText("Scanning")).toBeInTheDocument();
+  });
+
+  it("shows a rejected file's reason", async () => {
+    const { api, p } = await withProject();
+    await uploadFile(api, T1, p.id, new File(["MZ"], "tool.csv"));
+    Object.assign(api.files[0]!, { status: "rejected", rejection_reason: "malware detected; the file was not stored" });
+    renderAt(`/projects/${p.id}/files/${api.files[0]!.id}`, api);
+    expect(await screen.findByRole("alert")).toHaveTextContent("malware detected");
+  });
+
+  it("renders the column profile of a ready file, marking identifier columns", async () => {
+    const { api, p } = await withProject();
+    await uploadFile(api, T1, p.id, new File(["id,group\n1,A\n"], "cohort.csv"));
+    const f = api.files[0]!;
+    Object.assign(f, { status: "ready", format: "csv", row_count: 2, column_count: 2 });
+    api.profiles.set(f.id, {
+      id: crypto.randomUUID(),
+      dataset_file_id: f.id,
+      version: 1,
+      row_count: 2,
+      column_count: 2,
+      duplicate_rows: 0,
+      created_at: new Date().toISOString(),
+      columns: [
+        { name: "student_id", data_type: "Int64", kind: "numeric", count: 2, nulls: 0, null_fraction: 0, distinct: 2, distinct_is_lower_bound: false, likely_identifier: true,
+          numeric: { min: 1, max: 2, mean: 1.5, stddev: 0.7, median: 1.5 } },
+        { name: "group", data_type: "Utf8", kind: "text", count: 1, nulls: 1, null_fraction: 0.5, distinct: 1, distinct_is_lower_bound: false, likely_identifier: false,
+          text: { min_length: 1, max_length: 1, blank: 0 }, top_values: [{ value: "A", count: 1 }] },
+      ],
+    });
+    renderAt(`/projects/${p.id}/files/${f.id}`, api);
+    const table = await screen.findByRole("table", { name: "Column profile" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1]!).getByText("identifier")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText(/1 – 2 · mean 1.5/)).toBeInTheDocument();
+    expect(within(rows[2]!).getByText("50.0%")).toBeInTheDocument();
+    expect(within(rows[2]!).getByText("A (1)")).toBeInTheDocument();
+    expect(screen.getByText(/2 rows · 0 duplicate rows · version 1/)).toBeInTheDocument();
+  });
+
+  it("polls a processing file until it is ready", async () => {
+    const { api, p } = await withProject();
+    await uploadFile(api, T1, p.id, new File(["x\n1\n"], "a.csv"));
+    renderAt(`/projects/${p.id}`, api);
+    expect(await screen.findByText("Scanning")).toBeInTheDocument();
+    Object.assign(api.files[0]!, { status: "ready", row_count: 1, column_count: 1 });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 2300));
+    });
+    expect(await screen.findByText("Ready")).toBeInTheDocument();
+  }, 10000);
+});

@@ -365,7 +365,7 @@ export interface components {
             /** Format: int64 */
             size: number;
             sha256: string;
-            status: string;
+            status: components["schemas"]["DatasetFileStatus"];
             rejection_reason: string | null;
             /** Format: int64 */
             row_count: number | null;
@@ -383,6 +383,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description Documentation-only enum for `dataset_files.status`.
+         * @enum {string}
+         */
+        DatasetFileStatus: "quarantined" | "processing" | "ready" | "rejected" | "failed";
         DatasetProfile: {
             /** Format: uuid */
             id: string;

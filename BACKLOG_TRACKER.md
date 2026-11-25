@@ -38,7 +38,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | ID | Item | Status | Depends | Notes |
 |----|------|--------|---------|-------|
 | US-2.1 | Sign in and create personal workspace | DONE-V | — | `GET /v1/me` idempotent provisioning (dev HS256 tokens) |
-| US-2.2 | Create org tenant and invite members | IN_PROGRESS | — | Create org: DONE-V. Add existing user by email: DONE-V. **Remaining:** email invitations for new users |
+| US-2.2 | Create org tenant and invite members | DONE-V | — | Invitations for any email, accepted on sign-in with a verified email (KI-009). Sending notification emails is not implemented (needs an email provider) |
 | US-2.3 | Roles and membership enforced on every API op | DONE-V | — | `authorize()` default-deny + `scope_for`; mutation-tested |
 | US-2.4 | Background jobs retain tenant/actor/project scope | DONE-V | — | Job row stores tenant/actor/project; worker rebuilds scope via `resolve_scope` at run time (revoked actors fail the job); mutation-tested |
 | US-2.5 | Isolation tests: metadata, storage, search, query, cache, AI memory | IN_PROGRESS | — | Metadata: DONE-V (11 DB + 1 API cross-route test). Others as those layers arrive |
@@ -58,7 +58,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
 | US-4.1 | Resumable multipart upload | DONE-V | — | Session → numbered checksummed parts (re-sendable, ≤ 16 MiB) → complete |
-| US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | IN_PROGRESS | — | DONE-V: size, part + whole-file SHA-256 (re-verified at ingest), magic bytes × extension, UTF-8, parseability, column limit; rejections have safe reasons. **Remaining: malware scan (KI-016)** |
+| US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | DONE-V | — | Incl. ClamAV scan before promotion (KI-016) |
 | US-4.3 | Ingest CSV, Excel, JSON, Parquet | DONE-V | — | CSV/TSV/semicolon, JSON array/object, NDJSON, Parquet, XLSX (first sheet) |
 | US-4.4 | Ingestion progress, errors, retry status | IN_PROGRESS | — | API DONE-V (job progress/status/error; file status + rejection reason). **Remaining:** web UI |
 | US-4.5 | Original file immutable | DONE-V | — | Assembled into immutable quarantine (conditional create) |

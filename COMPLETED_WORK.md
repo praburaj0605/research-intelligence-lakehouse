@@ -111,3 +111,17 @@
 - `crates/rdl-api/src/bin/rdl-worker.rs`: worker process (shared config, RLS guard, graceful shutdown).
 - Dev stack: `worker` service (`rdl_ingest` role in rdl_app + rdl_worker), `rustfs-init` bucket creation, API and worker on S3 (RustFS). Smoke test uploads a CSV and waits for `ready`.
 - Tests: 2 detection unit tests + `crates/rdl-ingest/tests/ingest.rs` (4: CSV end to end; JSON/NDJSON/Parquet/XLSX; 7 rejection cases with no value leakage; integrity failure + idempotent re-run). Local API + worker processes passed the full smoke test.
+
+## Session 3, 2026-11-25: all 9 open known issues fixed
+| Issue | Change | Verified by |
+|---|---|---|
+| KI-016 (High) | `crates/rdl-ingest/src/scan.rs` clamd INSTREAM scanner, `DisabledScanner` (dev/test only); scan after checksum, before promotion; infected → rejected + `dataset_file.malware` audit (signature only); scanner error → retry; config `scanner.*`, required in staging/prod; compose `clamav` service | 2 ingest tests with a fake clamd; CI smoke test: EICAR rejected by real ClamAV |
+| KI-008 | `crates/rdl-api/src/auth/user_cache.rs` | `user_row_is_not_rewritten_on_every_request` |
+| KI-009 + US-2.2 | `0005_invitations.sql` (invitee RLS policy on `app.user_email`), `invite_member`, `accept_invitations`; accepted in `/v1/me` and lazily in `scope_for`; `email_verified` claim; only verified emails stored | DB + API + OIDC tests; mutation: removing the verified check fails `invitations_need_a_verified_email_from_the_identity_provider` |
+| — (bug found) | Unverified emails went into the unique `users.email`, so anyone could squat an address and lock out its owner (409) | Same OIDC test |
+| KI-013 | `0006_security_events.sql`, `Db::record_security_event`, called for non-member probes | DB + API tests (reader role can read, API role cannot) |
+| KI-017 | `0007_upload_expiry.sql` (worker SELECT/UPDATE policies), `find_expired_uploads`, `mark_upload_expired`, `rdl_ingest::maintenance::expire_uploads`, 15-min task in `rdl-worker` | Cross-tenant expiry test |
+| KI-018 | Ingest deletes the quarantine copy after promotion | Ingest tests (ready → quarantine empty; rejected stay) |
+| KI-014 | Lazy routes + lazy oidc-client-ts | Build: main chunk 518 → 445 kB |
+| KI-012 | Corepack instead of `pnpm/action-setup` | CI run without annotations |
+| KI-006 | `deploy/dev/keycloak/{realm-rdl.json,oidc_check.py}` + CI step | CI run 45649353532: 10/10 checks |

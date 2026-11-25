@@ -70,3 +70,13 @@ Browser verification (real API + Vite + Chrome; light, dark, 375 px): no console
 
 Mutation checks: lease fencing removed → `expired_lease_is_recovered_and_the_stale_worker_is_fenced_out` FAILED ✔; actor re-validation removed → `revoked_access_stops_queued_work` FAILED ✔.
 Real defects caught by tests: axum's default 2 MB extractor limit silently capped 16 MiB parts (fixed: `DefaultBodyLimit::disable()` on the parts route).
+
+## Session 3, 2026-11-25: known-issue fixes
+| Suite | Result |
+|---|---|
+| `cargo test --workspace` | **87 passed / 0 failed** |
+| web lint, typecheck, Vitest, build | PASS, 17/17, main chunk 445 kB |
+| CI run 45649353532 | rust ✅ (incl. RustFS suite + **real Keycloak 26.4 OIDC check, 10/10**), web ✅ (Corepack, no Node 20 annotation), containers ✅ (incl. **EICAR rejected by real ClamAV 1.4**) |
+
+Mutation check: verified-email requirement removed → `invitations_need_a_verified_email_from_the_identity_provider` FAILED ✔.
+Real defect found: email squatting via unverified emails in the unique `users.email` column (fixed).

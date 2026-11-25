@@ -8,9 +8,9 @@ _Last updated: 2026-11-25 (Session 1)_
 | Requirements | ✅ | `docs/specs/` |
 | Tenant isolation (metadata) | 🟢 Strong | RLS + explicit filters + startup guard; 12 isolation tests; mutation-tested |
 | Authorization (RBAC) | 🟡 Partial | Tenant-level roles enforced; no project-level permissions, no ABAC |
-| Authentication | 🟡 Implemented | OIDC/JWKS + PKCE + optional MFA; tested with a mock IdP only (KI-006) |
+| Authentication | 🟢 | OIDC/JWKS + PKCE + optional MFA + invitations with verified emails; verified against real Keycloak in CI. Pilot IdP still to test |
 | Audit | 🟡 Foundation | Append-only, tenant-isolated, same-transaction; data-access/query/export events come with those features |
-| Ingestion / storage | 🟡 Core done | Resumable upload, validation, 5 formats → Parquet, immutable raw + manifest, RustFS verified. **Missing: malware scan (KI-016), profiling, retention** |
+| Ingestion / storage | 🟡 Core done | Resumable upload, validation, 5 formats → Parquet, immutable raw + manifest, RustFS verified. Malware scan (ClamAV) done. **Missing: profiling, retention** |
 | Lakehouse / query | 🔴 Not started | M2–M3 (Iceberg, DataFusion) |
 | Background jobs | 🟢 | Durable queue, leases, fencing, retries, cancellation, scope re-validation |
 | AI copilot / statistics / reports | 🔴 Not started | M4–M6 |

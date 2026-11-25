@@ -11,6 +11,7 @@
 
 pub mod convert;
 pub mod detect;
+pub mod scan;
 
 use bytes::Bytes;
 use futures::{Stream, StreamExt};
@@ -20,16 +21,17 @@ use rdl_jobs::{JobContext, JobError, Worker};
 use rdl_storage::{ObjectKey, Storage, StorageError, Zone};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
 pub const KIND: &str = "ingest.file";
 const READ_CHUNK: usize = 8 * 1024 * 1024;
 
-pub fn register(worker: &mut Worker, storage: Storage) {
+pub fn register(worker: &mut Worker, storage: Storage, scanner: Arc<dyn scan::Scanner>) {
     worker.register(KIND, move |ctx| {
-        let storage = storage.clone();
-        async move { ingest(ctx, storage).await }
+        let (storage, scanner) = (storage.clone(), scanner.clone());
+        async move { ingest(ctx, storage, scanner).await }
     });
 }
 
@@ -128,7 +130,11 @@ async fn reject(
     Ok(serde_json::json!({ "dataset_file_id": file.id, "status": "rejected", "reason": reason }))
 }
 
-pub async fn ingest(ctx: JobContext, storage: Storage) -> Result<serde_json::Value, JobError> {
+pub async fn ingest(
+    ctx: JobContext,
+    storage: Storage,
+    scanner: Arc<dyn scan::Scanner>,
+) -> Result<serde_json::Value, JobError> {
     let file_id = ctx.job.payload["dataset_file_id"]
         .as_str()
         .and_then(|s| Uuid::parse_str(s).ok())
@@ -182,9 +188,23 @@ pub async fn ingest(ctx: JobContext, storage: Storage) -> Result<serde_json::Val
             "the stored upload failed its integrity check",
         ));
     }
+    ctx.set_progress(0.05);
+
+    // 2. Malware scan, before anything leaves quarantine. Fails closed.
+    match scanner.scan(&input).await {
+        Ok(scan::Verdict::Clean) => {}
+        Ok(scan::Verdict::Infected { signature }) => {
+            ctx.db
+                .record_malware_detection(&ctx.scope, file.id, &signature)
+                .await
+                .map_err(retry("could not record the malware detection"))?;
+            return reject(&ctx, &file, "malware detected; the file was not stored").await;
+        }
+        Err(e) => return Err(retry("malware scan did not complete; will retry")(e)),
+    }
     ctx.set_progress(0.1);
 
-    // 2. Detect and validate the format.
+    // 3. Detect and validate the format.
     let (head, tail, len) = read_head_tail(&input)
         .await
         .map_err(retry("could not read the scratch file"))?;
@@ -253,6 +273,7 @@ pub async fn ingest(ctx: JobContext, storage: Storage) -> Result<serde_json::Val
         "columns": converted.schema.fields().len(),
         "schema": schema,
         "tool": format!("rdl-ingest {}", env!("CARGO_PKG_VERSION")),
+        "malware_scan": scanner.name(),
     });
     let mkey = key(
         &ctx,

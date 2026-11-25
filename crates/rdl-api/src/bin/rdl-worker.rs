@@ -19,7 +19,9 @@ async fn main() -> anyhow::Result<()> {
         uuid::Uuid::now_v7().simple()
     );
     let mut worker = Worker::new(db, WorkerConfig::new(id.clone()));
-    rdl_ingest::register(&mut worker, storage);
+    let scanner = settings.scanner.build()?;
+    tracing::info!(scanner = scanner.name(), "malware scanning");
+    rdl_ingest::register(&mut worker, storage, scanner);
     tracing::info!(worker = %id, "rdl-worker started");
     let (tx, rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {

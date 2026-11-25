@@ -20,6 +20,11 @@ pub fn settings(auth: AuthSettings) -> Settings {
         run_migrations: false,
         auth,
         storage: rdl_api::config::StorageSettings::memory(),
+        scanner: rdl_api::config::ScannerSettings {
+            mode: rdl_api::config::ScannerMode::Disabled,
+            clamd_addr: None,
+            timeout_secs: 5,
+        },
         log_json: false,
         otel_enabled: false,
         request_timeout_secs: 10,

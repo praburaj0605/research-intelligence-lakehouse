@@ -106,6 +106,40 @@ impl StorageSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScannerMode {
+    /// No malware scanning. Only allowed when RDL_ENV is dev or test.
+    Disabled,
+    Clamd,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ScannerSettings {
+    pub mode: ScannerMode,
+    #[serde(default)]
+    pub clamd_addr: Option<String>,
+    pub timeout_secs: u64,
+}
+
+impl ScannerSettings {
+    pub fn build(&self) -> anyhow::Result<std::sync::Arc<dyn rdl_ingest::scan::Scanner>> {
+        Ok(match self.mode {
+            ScannerMode::Disabled => std::sync::Arc::new(rdl_ingest::scan::DisabledScanner),
+            ScannerMode::Clamd => {
+                let addr = self
+                    .clamd_addr
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("scanner.clamd_addr required"))?;
+                std::sync::Arc::new(rdl_ingest::scan::ClamdScanner::new(
+                    addr,
+                    std::time::Duration::from_secs(self.timeout_secs),
+                ))
+            }
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub env: Environment,
@@ -117,6 +151,7 @@ pub struct Settings {
     pub run_migrations: bool,
     pub auth: AuthSettings,
     pub storage: StorageSettings,
+    pub scanner: ScannerSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
@@ -183,6 +218,7 @@ struct Raw {
     run_migrations: bool,
     auth: AuthSettings,
     storage: StorageSettings,
+    scanner: ScannerSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -211,6 +247,8 @@ impl Settings {
             .set_default("storage.backend", "local")?
             .set_default("storage.local_path", "./data/objects")?
             .set_default("storage.max_upload_bytes", 2_147_483_648_u64)?
+            .set_default("scanner.mode", "disabled")?
+            .set_default("scanner.timeout_secs", 300)?
             .add_source(config::File::with_name("config/api").required(false))
             .add_source(
                 config::Environment::with_prefix("RDL")
@@ -231,6 +269,7 @@ impl Settings {
             run_migrations: r.run_migrations,
             auth: r.auth,
             storage: r.storage,
+            scanner: r.scanner,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -296,6 +335,11 @@ impl Settings {
             if self.storage.s3_allow_http {
                 anyhow::bail!("storage.s3_allow_http is not allowed outside dev/test");
             }
+            if self.scanner.mode != ScannerMode::Clamd {
+                anyhow::bail!(
+                    "scanner.mode must be clamd outside dev/test (KI-016: uploads must be malware-scanned)"
+                );
+            }
         }
         Ok(())
     }
@@ -326,6 +370,11 @@ mod tests {
                 jwks_min_refresh_secs: 30,
             },
             storage: StorageSettings::memory(),
+            scanner: ScannerSettings {
+                mode: ScannerMode::Disabled,
+                clamd_addr: None,
+                timeout_secs: 5,
+            },
             log_json: false,
             otel_enabled: false,
             request_timeout_secs: 1,
@@ -381,6 +430,8 @@ mod tests {
         s.auth.issuer = "https://idp.example.org/realms/rdl".into();
         assert!(s.validate().is_err(), "memory storage in production");
         s.storage.backend = StorageBackend::S3;
+        assert!(s.validate().is_err(), "unscanned uploads in production");
+        s.scanner.mode = ScannerMode::Clamd;
         s.validate().expect("valid production config");
         s.storage.s3_allow_http = true;
         assert!(s.validate().is_err(), "plain-http S3 in production");

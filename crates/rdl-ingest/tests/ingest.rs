@@ -25,6 +25,10 @@ struct Env {
 }
 
 async fn env() -> Env {
+    env_with(Arc::new(rdl_ingest::scan::DisabledScanner)).await
+}
+
+async fn env_with(scanner: Arc<dyn rdl_ingest::scan::Scanner>) -> Env {
     let t = test_db().await;
     let u =
         t.db.upsert_user("alice", Some("alice@example.org"), None)
@@ -50,7 +54,7 @@ async fn env() -> Env {
         .unwrap();
     let storage = Storage::memory();
     let mut worker = Worker::new(t.worker.clone(), WorkerConfig::new("ingest-test"));
-    rdl_ingest::register(&mut worker, storage.clone());
+    rdl_ingest::register(&mut worker, storage.clone(), scanner);
     Env {
         t,
         storage,
@@ -464,4 +468,147 @@ async fn integrity_failure_is_terminal_and_rerun_is_idempotent() {
         "ready"
     );
     let _ = sqlx::query("SELECT 1").execute(e.t.admin.pool()).await;
+}
+
+/// The EICAR antivirus test string, assembled at run time so that no file in
+/// the repository trips an antivirus scanner on a developer machine.
+fn eicar() -> Vec<u8> {
+    r"*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP\4[PA@%P!O5X"
+        .chars()
+        .rev()
+        .collect::<String>()
+        .into_bytes()
+}
+
+/// Minimal clamd stand-in speaking INSTREAM: FOUND if the stream contains
+/// the EICAR string, OK otherwise.
+async fn fake_clamd() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        loop {
+            let (mut s, _) = l.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut cmd = [0u8; 10];
+                s.read_exact(&mut cmd).await.unwrap();
+                assert_eq!(&cmd, b"zINSTREAM\0");
+                let mut data = Vec::new();
+                loop {
+                    let mut len = [0u8; 4];
+                    s.read_exact(&mut len).await.unwrap();
+                    let n = u32::from_be_bytes(len) as usize;
+                    if n == 0 {
+                        break;
+                    }
+                    let mut chunk = vec![0u8; n];
+                    s.read_exact(&mut chunk).await.unwrap();
+                    data.extend(chunk);
+                }
+                let e = eicar();
+                let infected = data.windows(e.len()).any(|w| w == e.as_slice());
+                let reply: &[u8] = if infected {
+                    b"stream: Win.Test.EICAR_HDB-1 FOUND\0"
+                } else {
+                    b"stream: OK\0"
+                };
+                s.write_all(reply).await.unwrap();
+            });
+        }
+    });
+    addr
+}
+
+#[tokio::test]
+async fn malware_is_rejected_before_promotion_and_clean_files_pass_the_scan() {
+    let addr = fake_clamd().await;
+    let e = env_with(Arc::new(rdl_ingest::scan::ClamdScanner::new(
+        addr,
+        std::time::Duration::from_secs(5),
+    )))
+    .await;
+    let mut infected = b"id,note\n1,".to_vec();
+    infected.extend(eicar());
+    infected.extend(b"\n");
+    let (bad, _) = upload(&e, "notes.csv", &infected).await;
+    let (good, _) = upload(&e, "ok.csv", b"id,v\n1,2\n").await;
+    assert_eq!(run(&e).await, Processed::Succeeded);
+    assert_eq!(run(&e).await, Processed::Succeeded);
+
+    let b = e.t.db.get_dataset_file(&e.scope, bad.id).await.unwrap();
+    assert_eq!(b.status, "rejected");
+    assert_eq!(
+        b.rejection_reason.as_deref(),
+        Some("malware detected; the file was not stored")
+    );
+    let g = e.t.db.get_dataset_file(&e.scope, good.id).await.unwrap();
+    assert_eq!(g.status, "ready");
+    // Only the clean file reached raw/bronze.
+    let raw = e
+        .storage
+        .list(&e.scope, e.project, Zone::Raw)
+        .await
+        .unwrap();
+    assert!(
+        raw.iter().all(|o| o.key.contains(&good.id.to_string())),
+        "{raw:?}"
+    );
+    assert!(!raw.is_empty());
+    let audit = e.t.db.list_audit(&e.scope, 100, None).await.unwrap();
+    let hit = audit
+        .iter()
+        .find(|a| a.action == "dataset_file.malware")
+        .expect("malware audited");
+    assert_eq!(hit.metadata["signature"], "Win.Test.EICAR_HDB-1");
+    assert_eq!(hit.outcome, "denied");
+    let mk = ObjectKey::new(
+        &e.scope,
+        e.project,
+        Zone::Raw,
+        &format!("files/{}/manifest.json", good.id),
+    )
+    .unwrap();
+    let m: serde_json::Value = serde_json::from_slice(&e.storage.get(&mk).await.unwrap()).unwrap();
+    assert_eq!(m["malware_scan"], "clamd");
+}
+
+#[tokio::test]
+async fn unreachable_scanner_fails_closed_and_retries() {
+    // A port nothing listens on.
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    drop(l);
+    let e = env_with(Arc::new(rdl_ingest::scan::ClamdScanner::new(
+        addr,
+        std::time::Duration::from_secs(2),
+    )))
+    .await;
+    let (f, job) = upload(&e, "ok.csv", b"id\n1\n").await;
+    assert_eq!(run(&e).await, Processed::Retrying);
+    let j = e.t.db.get_job(&e.scope, job.id).await.unwrap();
+    assert_eq!(j.status, "queued");
+    assert!(j.error.unwrap().contains("malware scan did not complete"));
+    assert_ne!(
+        e.t.db
+            .get_dataset_file(&e.scope, f.id)
+            .await
+            .unwrap()
+            .status,
+        "ready"
+    );
+    assert!(
+        e.storage
+            .list(&e.scope, e.project, Zone::Raw)
+            .await
+            .unwrap()
+            .is_empty(),
+        "nothing promoted unscanned"
+    );
+    assert!(
+        e.storage
+            .list(&e.scope, e.project, Zone::Bronze)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

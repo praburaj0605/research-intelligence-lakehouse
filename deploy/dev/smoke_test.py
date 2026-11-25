@@ -116,6 +116,26 @@ def main():
     st, job = call("GET", f"/v1/tenants/{tid}/jobs/{done['job']['id']}", tok)
     check(job.get("status") == "succeeded", "ingest job succeeded")
 
+    # KI-016: the EICAR test file must be rejected by the malware scan. Built
+    # reversed at run time so this script never trips antivirus on its own.
+    eicar = r"*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP\4[PA@%P!O5X"[::-1].encode()
+    st, sess = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/uploads", tok, {"file_name": "notes.csv", "size": len(eicar)})
+    uid = sess["session"]["id"]
+    req = urllib.request.Request(API + f"/v1/tenants/{tid}/uploads/{uid}/parts/1", data=eicar, method="PUT")
+    req.add_header("Authorization", f"Bearer {tok}")
+    req.add_header("Content-Type", "application/octet-stream")
+    urllib.request.urlopen(req, timeout=10).read()
+    st, done = call("POST", f"/v1/tenants/{tid}/uploads/{uid}/complete", tok)
+    fid = done["file"]["id"]
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        st, f = call("GET", f"/v1/tenants/{tid}/files/{fid}", tok)
+        if f.get("status") in ("ready", "rejected", "failed"):
+            break
+        time.sleep(1)
+    check(f.get("status") == "rejected" and "malware" in (f.get("rejection_reason") or ""),
+          f"EICAR upload rejected by ClamAV (status={f.get('status')}, reason={f.get('rejection_reason')})")
+
     st, spec = call("GET", "/openapi.json")
     check(st == 200 and spec["openapi"].startswith("3.1"), "OpenAPI contract served")
     wait_ready(S3 + "/", 60)

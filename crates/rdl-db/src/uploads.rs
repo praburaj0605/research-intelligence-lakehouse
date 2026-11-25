@@ -349,6 +349,32 @@ impl Db {
         Ok(())
     }
 
+    /// Audit a malware detection (signature name only).
+    pub async fn record_malware_detection(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+        signature: &str,
+    ) -> DbResult<()> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let ev = AuditEvent {
+            action: "dataset_file.malware",
+            resource_type: "dataset_file",
+            resource_id: Some(id),
+            outcome: audit::Outcome::Denied,
+            metadata: serde_json::json!({ "signature": signature.chars().take(200).collect::<String>() }),
+        };
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn mark_file_ready(
         &self,
         scope: &TenantScope,

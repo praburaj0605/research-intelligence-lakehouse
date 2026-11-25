@@ -21,6 +21,7 @@ pub struct AppState {
     pub settings: Arc<config::Settings>,
     pub auth: Arc<auth::Authenticator>,
     pub storage: rdl_storage::Storage,
+    pub users: Arc<auth::user_cache::UserCache>,
 }
 
 impl AppState {
@@ -33,6 +34,7 @@ impl AppState {
             settings: Arc::new(settings),
             auth,
             storage,
+            users: Arc::default(),
         })
     }
 }

@@ -607,3 +607,37 @@ async fn job_status_and_cancellation_follow_ownership_and_roles() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn user_row_is_not_rewritten_on_every_request() {
+    let s = state().await;
+    let tok = token("alice");
+    for _ in 0..10 {
+        assert_eq!(
+            call(&s, "GET", "/v1/tenants", Some(&tok), None).await.0,
+            StatusCode::OK
+        );
+    }
+    assert_eq!(s.users.misses(), 1, "one upsert for ten requests");
+    // A changed email in the token refreshes the row.
+    let tok2 = token_with("alice", "rdl-test", "rdl-api", SECRET, 3600);
+    call(&s, "GET", "/v1/tenants", Some(&tok2), None).await;
+    assert_eq!(s.users.misses(), 1, "same claims, still cached");
+    let changed = {
+        let c = json!({ "sub": "alice", "iss": "rdl-test", "aud": "rdl-api", "exp": now() + 600, "email": "alice@new.example" });
+        encode(
+            &Header::default(),
+            &c,
+            &EncodingKey::from_secret(SECRET.as_bytes()).unwrap(),
+        )
+        .unwrap()
+    };
+    call(&s, "GET", "/v1/tenants", Some(&changed), None).await;
+    assert_eq!(s.users.misses(), 2);
+    let email: Option<String> =
+        sqlx::query_scalar("SELECT email FROM users WHERE subject = 'alice'")
+            .fetch_one(s.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(email.as_deref(), Some("alice@new.example"));
+}

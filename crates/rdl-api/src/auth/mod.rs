@@ -10,6 +10,7 @@
 //! map the token's `sub` to a platform user.
 
 pub mod jwks;
+pub mod user_cache;
 
 use crate::config::{AuthMode, AuthSettings};
 use crate::{AppState, error::ApiError};
@@ -186,12 +187,17 @@ impl FromRequestParts<AppState> for AuthUser {
             .strip_prefix("Bearer ")
             .ok_or(ApiError::Unauthorized)?;
         let claims = state.auth.verify(token).await?;
-        let user = state
-            .db
-            .upsert_user(&claims.sub, claims.email.as_deref(), claims.name.as_deref())
-            .await?;
+        let (email, name) = (claims.email.as_deref(), claims.name.as_deref());
+        let user_id = match state.users.get(&claims.sub, email, name) {
+            Some(id) => id,
+            None => {
+                let user = state.db.upsert_user(&claims.sub, email, name).await?;
+                state.users.put(&claims.sub, email, name, UserId(user.id));
+                UserId(user.id)
+            }
+        };
         Ok(AuthUser {
-            user_id: UserId(user.id),
+            user_id,
             subject: claims.sub,
         })
     }

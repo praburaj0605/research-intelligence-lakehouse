@@ -42,7 +42,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-2.3 | Roles and membership enforced on every API op | DONE-V | — | `authorize()` default-deny + `scope_for`; mutation-tested |
 | US-2.4 | Background jobs retain tenant/actor/project scope | TODO | JOB-1 | |
 | US-2.5 | Isolation tests: metadata, storage, search, query, cache, AI memory | IN_PROGRESS | — | Metadata: DONE-V (11 DB + 1 API cross-route test). Others as those layers arrive |
-| ID-004 | Production OIDC: JWKS validation, key rotation, MFA via IdP | IN_PROGRESS | — | **API DONE-V:** `auth.mode=oidc`, discovery, JWKS cache (TTL, rate-limited refresh, stale-key fallback), alg pinning per key, iss/aud/exp/nbf, `require_mfa` via amr; dev tokens refused outside dev/test. **Remaining:** web OIDC login (PKCE); a real IdP in dev compose |
+| ID-004 | Production OIDC: JWKS validation, key rotation, MFA via IdP | DONE-V | — | **Web DONE-V:** PKCE login via oidc-client-ts (sessionStorage, silent renew, callback, sign-out). **API DONE-V:** `auth.mode=oidc`, discovery, JWKS cache (TTL, rate-limited refresh, stale-key fallback), alg pinning per key, iss/aud/exp/nbf, `require_mfa` via amr; dev tokens refused outside dev/test. Validation against a real IdP is tracked in KI-006 |
 | ID-005 | Project-level membership and permissions | TODO | US-3.5 | Today: tenant-level roles only |
 
 ## Epic 3: Research projects

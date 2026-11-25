@@ -45,3 +45,10 @@
 - `crates/rdl-api/src/auth/mod.rs`: `Authenticator` built once at startup (`AppState::new`), OIDC verify with alg allow-list + per-key alg pinning + kid required, iss/aud/exp/nbf, `amr`-based MFA (`403 mfa_required`); `mint_dev_token` shared by `dev-token` and tests.
 - `crates/rdl-api/src/auth/jwks.rs`: discovery with issuer check, 256 KB response cap, no redirects, 5 s/10 s timeouts, TTL cache, single-flight refresh, unknown-kid refresh rate-limited, stale keys kept while the IdP is down, only `sig` keys with asymmetric algorithms.
 - Tests: `crates/rdl-api/tests/oidc.rs` (8, in-process mock IdP, keys generated per run with openssl, none committed) and 3 config unit tests; `tests/common/mod.rs` shared helpers. Mutation: removing the refresh rate limit fails `unknown_kid_spam_is_rate_limited`.
+
+### ID-004 (web part): OIDC sign-in (DONE-V)
+- `apps/web/src/auth/config.ts`: OIDC when `VITE_OIDC_AUTHORITY` and `VITE_OIDC_CLIENT_ID` are set, otherwise the dev token form.
+- `apps/web/src/auth/oidc.ts`: oidc-client-ts `UserManager`, authorization code + PKCE, sessionStorage store, silent renew; `SessionManager` interface for tests.
+- `apps/web/src/auth/AuthGate.tsx`: `OidcGate` (callback handling + URL cleanup, session restore, expired session counts as signed out, error state) and `DevGate` (with sign-out).
+- `apps/web/src/test/setup.ts`: Testing Library cleanup (Vitest globals are off; tests leaked DOM between cases).
+- Tests: `apps/web/src/auth/auth.test.tsx` (6).

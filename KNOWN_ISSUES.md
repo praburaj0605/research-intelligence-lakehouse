@@ -8,7 +8,7 @@ _Last updated: 2026-11-25 (Session 1)_
 | KI-003 | Med | `deploy/dev/compose.yaml` and `api.Dockerfile` never executed: no Docker daemon in the cloud workspace or the device VM. Run `docker compose ... up --build` on a Docker host and record the result. | OPEN |
 | KI-004 | Med | RustFS image is `latest`, not pinned. Pin and validate as part of DG-6 before M2. | OPEN |
 | KI-005 | — | CI never run (no remote) | RESOLVED: pushed to private GitHub repo; see TEST_RESULTS.md for the first CI run |
-| KI-006 | Med | API OIDC/JWKS verification done (ID-004). Web login still uses pasted dev tokens until the PKCE flow lands; never validated against a real IdP (Keycloak, Entra, Okta). | OPEN |
+| KI-006 | Med | OIDC implemented end to end (ID-004) and tested against a mock IdP only. Validate against a real IdP (Keycloak in a Docker environment, or the pilot institution's Entra/Okta) before the pilot. | OPEN |
 | KI-007 | Low | `rust-toolchain.toml` removed because the cloud workspace can't reach static.rust-lang.org. Version pinned to 1.97.0 in CI; MSRV in Cargo.toml. | ACCEPTED |
 | KI-008 | Low | `AuthUser` extractor upserts the user row on every request (one write per request). Cache by subject or upsert only on `/v1/me` later. | OPEN |
 | KI-009 | Low | `users` table has no RLS (global identity). `add_member_by_email` lets a tenant admin learn whether an email is registered (404 vs 201). Revisit with email invitations (US-2.2). | OPEN |

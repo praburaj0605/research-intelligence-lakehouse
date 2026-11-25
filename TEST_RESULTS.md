@@ -59,3 +59,14 @@ Mutation checks this session (each must fail when the protection is removed):
 - `tenant.provision` audit removed: `personal_tenant_provisioning_is_audited_exactly_once` FAILED ✔
 
 Browser verification (real API + Vite + Chrome; light, dark, 375 px): no console errors, no horizontal overflow. Found two issues (unstyled sign-in, missing provision audit), both fixed.
+
+## Session 2 (continued), 2026-11-25: M1 work
+| Suite | Result |
+|-------|--------|
+| `cargo test --workspace` | **78 passed / 0 failed** (adds: jobs 11, storage 4 unit + 3 compat, uploads 3, ingest 2 unit + 4, RBAC +1, API jobs +1) |
+| web Vitest | 17 passed / 0 failed |
+| CI run 45641300555 | rust ✅ (incl. storage suite against RustFS 1.0.6, `RDL_REQUIRE_S3=1`), web ✅, containers ✅ (compose: API + worker + RustFS; smoke test uploads a CSV and sees it ingested: status=ready, rows=3) |
+| Local multi-process run | API + rdl-worker as separate processes, local storage: full smoke test passed |
+
+Mutation checks: lease fencing removed → `expired_lease_is_recovered_and_the_stale_worker_is_fenced_out` FAILED ✔; actor re-validation removed → `revoked_access_stops_queued_work` FAILED ✔.
+Real defects caught by tests: axum's default 2 MB extractor limit silently capped 16 MiB parts (fixed: `DefaultBodyLimit::disable()` on the parts route).

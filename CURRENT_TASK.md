@@ -1,14 +1,18 @@
 # Current Task
-_Last updated: 2026-11-25 (Session 2)_
+_Last updated: 2026-11-25 (end of Session 2)_
 
-## Next: STO-1 + DG-6, object storage layer and RustFS compatibility gate
-**Why next:** upload (US-4.1) and immutable originals (US-4.5) need tenant-scoped object storage. DG-6 must pass before relying on RustFS.
+## Next: US-5.1 / US-5.2, dataset profiling (M1 exit)
+**Why next:** M1's exit criterion is "CSV/XLSX/JSON/Parquet assets become profiled/queryable". Upload and ingestion are done and verified on RustFS; profiling is the missing half.
 
 **Scope**
-1. `rdl-storage` crate on `object_store` (S3 backend with path-style addressing for RustFS; in-memory and local-filesystem backends for tests and dev).
-2. `TenantStore`: every key is built as `tenants/{tenant_id}/projects/{project_id}/{zone}/…` from a verified `TenantScope`. Callers never pass raw paths; zone enum per doc 02 §5 (raw, bronze, silver, gold, features, documents, artifacts); key-component validation (no `..`, no separators).
-3. Put/get/head/delete, multipart upload with SHA-256 computed while streaming, immutable writes for `raw/` (`PutMode::Create`).
-4. DG-6 suite (`crates/rdl-storage/tests/s3_compat.rs`), run against RustFS in a CI job when `RDL_TEST_S3_ENDPOINT` is set: put/get/head/list, multipart over 5 MiB, conditional create (immutability), range reads, delete, large-object checksum, prefix isolation. Same suite against in-memory and local backends everywhere.
-5. Record the DG-6 capability matrix in TECHNICAL_DECISIONS.
+1. `profile.file` job, enqueued by `ingest.file` on success (same tenant scope, idempotency key `profile:{file_id}`).
+2. Read bronze Parquet in batches; per column: type, count, nulls, null %, distinct (exact up to 100k, then HyperLogLog), min/max, mean/stddev (numeric), length stats (text), min/max date (temporal), top-k categories with counts. Row-level duplicates via row hashes.
+3. Store as `dataset_profiles` (versioned per file and ingest; JSONB, size-capped). **Profiles must not store raw identifier-like values:** top-k only for low-cardinality columns, and never for columns flagged as likely identifiers (unique ratio > 0.9).
+4. API `GET /v1/tenants/{t}/files/{id}/profile`; contract + web types.
+5. Tests: exact numbers on known fixtures, null/duplicate edge cases, a large-file streaming bound, tenant isolation, profile versioning.
+6. TD: Polars (spec) vs Arrow compute kernels. Building Polars on 2 CPUs is very slow; start with arrow-compute and revisit when DataFusion lands (DG-5).
 
-**Then:** US-4.1–4.7 upload sessions → ingestion job (CSV/XLSX/JSON/Parquet → Arrow → Parquet) using JOB-1 → US-5.1/5.2 profiling.
+**After that:** web upload + file status UI (US-4.4 UI) → KI-016 malware scan (ClamAV) → M2: DG-1 Iceberg capability matrix, DG-4 catalog choice, DG-5 DataFusion.
+
+## Session start checklist (see IMPLEMENTATION_PLAN.md)
+`git clone https://github.com/praburaj0605/research-intelligence-lakehouse` → read the state files → start Postgres → `CARGO_INCREMENTAL=0 cargo test --workspace` + `pnpm -C apps/web test` → check the latest CI run.

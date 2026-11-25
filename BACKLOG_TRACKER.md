@@ -59,11 +59,11 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 |----|------|--------|---------|
 | US-4.1 | Resumable multipart upload | DONE-V | — | Session → numbered checksummed parts (re-sendable, ≤ 16 MiB) → complete |
 | US-4.2 | Validate type, size, checksum, parseability (+ malware scan) | IN_PROGRESS | — | DONE-V: size, part + whole-file SHA-256 (re-verified at ingest), magic bytes × extension, UTF-8, parseability, column limit; rejections have safe reasons. **Remaining: malware scan (KI-016)** |
-| US-4.3 | Ingest CSV, Excel, JSON, Parquet | TODO | US-4.2, JOB-1 |
-| US-4.4 | Ingestion progress, errors, retry status | TODO | JOB-1 |
+| US-4.3 | Ingest CSV, Excel, JSON, Parquet | DONE-V | — | CSV/TSV/semicolon, JSON array/object, NDJSON, Parquet, XLSX (first sheet) |
+| US-4.4 | Ingestion progress, errors, retry status | IN_PROGRESS | — | API DONE-V (job progress/status/error; file status + rejection reason). **Remaining:** web UI |
 | US-4.5 | Original file immutable | DONE-V | — | Assembled into immutable quarantine (conditional create) |
-| US-4.6 | Standardized Parquet representation | TODO | US-4.3 |
-| US-4.7 | Ingestion manifest and provenance | TODO | US-4.3 |
+| US-4.6 | Standardized Parquet representation | DONE-V | — | Bronze zstd Parquet, normalised column names |
+| US-4.7 | Ingestion manifest and provenance | DONE-V | — | `raw/files/{id}/manifest.json` (checksum, uploader, times, job, keys, schema, tool version) |
 | STO-1 | RustFS integration, tenant-scoped prefixes, S3 compatibility tests | DONE-V | — | `rdl-storage`; suite green on memory, local FS and RustFS 1.0.6 (CI run 45633422040) |
 | JOB-1 | Durable job/workflow state machine (Postgres-backed), idempotency keys | DONE-V | — |
 

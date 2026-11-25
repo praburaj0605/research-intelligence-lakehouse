@@ -1,7 +1,7 @@
 # Production Readiness
 _Last updated: 2026-11-25 (Session 1)_
 
-**Overall: NOT READY.** M0 (foundation) is done; M1–M8 haven't started. Rough MVP backlog completion is about 15%.
+**Overall: NOT READY.** M0 is done; M1 is about 80% (profiling and malware scan open); M2–M8 haven't started. Rough MVP backlog completion is about 25%.
 
 | Area | Status | Evidence / gap |
 |------|--------|----------------|
@@ -10,7 +10,9 @@ _Last updated: 2026-11-25 (Session 1)_
 | Authorization (RBAC) | 🟡 Partial | Tenant-level roles enforced; no project-level permissions, no ABAC |
 | Authentication | 🟡 Implemented | OIDC/JWKS + PKCE + optional MFA; tested with a mock IdP only (KI-006) |
 | Audit | 🟡 Foundation | Append-only, tenant-isolated, same-transaction; data-access/query/export events come with those features |
-| Ingestion / storage / lakehouse / query | 🔴 Not started | M1–M3 |
+| Ingestion / storage | 🟡 Core done | Resumable upload, validation, 5 formats → Parquet, immutable raw + manifest, RustFS verified. **Missing: malware scan (KI-016), profiling, retention** |
+| Lakehouse / query | 🔴 Not started | M2–M3 (Iceberg, DataFusion) |
+| Background jobs | 🟢 | Durable queue, leases, fencing, retries, cancellation, scope re-validation |
 | AI copilot / statistics / reports | 🔴 Not started | M4–M6 |
 | Frontend | 🟡 Foundation | Design system, routing, OIDC login, projects + audit pages; bundle size (KI-014) |
 | CI/CD | 🟡 CI green; no CD | CI on GitHub Actions (fmt, clippy, tests vs Postgres, audits). No deploy pipeline yet |

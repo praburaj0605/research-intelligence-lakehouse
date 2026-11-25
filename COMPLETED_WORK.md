@@ -103,3 +103,11 @@
 - Config: `storage.*` (memory/local/s3, max_upload_bytes); staging/production require S3 over https.
 - Tests: `crates/rdl-api/tests/uploads.rs` (3).
 - Build hygiene: dev profile `debug = "line-tables-only"`, deps without debug info (target 24 GB → 1.3 GB); the test harness drops test databases older than 1 h.
+
+### US-4.2 / 4.3 / 4.6 / 4.7: ingestion job + worker (DONE-V; malware scan open)
+- `crates/rdl-ingest/src/detect.rs`: magic bytes (Parquet PAR1…PAR1, ZIP→XLSX only), text sniffing (BOM, NUL → binary, UTF-8 incl. a truncated last char, JSON vs NDJSON, `,` `;` tab delimiters), extension cross-check.
+- `crates/rdl-ingest/src/convert.rs`: streaming Arrow → zstd Parquet for CSV (BOM skipped), NDJSON, JSON array/object (≤ 256 MiB, rewritten as NDJSON), Parquet (re-encoded), XLSX (first sheet via calamine → CSV); column-name normalisation (blank → `column_N`, case-insensitive dedupe → `_2`); ≤ 2000 columns; ≥ 1 row; error messages never contain cell values.
+- `crates/rdl-ingest/src/lib.rs`: `ingest.file` handler: spool to temp + SHA-256 re-check → detect → convert (blocking pool) → bronze `files/{id}/data.parquet` → raw original (immutable; verified on re-run) + `manifest.json` → `mark_file_ready`. Validation failures make the job *succeed* with `status: rejected` (no retries); infrastructure errors retry. Idempotent.
+- `crates/rdl-api/src/bin/rdl-worker.rs`: worker process (shared config, RLS guard, graceful shutdown).
+- Dev stack: `worker` service (`rdl_ingest` role in rdl_app + rdl_worker), `rustfs-init` bucket creation, API and worker on S3 (RustFS). Smoke test uploads a CSV and waits for `ready`.
+- Tests: 2 detection unit tests + `crates/rdl-ingest/tests/ingest.rs` (4: CSV end to end; JSON/NDJSON/Parquet/XLSX; 7 rejection cases with no value leakage; integrity failure + idempotent re-run). Local API + worker processes passed the full smoke test.

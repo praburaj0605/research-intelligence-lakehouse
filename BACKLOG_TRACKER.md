@@ -22,14 +22,14 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 |----|------|--------|---------|-------|
 | BL-000 | Repo and state files | DONE-V | — | |
 | BL-001 | Requirements captured | DONE-V | — | Specs converted to `docs/specs/*.md` |
-| BL-002 | Persistent repo location | DONE-V | — | `D:\researchDataLake\platform` (TD-011) |
+| BL-002 | Persistent repo location | DONE-V | — | GitHub private repo (primary) + `D:\researchDataLake\platform` (TD-011) |
 
 ## Epic 1: Platform foundation (M0)
 | ID | Item | Status | Depends | Notes |
 |----|------|--------|---------|-------|
 | US-1.1 | Monorepo with shared contracts | IN_PROGRESS | — | Cargo workspace + `apps/web` done. **Remaining:** generated OpenAPI → TS client (today: hand-written Zod schemas) |
 | US-1.2 | dev/test/staging/prod environments, automated deploy | IN_PROGRESS | US-1.3 | Dev compose + API Dockerfile written, **not executed** (KI-003). Staging/prod TODO |
-| US-1.3 | CI: fmt, lint, tests, security scans, reproducible builds | DONE-U | — | `.github/workflows/ci.yml`; never run, no git remote (KI-005) |
+| US-1.3 | CI: fmt, lint, tests, security scans, reproducible builds | DONE-V | — | `.github/workflows/ci.yml`; green on GitHub Actions (run 45618681720) |
 | US-1.4 | OpenTelemetry across API and jobs | IN_PROGRESS | — | `tracing` + request-id + JSON logs done. **Remaining:** OTLP exporter, metrics, trace propagation |
 | US-1.5 | Config, secrets, feature flags | IN_PROGRESS | — | Layered config + env, secret redaction done. **Remaining:** feature flags, secret-manager integration |
 | FE-1 | Design system, accessible primitives, routing | TODO | — | Minimal CSS only. Choose Radix + tokens, router |

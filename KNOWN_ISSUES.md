@@ -7,7 +7,7 @@ _Last updated: 2026-11-25 (Session 1)_
 | KI-002 | — | Repo in ephemeral workspace | RESOLVED (repo on `D:\researchDataLake\platform`) |
 | KI-003 | Med | `deploy/dev/compose.yaml` and `api.Dockerfile` never executed: no Docker daemon in the cloud workspace or the device VM. Run `docker compose ... up --build` on a Docker host and record the result. | OPEN |
 | KI-004 | Med | RustFS image is `latest`, not pinned. Pin and validate as part of DG-6 before M2. | OPEN |
-| KI-005 | High | CI workflow never run: the repo has no GitHub remote. Push to a private GitHub repo to activate CI and cargo-audit. | OPEN (needs user decision) |
+| KI-005 | — | CI never run (no remote) | RESOLVED: pushed to private GitHub repo; see TEST_RESULTS.md for the first CI run |
 | KI-006 | High | Authentication is HS256 shared-secret JWT, for **dev only**. Production needs OIDC/JWKS (ID-004). Production blocker. | OPEN |
 | KI-007 | Low | `rust-toolchain.toml` removed because the cloud workspace can't reach static.rust-lang.org. Version pinned to 1.97.0 in CI; MSRV in Cargo.toml. | ACCEPTED |
 | KI-008 | Low | `AuthUser` extractor upserts the user row on every request (one write per request). Cache by subject or upsert only on `/v1/me` later. | OPEN |

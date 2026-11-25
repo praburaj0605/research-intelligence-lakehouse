@@ -9,7 +9,7 @@
 | Item | Implementation | Verified by |
 |------|----------------|-------------|
 | US-1.1 (partial) | Cargo workspace `Cargo.toml`; crates `rdl-core`, `rdl-db`, `rdl-api`; `apps/web` | Build + all tests |
-| US-1.3 | `.github/workflows/ci.yml` (fmt, clippy -D warnings, tests with Postgres service, cargo-audit; web lint, typecheck, test, build, pnpm audit) | **Not run** (KI-005) |
+| US-1.3 | `.github/workflows/ci.yml` (fmt, clippy -D warnings, tests with Postgres service, cargo-audit; web lint, typecheck, test, build, pnpm audit) | GitHub Actions run 45618681720: green |
 | US-1.4 (partial) | `tower-http` TraceLayer, x-request-id set and propagated, optional JSON logs | Smoke test: request id header present |
 | US-1.5 (partial) | `crates/rdl-api/src/config.rs`: defaults < `config/api.toml` < `RDL_*` env; secret min length; Debug redaction | `config::tests::loads_from_rdl_env_vars_and_rejects_short_secrets` |
 | RBAC | `crates/rdl-core/src/authz.rs`: 9 roles from doc 04, default-deny `authorize()`, platform admin has no implicit data access | 5 unit tests |
@@ -25,3 +25,8 @@
 ### Bugs found and fixed this session
 - Config ignored `RDL_AUTH__*` variables (wrong prefix separator). Fixed and covered by a test.
 - Dev compose connected the API as the `postgres` superuser, which bypasses RLS. Fixed with a dedicated `rdl_api` role and a startup guard.
+
+### GitHub (KI-005)
+- Pushed to private repo `praburaj0605/research-intelligence-lakehouse`; first CI run green.
+- CI: checkout and setup-node moved to v5; prebuilt cargo-audit.
+- State files switched to GitHub as the primary remote (TD-011 revised).

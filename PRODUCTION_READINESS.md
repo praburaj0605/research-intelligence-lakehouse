@@ -13,7 +13,7 @@ _Last updated: 2026-11-25 (Session 1)_
 | Ingestion / storage / lakehouse / query | 🔴 Not started | M1–M3 |
 | AI copilot / statistics / reports | 🔴 Not started | M4–M6 |
 | Frontend | 🟡 Skeleton | One page; no design system, routing or OIDC login |
-| CI/CD | 🟡 Written, unrun | KI-005 |
+| CI/CD | 🟡 CI green; no CD | CI on GitHub Actions (fmt, clippy, tests vs Postgres, audits). No deploy pipeline yet |
 | Deployment | 🔴 | Compose unverified (KI-003); no staging or prod |
 | Observability | 🟡 | Structured logs + request id; no OTLP traces or metrics |
 | Secrets | 🟡 | Env-based, redacted; no secret manager |

@@ -29,11 +29,11 @@ Rationale: doc 04 §2 ("enforced by the platform, not by prompts"); defence in d
 
 **TD-010: Toolchain pin.** Rust 1.97.0 pinned in CI (`dtolnay/rust-toolchain`) with `rust-version = "1.97"` in Cargo. No `rust-toolchain.toml`, because the cloud workspace can't download toolchains (KI-007). Accepted.
 
-**TD-011: Repo persistence and sync.** Source of truth: `D:\researchDataLake\platform` (git, branch `main`). Sessions build in the cloud workspace and sync through a git bundle:
+**TD-011: Repo persistence and sync (revised Session 1).** Source of truth: **GitHub `praburaj0605/research-intelligence-lakehouse` (private), branch `main`**. Sessions clone from GitHub, build and test in the cloud workspace, and push back. The local copy `D:\researchDataLake\platform` tracks the same remote (`git pull` to refresh it). The original bundle sync is kept below as a fallback if GitHub is unreachable:
 - **Start:** on the device, `git bundle create ../_sync/platform.bundle --all` → stage → `git clone` in the cloud.
 - **End:** in the cloud, `git bundle create` → commit the file to `D:\researchDataLake\_sync\` → on the device, `git pull ../_sync/platform.bundle main` (fast-forward only).
 
-Rationale: the device VM is too small to build Rust, and the cloud workspace is ephemeral. Accepted. Replace with a GitHub remote once KI-005 is decided.
+Rationale: the device VM is too small to build Rust, and the cloud workspace is ephemeral. Superseded by GitHub as primary; bundle is the fallback only.
 
 **TD-012: Migrations run through a separate owner connection** (`RDL_MIGRATE_DATABASE_URL`), never the request pool. Accepted.
 

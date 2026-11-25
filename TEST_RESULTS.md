@@ -31,3 +31,13 @@
 - `cargo audit`: not installed locally; runs in CI.
 - Docker compose stack and Dockerfile: no Docker daemon available (KI-003).
 - GitHub Actions CI: no remote (KI-005).
+
+## Session 1 (continued): first GitHub Actions CI run, 2026-11-25
+Run [45618681720](https://github.com/praburaj0605/research-intelligence-lakehouse/actions/runs/45618681720) on commit `63d2078`: **success**.
+| Job | Steps | Result | Duration |
+|-----|-------|--------|----------|
+| rust | fmt check, clippy `-D warnings`, `cargo test --workspace --locked` (Postgres 16 service), `cargo audit` | ✅ success | 12m 01s (cold cache; most of it building cargo-audit from source) |
+| web | `pnpm install --frozen-lockfile`, lint, typecheck, test, build, `pnpm audit --prod` | ✅ success | 17s |
+
+This confirms the test suite passes on a clean machine, not just in the dev workspace, and that `cargo audit` finds no known vulnerabilities.
+Follow-up in the same session: the CI workflow now uses `actions/checkout@v5` and `setup-node@v5` (Node 20 deprecation warning) and a prebuilt `cargo-audit` (`taiki-e/install-action`). Result of that run is recorded below.

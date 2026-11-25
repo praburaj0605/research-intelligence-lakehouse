@@ -13,7 +13,7 @@ Foundation/CI/contracts → identity + tenancy + policy → object storage + upl
 | ▶ 2 | **US-10.2a audit foundation** | M0 | |
 | 3 | ID-004 OIDC/JWKS auth (Keycloak or Zitadel for dev compose) + web OIDC login | M0 | |
 | 4 | US-1.4 OTLP traces and metrics; US-1.1 OpenAPI (utoipa) → generated TS client | M0 | |
-| 5 | KI-005 push to GitHub and green CI; KI-003 run compose; FE-1 design system + router | M0 exit | M0 exit criteria |
+| 5 | ✅ KI-005 GitHub + CI; KI-003 run compose; FE-1 design system + router | M0 exit | M0 exit criteria |
 | 6 | JOB-1 Postgres-backed durable job state machine with tenant scope (US-2.4) | M1 | |
 | 7 | DG-6 RustFS S3 compatibility suite → STO-1 storage abstraction (`object_store` crate), tenant prefixes | M1 | DG-6 |
 | 8 | US-4.1–4.7 upload sessions, quarantine, checksum, validation, parsers (CSV/XLSX/JSON/Parquet → Arrow → Parquet) | M1 | |
@@ -29,7 +29,7 @@ Foundation/CI/contracts → identity + tenancy + policy → object storage + upl
 
 ## Session protocol
 **Start**
-1. On the device: `cd D:\researchDataLake\platform && git bundle create ../_sync/platform.bundle --all`, then stage the bundle and `git clone` it in the cloud workspace (TD-011).
+1. Clone `https://github.com/praburaj0605/research-intelligence-lakehouse` in the cloud workspace (fallback: the bundle in `D:\researchDataLake\_sync`, TD-011). Check the latest CI run (`gh run list`).
 2. Read all 9 state files.
 3. `git status`, `git log --oneline -15`, review the latest diffs.
 4. Start Postgres (`initdb` and `pg_ctl` on :5432) and run the full suite: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test --workspace`, `pnpm lint typecheck test build` in `apps/web`.
@@ -38,4 +38,4 @@ Foundation/CI/contracts → identity + tenancy + policy → object storage + upl
 **End**
 1. Run the full suite and record the actual results in TEST_RESULTS.md.
 2. Update all state files: completed items with file references, remaining work, next task with its dependencies, and blockers.
-3. Commit, then sync back: bundle → `D:\researchDataLake\_sync\` → device `git pull --ff-only`.
+3. Commit and `git push origin main`, confirm CI is green, then `git pull --ff-only` in `D:\researchDataLake\platform` so the local copy matches.

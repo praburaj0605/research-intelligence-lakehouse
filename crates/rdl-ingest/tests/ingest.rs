@@ -459,6 +459,8 @@ async fn integrity_failure_is_terminal_and_rerun_is_idempotent() {
     // A good file ingested twice (e.g. a duplicate job) is not reprocessed.
     let (good, _) = upload(&e, "g.csv", b"x\n1\n2\n").await;
     assert_eq!(run(&e).await, Processed::Succeeded);
+    drain(&e).await; // the automatic profile job
+
     let again =
         e.t.db
             .enqueue_job(
@@ -748,4 +750,198 @@ async fn abandoned_uploads_are_expired_across_tenants_and_their_parts_deleted() 
             .unwrap(),
         0
     );
+}
+
+/// Run queued jobs until the queue is empty.
+async fn drain(e: &Env) {
+    while e.worker.run_once().await.unwrap().is_some() {}
+}
+
+fn col<'a>(p: &'a rdl_db::DatasetProfile, name: &str) -> &'a serde_json::Value {
+    p.columns
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == name)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn ingestion_queues_profiling_with_exact_statistics() {
+    let e = env().await;
+    let csv = "id,group,score,passed,enrolled\n1,A,10,true,2026-01-05\n2,B,20,false,2026-02-10\n3,A,,true,2026-03-15\n4,A,40,true,\n1,A,10,true,2026-01-05\n";
+    let (f, _) = upload(&e, "cohort.csv", csv.as_bytes()).await;
+    drain(&e).await;
+    let p = e.t.db.latest_profile(&e.scope, f.id).await.unwrap();
+    assert_eq!(
+        (p.version, p.row_count, p.column_count, p.duplicate_rows),
+        (1, 5, 5, 1)
+    );
+
+    let id = col(&p, "id");
+    assert_eq!(
+        (
+            id["count"].as_u64(),
+            id["distinct"].as_u64(),
+            id["kind"].as_str()
+        ),
+        (Some(5), Some(4), Some("numeric"))
+    );
+    assert_eq!(id["unique_ratio"], 0.8);
+
+    let score = col(&p, "score");
+    assert_eq!(
+        (
+            score["nulls"].as_u64(),
+            score["count"].as_u64(),
+            score["distinct"].as_u64()
+        ),
+        (Some(1), Some(4), Some(3))
+    );
+    assert_eq!(score["null_fraction"], 0.2);
+    let n = &score["numeric"];
+    assert_eq!(
+        (n["min"].as_f64(), n["max"].as_f64(), n["mean"].as_f64()),
+        (Some(10.0), Some(40.0), Some(20.0))
+    );
+    assert!(
+        (n["stddev"].as_f64().unwrap() - 14.142_135_623_730_951).abs() < 1e-9,
+        "sample stddev of 10,20,40,10"
+    );
+    assert_eq!(
+        (n["p25"].as_f64(), n["median"].as_f64(), n["p75"].as_f64()),
+        (Some(10.0), Some(15.0), Some(25.0))
+    );
+    assert_eq!(n["quantiles_sampled"], false);
+
+    let group = col(&p, "group");
+    assert_eq!(
+        group["top_values"],
+        serde_json::json!([{"value": "A", "count": 4}, {"value": "B", "count": 1}])
+    );
+    assert_eq!(group["text"]["max_length"], 1);
+    let passed = col(&p, "passed");
+    assert_eq!(
+        passed["boolean"],
+        serde_json::json!({"true_count": 4, "false_count": 1})
+    );
+    let enrolled = col(&p, "enrolled");
+    assert_eq!(enrolled["kind"], "temporal");
+    assert_eq!(enrolled["nulls"], 1);
+    assert!(
+        enrolled["temporal"]["min"]
+            .as_str()
+            .unwrap()
+            .starts_with("2026-01-05")
+    );
+    assert!(
+        enrolled["temporal"]["max"]
+            .as_str()
+            .unwrap()
+            .starts_with("2026-03-15")
+    );
+    assert!(
+        e.t.db
+            .list_audit(&e.scope, 50, None)
+            .await
+            .unwrap()
+            .iter()
+            .any(|a| a.action == "dataset_file.profile")
+    );
+}
+
+#[tokio::test]
+async fn identifier_like_columns_never_expose_values() {
+    let e = env().await;
+    let mut csv = String::from("email,cohort\n");
+    for i in 0..30 {
+        csv.push_str(&format!(
+            "student{i}@school.example,{}\n",
+            ["2024", "2025", "2026"][i % 3]
+        ));
+    }
+    let (f, _) = upload(&e, "students.csv", csv.as_bytes()).await;
+    drain(&e).await;
+    let p = e.t.db.latest_profile(&e.scope, f.id).await.unwrap();
+    let email = col(&p, "email");
+    assert_eq!(email["likely_identifier"], true);
+    assert!(
+        email.get("top_values").is_none(),
+        "no values for identifier-like columns"
+    );
+    assert!(
+        !p.columns.to_string().contains("@school.example"),
+        "no raw identifier values anywhere in the profile"
+    );
+    let cohort = col(&p, "cohort");
+    assert_eq!(cohort["likely_identifier"], false);
+    assert_eq!(cohort["top_values"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn large_files_use_bounded_memory_with_flagged_approximations() {
+    let e = env().await;
+    let mut csv = String::with_capacity(2_000_000);
+    csv.push_str("n,bucket\n");
+    for i in 0..150_000u64 {
+        csv.push_str(&format!("{i},{}\n", i % 7));
+    }
+    let (f, _) = upload(&e, "big.csv", csv.as_bytes()).await;
+    drain(&e).await;
+    let p = e.t.db.latest_profile(&e.scope, f.id).await.unwrap();
+    assert_eq!(p.row_count, 150_000);
+    let n = col(&p, "n");
+    assert_eq!(n["distinct_is_lower_bound"], true);
+    assert_eq!(n["distinct"], rdl_ingest::profile::DISTINCT_CAP as u64);
+    assert_eq!(n["numeric"]["quantiles_sampled"], true);
+    assert_eq!(n["numeric"]["mean"], 74_999.5);
+    let med = n["numeric"]["median"].as_f64().unwrap();
+    assert!(
+        (med - 75_000.0).abs() < 3_000.0,
+        "sampled median close to the true one: {med}"
+    );
+    assert_eq!(col(&p, "bucket")["distinct"], 7);
+}
+
+#[tokio::test]
+async fn profiles_are_versioned_and_tenant_scoped() {
+    let e = env().await;
+    let (f, _) = upload(&e, "a.csv", b"x\n1\n2\n").await;
+    assert!(matches!(
+        e.t.db.latest_profile(&e.scope, f.id).await,
+        Err(rdl_db::DbError::NotFound)
+    ));
+    drain(&e).await;
+    // A manual re-profile creates version 2; the automatic one is never duplicated.
+    e.t.db
+        .enqueue_job(
+            &e.scope,
+            rdl_db::NewJob {
+                kind: rdl_ingest::PROFILE_KIND.into(),
+                idempotency_key: "reprofile-1".into(),
+                project_id: Some(e.project),
+                payload: serde_json::json!({ "dataset_file_id": f.id }),
+                max_attempts: 1,
+            },
+        )
+        .await
+        .unwrap();
+    drain(&e).await;
+    assert_eq!(
+        e.t.db.latest_profile(&e.scope, f.id).await.unwrap().version,
+        2
+    );
+    // Another tenant cannot read it.
+    let u = e.t.db.upsert_user("bob", None, None).await.unwrap();
+    let tb = e.t.db.create_org_tenant(UserId(u.id), "B").await.unwrap();
+    let sb =
+        e.t.db
+            .resolve_scope(UserId(u.id), TenantId(tb.id))
+            .await
+            .unwrap()
+            .unwrap();
+    assert!(matches!(
+        e.t.db.latest_profile(&sb, f.id).await,
+        Err(rdl_db::DbError::NotFound)
+    ));
 }

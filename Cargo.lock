@@ -2598,6 +2598,7 @@ dependencies = [
  "rdl-jobs",
  "rdl-storage",
  "rust_xlsxwriter",
+ "serde",
  "serde_json",
  "sha2",
  "sqlx",

@@ -12,6 +12,7 @@
 pub mod convert;
 pub mod detect;
 pub mod maintenance;
+pub mod profile;
 pub mod scan;
 
 use bytes::Bytes;
@@ -27,13 +28,121 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
 pub const KIND: &str = "ingest.file";
+pub const PROFILE_KIND: &str = "profile.file";
 const READ_CHUNK: usize = 8 * 1024 * 1024;
 
 pub fn register(worker: &mut Worker, storage: Storage, scanner: Arc<dyn scan::Scanner>) {
+    let st = storage.clone();
     worker.register(KIND, move |ctx| {
-        let (storage, scanner) = (storage.clone(), scanner.clone());
+        let (storage, scanner) = (st.clone(), scanner.clone());
         async move { ingest(ctx, storage, scanner).await }
     });
+    worker.register(PROFILE_KIND, move |ctx| {
+        let storage = storage.clone();
+        async move { profile_file(ctx, storage).await }
+    });
+}
+
+/// Enqueue profiling for a ready file. Deterministic key: at most one
+/// automatic profile job per file, however often ingestion is re-run.
+async fn enqueue_profile(ctx: &JobContext, file: &DatasetFile) -> Result<(), JobError> {
+    ctx.db
+        .enqueue_job(
+            &ctx.scope,
+            rdl_db::NewJob {
+                kind: PROFILE_KIND.into(),
+                idempotency_key: format!("profile:{}", file.id),
+                project_id: Some(ProjectId(file.project_id)),
+                payload: serde_json::json!({ "dataset_file_id": file.id }),
+                max_attempts: 3,
+            },
+        )
+        .await
+        .map_err(retry("could not queue profiling"))?;
+    Ok(())
+}
+
+/// `profile.file` job (US-5.1, 5.2): stream the bronze Parquet and store a
+/// new profile version.
+pub async fn profile_file(
+    ctx: JobContext,
+    storage: Storage,
+) -> Result<serde_json::Value, JobError> {
+    let file_id = ctx.job.payload["dataset_file_id"]
+        .as_str()
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| JobError::permanent("job payload has no dataset_file_id"))?;
+    let file = match ctx.db.get_dataset_file(&ctx.scope, file_id).await {
+        Ok(f) => f,
+        Err(rdl_db::DbError::NotFound) => {
+            return Err(JobError::permanent("dataset file not found"));
+        }
+        Err(e) => return Err(retry("could not load the dataset file")(e)),
+    };
+    if file.status != "ready" {
+        return Err(JobError::permanent(
+            "only ingested (ready) files can be profiled",
+        ));
+    }
+    let project = ProjectId(file.project_id);
+    let bronze = key(
+        &ctx,
+        project,
+        Zone::Bronze,
+        &format!("files/{}/data.parquet", file.id),
+    )?;
+    let dir = tempfile::tempdir().map_err(retry("could not create a scratch directory"))?;
+    let path = dir.path().join("data.parquet");
+    let mut stream = storage
+        .get_stream(&bronze)
+        .await
+        .map_err(retry("could not read the Parquet file"))?;
+    let mut out = tokio::fs::File::create(&path)
+        .await
+        .map_err(retry("could not write the scratch file"))?;
+    while let Some(chunk) = stream.next().await {
+        out.write_all(&chunk.map_err(retry("could not read the Parquet file"))?)
+            .await
+            .map_err(retry("could not write the scratch file"))?;
+    }
+    out.flush()
+        .await
+        .map_err(retry("could not write the scratch file"))?;
+    drop(out);
+    ctx.set_progress(0.2);
+    let p = tokio::task::spawn_blocking(move || -> Result<profile::Profile, String> {
+        let f = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+        let reader = parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(f)
+            .and_then(|b| b.with_batch_size(8192).build())
+            .map_err(|e| e.to_string())?;
+        profile::profile(reader).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(retry("the profiling task failed"))?
+    .map_err(|e| {
+        tracing::warn!(error = %e, "profiling failed");
+        JobError::permanent("the Parquet file could not be profiled")
+    })?;
+    let columns = serde_json::to_value(&p.columns)
+        .map_err(|_| JobError::permanent("profile serialisation failed"))?;
+    let saved = ctx
+        .db
+        .save_profile(
+            &ctx.scope,
+            &rdl_db::NewProfile {
+                file_id: file.id,
+                rows: p.rows as i64,
+                cols: p.columns.len() as i32,
+                duplicate_rows: p.duplicate_rows as i64,
+                columns: &columns,
+                job_id: Some(ctx.job.id),
+            },
+        )
+        .await
+        .map_err(retry("could not save the profile"))?;
+    Ok(
+        serde_json::json!({ "dataset_file_id": file.id, "profile_version": saved.version, "rows": p.rows }),
+    )
 }
 
 fn retry<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> JobError {
@@ -148,6 +257,10 @@ pub async fn ingest(
         Err(e) => return Err(retry("could not load the dataset file")(e)),
     };
     if matches!(file.status.as_str(), "ready" | "rejected") {
+        if file.status == "ready" {
+            // A re-run after a crash between "ready" and queueing the profile.
+            enqueue_profile(&ctx, &file).await?;
+        }
         return Ok(serde_json::json!({ "dataset_file_id": file.id, "status": file.status }));
     }
     ctx.db
@@ -306,6 +419,7 @@ pub async fn ingest(
         .mark_file_ready(&ctx.scope, file.id, &result)
         .await
         .map_err(retry("could not mark the file ready"))?;
+    enqueue_profile(&ctx, &file).await?;
     // KI-018: the original now lives in raw/, so drop the quarantine copy.
     // Best effort: a leftover copy is harmless and is retried by retention.
     // (Rejected and infected files stay quarantined for review.)

@@ -1292,6 +1292,58 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/files/{file_id}/profile": {
+      "get": {
+        "tags": [
+          "uploads"
+        ],
+        "operationId": "get_profile",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "description": "Dataset file id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest profile version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetProfile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or not profiled yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1588,6 +1640,73 @@
             "format": "date-time"
           },
           "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DatasetProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "dataset_file_id",
+          "version",
+          "row_count",
+          "column_count",
+          "duplicate_rows",
+          "columns",
+          "job_id",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataset_file_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "row_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "column_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicate_rows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {},
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "description": "Per-column statistics (see `rdl-ingest` `profile::ColumnProfile`)."
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
             "type": "string",
             "format": "date-time"
           }

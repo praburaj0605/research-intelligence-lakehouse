@@ -277,6 +277,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/files/{file_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -366,6 +382,30 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        DatasetProfile: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            dataset_file_id: string;
+            /** Format: int32 */
+            version: number;
+            /** Format: int64 */
+            row_count: number;
+            /** Format: int32 */
+            column_count: number;
+            /** Format: int64 */
+            duplicate_rows: number;
+            /** @description Per-column statistics (see `rdl-ingest` `profile::ColumnProfile`). */
+            columns: {
+                [key: string]: unknown;
+            }[];
+            /** Format: uuid */
+            job_id: string | null;
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description Error response body (documented in the OpenAPI contract). */
         ErrorBody: {
@@ -1448,6 +1488,40 @@ export interface operations {
                     "application/json": components["schemas"]["DatasetFile"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Dataset file id */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest profile version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetProfile"];
+                };
+            };
+            /** @description No such file, or not profiled yet */
             404: {
                 headers: {
                     [name: string]: unknown;

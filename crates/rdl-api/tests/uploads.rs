@@ -496,3 +496,67 @@ async fn sessions_are_private_to_their_owner_and_tenant() {
     );
     let _ = bob_pid;
 }
+
+#[tokio::test]
+async fn profile_endpoint_returns_the_latest_profile_for_members_only() {
+    let (s, t) = common::state_and_db(dev_auth()).await;
+    let (tok, tid, pid) = setup(&s, "alice").await;
+    let csv = b"x,y\n1,a\n2,b\n".to_vec();
+    let (_, sess) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/uploads"),
+        Some(&tok),
+        Some(json!({"file_name":"t.csv","size": csv.len()})),
+    )
+    .await;
+    let uid = sess["session"]["id"].as_str().unwrap().to_string();
+    put_bytes(
+        &s,
+        &format!("/v1/tenants/{tid}/uploads/{uid}/parts/1"),
+        &tok,
+        csv,
+    )
+    .await;
+    let (_, done) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/uploads/{uid}/complete"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let fid = done["file"]["id"].as_str().unwrap().to_string();
+    let uri = format!("/v1/tenants/{tid}/files/{fid}/profile");
+    assert_eq!(
+        call(&s, "GET", &uri, Some(&tok), None).await.0,
+        StatusCode::NOT_FOUND,
+        "not profiled yet"
+    );
+
+    // Run ingestion and profiling with a worker connection to the same database.
+    let mut w = rdl_jobs::Worker::new(t.worker.clone(), rdl_jobs::WorkerConfig::new("t"));
+    rdl_ingest::register(
+        &mut w,
+        s.storage.clone(),
+        std::sync::Arc::new(rdl_ingest::scan::DisabledScanner),
+    );
+    while w.run_once().await.unwrap().is_some() {}
+
+    let (st, p) = call(&s, "GET", &uri, Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    assert_eq!(
+        (
+            p["version"].as_i64(),
+            p["row_count"].as_i64(),
+            p["column_count"].as_i64()
+        ),
+        (Some(1), Some(2), Some(2))
+    );
+    assert_eq!(p["columns"][1]["name"], "y");
+    let other = token("mallory");
+    assert_eq!(
+        call(&s, "GET", &uri, Some(&other), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

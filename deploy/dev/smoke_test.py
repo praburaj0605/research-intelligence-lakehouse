@@ -115,6 +115,16 @@ def main():
           f"worker ingested the CSV (status={f.get('status')}, rows={f.get('row_count')})")
     st, job = call("GET", f"/v1/tenants/{tid}/jobs/{done['job']['id']}", tok)
     check(job.get("status") == "succeeded", "ingest job succeeded")
+    deadline = time.time() + 60
+    prof = {}
+    while time.time() < deadline:
+        st, prof = call("GET", f"/v1/tenants/{tid}/files/{fid}/profile", tok)
+        if st == 200:
+            break
+        time.sleep(1)
+    score = next((c for c in prof.get("columns", []) if c.get("name") == "score"), {})
+    check(st == 200 and prof.get("row_count") == 3 and score.get("numeric", {}).get("max") == 91.5,
+          f"worker profiled the file (status={st}, rows={prof.get('row_count')})")
 
     # KI-016: the EICAR test file must be rejected by the malware scan. Built
     # reversed at run time so this script never trips antivirus on its own.

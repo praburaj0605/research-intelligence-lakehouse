@@ -7,6 +7,7 @@
 pub mod audit;
 pub mod jobs;
 pub mod models;
+pub mod profiles;
 mod repo;
 mod security;
 #[cfg(feature = "testing")]
@@ -16,6 +17,7 @@ pub mod uploads;
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
+pub use profiles::{DatasetProfile, NewProfile};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 
 use rdl_core::{TenantScope, UserId};

@@ -18,7 +18,7 @@ use axum::{Json, Router};
 use bytes::Bytes;
 use futures::StreamExt;
 use rdl_core::{Action, ProjectId, TenantScope};
-use rdl_db::{DatasetFile, Job, UploadPart, UploadSession};
+use rdl_db::{DatasetFile, DatasetProfile, Job, UploadPart, UploadSession};
 use rdl_storage::{ObjectKey, StorageError, Zone, sanitize_file_name};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -62,6 +62,10 @@ pub fn router() -> Router<AppState> {
             get(list_files),
         )
         .route("/v1/tenants/{tenant_id}/files/{file_id}", get(get_file))
+        .route(
+            "/v1/tenants/{tenant_id}/files/{file_id}/profile",
+            get(get_profile),
+        )
 }
 
 fn staging_key(scope: &TenantScope, s: &UploadSession, n: i32) -> ApiResult<ObjectKey> {
@@ -316,4 +320,16 @@ pub async fn get_file(
 ) -> ApiResult<Json<DatasetFile>> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
     Ok(Json(s.db.get_dataset_file(&scope, file_id).await?))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/files/{file_id}/profile", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("file_id" = Uuid, Path, description = "Dataset file id")),
+    responses((status = 200, description = "Latest profile version", body = DatasetProfile), (status = 404, description = "No such file, or not profiled yet", body = crate::error::ErrorBody)))]
+pub async fn get_profile(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, file_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<DatasetProfile>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    Ok(Json(s.db.latest_profile(&scope, file_id).await?))
 }

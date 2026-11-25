@@ -224,3 +224,66 @@ async fn personal_tenant_provisioning_is_audited_exactly_once() {
     assert_eq!(provisions.len(), 1, "{log:?}");
     assert_eq!(provisions[0].actor_id, Some(user.as_uuid()));
 }
+
+#[tokio::test]
+async fn security_log_is_write_only_for_the_app_and_append_only() {
+    let t = test_db().await;
+    let (user, tenant, _) = org(&t.db, "alice").await;
+    with_request_id(
+        "req-sec".into(),
+        t.db.record_security_event(
+            "tenant.probe",
+            Some(user),
+            Some(tenant),
+            "project.read",
+            serde_json::json!({}),
+        ),
+    )
+    .await
+    .unwrap();
+    // The app role cannot read it back.
+    assert!(
+        sqlx::query("SELECT count(*) FROM security_events")
+            .fetch_one(t.db.pool())
+            .await
+            .is_err()
+    );
+    // The security reader can.
+    let rows: Vec<(String, Option<uuid::Uuid>, Option<String>)> =
+        sqlx::query_as("SELECT kind, actor_id, request_id FROM security_events")
+            .fetch_all(t.security.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        vec![(
+            "tenant.probe".to_string(),
+            Some(user.as_uuid()),
+            Some("req-sec".to_string())
+        )]
+    );
+    // The reader cannot write, and nobody can change history.
+    assert!(
+        sqlx::query(
+            "INSERT INTO security_events (id, kind, action) VALUES (gen_random_uuid(), 'x.y', 'z')"
+        )
+        .execute(t.security.pool())
+        .await
+        .is_err()
+    );
+    assert!(
+        sqlx::query("DELETE FROM security_events")
+            .execute(t.admin.pool())
+            .await
+            .is_err()
+    );
+    // Tenant audit logs are unaffected.
+    let s = t.db.resolve_scope(user, tenant).await.unwrap().unwrap();
+    assert!(
+        t.db.list_audit(&s, 50, None)
+            .await
+            .unwrap()
+            .iter()
+            .all(|e| e.action != "project.read")
+    );
+}

@@ -31,6 +31,8 @@ pub struct TestDb {
     /// Connection as a worker login (member of rdl_app AND rdl_worker).
     pub worker: Db,
     pub admin: Db,
+    /// Connection as a security-log reader (rdl_security_reader only).
+    pub security: Db,
     pub name: String,
 }
 
@@ -48,6 +50,10 @@ pub async fn test_db() -> TestDb {
         .execute(AssertSqlSafe(format!(
             "DO $$ BEGIN
                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_app') THEN CREATE ROLE rdl_app NOLOGIN NOBYPASSRLS; END IF;
+               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_security_reader') THEN CREATE ROLE rdl_security_reader NOLOGIN NOBYPASSRLS; END IF;
+               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_security_test') THEN
+                 CREATE ROLE rdl_security_test LOGIN PASSWORD 'rdl_security_test' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_security_reader;
+               END IF;
                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_worker') THEN CREATE ROLE rdl_worker NOLOGIN NOBYPASSRLS; END IF;
                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{WORKER_LOGIN_ROLE}') THEN
                  CREATE ROLE {WORKER_LOGIN_ROLE} LOGIN PASSWORD '{WORKER_LOGIN_ROLE}' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app, rdl_worker;
@@ -70,10 +76,14 @@ pub async fn test_db() -> TestDb {
     let worker = Db::connect(&worker_url, 5)
         .await
         .expect("connect as worker role");
+    let security = Db::connect(&with_db(&admin_url, &name, Some("rdl_security_test")), 2)
+        .await
+        .expect("connect as security reader");
     TestDb {
         db,
         worker,
         admin,
+        security,
         name,
     }
 }

@@ -738,3 +738,42 @@ async fn inviting_does_not_reveal_whether_an_email_has_an_account() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 }
+
+#[tokio::test]
+async fn cross_tenant_probes_reach_the_platform_security_log() {
+    let (s, t) = common::state_and_db(dev_auth()).await;
+    let (ta, _, _, _) = setup(&s, "alice").await;
+    let (_, idb, _, pb) = setup(&s, "bob").await;
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{idb}/projects/{pb}"),
+            Some(&ta),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let rows: Vec<(String, Option<uuid::Uuid>, String)> =
+        sqlx::query_as("SELECT kind, target_tenant_id, action FROM security_events")
+            .fetch_all(t.security.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        vec![(
+            "tenant.probe".to_string(),
+            Some(uuid::Uuid::parse_str(&idb).unwrap()),
+            "project.read".to_string()
+        )]
+    );
+    assert!(
+        sqlx::query("SELECT 1 FROM security_events")
+            .fetch_one(s.db.pool())
+            .await
+            .is_err(),
+        "the API cannot read it"
+    );
+}

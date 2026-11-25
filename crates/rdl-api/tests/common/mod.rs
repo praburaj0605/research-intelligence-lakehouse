@@ -48,8 +48,14 @@ pub fn dev_auth() -> AuthSettings {
 }
 
 pub async fn state_with(auth: AuthSettings) -> AppState {
+    state_and_db(auth).await.0
+}
+
+/// App state plus the test database handles (owner, worker, security reader).
+pub async fn state_and_db(auth: AuthSettings) -> (AppState, rdl_db::testing::TestDb) {
     let t = rdl_db::testing::test_db().await;
-    AppState::new(t.db, settings(auth)).unwrap()
+    let state = AppState::new(t.db.clone(), settings(auth)).unwrap();
+    (state, t)
 }
 
 pub fn now() -> i64 {

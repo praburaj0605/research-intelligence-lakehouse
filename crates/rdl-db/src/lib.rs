@@ -8,6 +8,7 @@ pub mod audit;
 pub mod jobs;
 pub mod models;
 mod repo;
+mod security;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod uploads;

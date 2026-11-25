@@ -73,6 +73,18 @@ pub(crate) async fn scope_for(
         // Not a member: nothing may be written into that tenant's log, so the
         // probe goes to the security log instead (KI-013).
         tracing::warn!(target: "security", actor = %u.user_id, tenant = %tenant, action = action.as_str(), "tenant access denied: not a member");
+        if let Err(e) =
+            s.db.record_security_event(
+                "tenant.probe",
+                Some(u.user_id),
+                Some(TenantId(tenant)),
+                action.as_str(),
+                serde_json::json!({}),
+            )
+            .await
+        {
+            tracing::error!(error = %e, "failed to record security event");
+        }
         return Err(ApiError::NotFound);
     };
     if let Err(e) = authorize(scope.role, action) {

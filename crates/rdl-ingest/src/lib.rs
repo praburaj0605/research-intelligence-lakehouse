@@ -305,6 +305,12 @@ pub async fn ingest(
         .mark_file_ready(&ctx.scope, file.id, &result)
         .await
         .map_err(retry("could not mark the file ready"))?;
+    // KI-018: the original now lives in raw/, so drop the quarantine copy.
+    // Best effort: a leftover copy is harmless and is retried by retention.
+    // (Rejected and infected files stay quarantined for review.)
+    if let Err(e) = storage.delete(&qkey).await {
+        tracing::warn!(error = %e, "could not delete the quarantine copy");
+    }
     Ok(serde_json::json!({
         "dataset_file_id": file.id,
         "status": "ready",

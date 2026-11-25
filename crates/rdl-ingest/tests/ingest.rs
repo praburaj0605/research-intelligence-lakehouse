@@ -191,6 +191,14 @@ async fn csv_is_ingested_end_to_end_with_raw_manifest_and_bronze() {
     let raw = e.storage.get(&rk).await.unwrap();
     assert_eq!(&raw[..], csv.as_bytes());
     assert!(e.storage.put(&rk, Bytes::from_static(b"x")).await.is_err());
+    // KI-018: the quarantine copy is removed once the original is in raw.
+    assert!(
+        e.storage
+            .list(&e.scope, e.project, Zone::Quarantine)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let mk = ObjectKey::new(
         &e.scope,
         e.project,
@@ -382,6 +390,15 @@ async fn invalid_files_are_rejected_with_safe_reasons_and_not_promoted() {
             .unwrap()
             .is_empty(),
         "rejected files are not promoted"
+    );
+    assert_eq!(
+        e.storage
+            .list(&e.scope, e.project, Zone::Quarantine)
+            .await
+            .unwrap()
+            .len(),
+        cases.len(),
+        "rejected files stay quarantined for review"
     );
     assert!(
         e.storage

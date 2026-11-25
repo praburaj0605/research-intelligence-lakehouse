@@ -1,10 +1,18 @@
 import { createBrowserRouter, Link, Navigate, RouterProvider } from "react-router";
-import { useMemo } from "react";
-import { AuditPage } from "../features/audit/AuditPage";
-import { ProjectDetailPage } from "../features/projects/ProjectDetailPage";
-import { ProjectsPage } from "../features/projects/ProjectsPage";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { AppShell } from "./AppShell";
-import { EmptyState, PageHeader } from "../design-system/components";
+import { EmptyState, Loading, PageHeader } from "../design-system/components";
+
+// Route-level code splitting (KI-014): each page is its own chunk.
+const ProjectsPage = lazy(() => import("../features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage })));
+const ProjectDetailPage = lazy(() =>
+  import("../features/projects/ProjectDetailPage").then((m) => ({ default: m.ProjectDetailPage })),
+);
+const AuditPage = lazy(() => import("../features/audit/AuditPage").then((m) => ({ default: m.AuditPage })));
+
+function Page({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<Loading label="Loading page…" />}>{children}</Suspense>;
+}
 
 function NotFound() {
   return (
@@ -26,9 +34,9 @@ export function AppRouter({ onSignOut }: { onSignOut?: () => void }) {
           element: <AppShell onSignOut={onSignOut} />,
           children: [
             { index: true, element: <Navigate to="/projects" replace /> },
-            { path: "projects", element: <ProjectsPage /> },
-            { path: "projects/:projectId", element: <ProjectDetailPage /> },
-            { path: "audit", element: <AuditPage /> },
+            { path: "projects", element: <Page><ProjectsPage /></Page> },
+            { path: "projects/:projectId", element: <Page><ProjectDetailPage /></Page> },
+            { path: "audit", element: <Page><AuditPage /></Page> },
             { path: "*", element: <NotFound /> },
           ],
         },

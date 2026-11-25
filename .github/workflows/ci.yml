@@ -57,16 +57,13 @@ jobs:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: |
-            apps/web/pnpm-lock.yaml
-            tools/api-codegen/pnpm-lock.yaml
+      # KI-012: pnpm via Corepack (pinned by packageManager in package.json)
+      # instead of pnpm/action-setup, which still targets Node 20.
+      - name: Enable pnpm
+        run: corepack enable && pnpm --version
       - run: pnpm install --frozen-lockfile
       - name: API types are generated from the committed OpenAPI contract
         run: |

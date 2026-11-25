@@ -1,4 +1,3 @@
-import { UserManager, WebStorageStateStore } from "oidc-client-ts";
 import { CALLBACK_PATH, type OidcConfig } from "./config";
 
 /** The slice of oidc-client-ts the app uses, so tests can supply a fake. */
@@ -10,16 +9,29 @@ export interface SessionManager {
 }
 
 /** Authorization-code flow with PKCE (oidc-client-ts default). Tokens are kept
- *  in sessionStorage: cleared when the tab closes, never in localStorage. */
+ *  in sessionStorage: cleared when the tab closes, never in localStorage.
+ *  The library is loaded on first use, so it is not in the main bundle and
+ *  never loads at all in dev-token mode (KI-014). */
 export function createSessionManager(cfg: OidcConfig): SessionManager {
-  return new UserManager({
-    authority: cfg.authority,
-    client_id: cfg.clientId,
-    redirect_uri: `${window.location.origin}${CALLBACK_PATH}`,
-    post_logout_redirect_uri: window.location.origin,
-    response_type: "code",
-    scope: cfg.scope,
-    automaticSilentRenew: true,
-    userStore: new WebStorageStateStore({ store: window.sessionStorage }),
-  });
+  let real: Promise<SessionManager> | null = null;
+  const load = () =>
+    (real ??= import("oidc-client-ts").then(
+      ({ UserManager, WebStorageStateStore }) =>
+        new UserManager({
+          authority: cfg.authority,
+          client_id: cfg.clientId,
+          redirect_uri: `${window.location.origin}${CALLBACK_PATH}`,
+          post_logout_redirect_uri: window.location.origin,
+          response_type: "code",
+          scope: cfg.scope,
+          automaticSilentRenew: true,
+          userStore: new WebStorageStateStore({ store: window.sessionStorage }),
+        }),
+    ));
+  return {
+    getUser: async () => (await load()).getUser(),
+    signinRedirect: async () => (await load()).signinRedirect(),
+    signinRedirectCallback: async () => (await load()).signinRedirectCallback(),
+    signoutRedirect: async () => (await load()).signoutRedirect(),
+  };
 }

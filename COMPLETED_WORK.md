@@ -76,3 +76,8 @@
 
 ### Bug found by the browser check: personal tenant provisioning was not audited
 - `ensure_personal_tenant` was missing its `tenant.provision` audit record (an edit in US-10.2a silently didn't apply). Fixed in `crates/rdl-db/src/repo.rs`, with regression test `personal_tenant_provisioning_is_audited_exactly_once`, which fails without the fix.
+
+### KI-003 / KI-004: deployable stack verified in CI; M0 exit criteria met
+- `.github/workflows/ci.yml` `containers` job: lists published RustFS tags, `docker compose up --build`, runs `deploy/dev/smoke_test.py` (stdlib only: readiness, 401, provisioning, project create/read, audit trail, cross-user 404, OpenAPI, RustFS reachable), logs on failure, teardown.
+- First run found RustFS crashing with "File access denied" on a root-owned bind mount. Fixed with named volumes. RustFS pinned to 1.0.6 by digest.
+- Compose API service now sets `RDL_ENV=dev` and `RDL_AUTH__MODE=dev_hs256` explicitly.

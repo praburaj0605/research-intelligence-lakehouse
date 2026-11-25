@@ -1,14 +1,14 @@
 # Current Task
-_Last updated: 2026-11-25 (end of Session 1)_
+_Last updated: 2026-11-25 (Session 2)_
 
-## Next: US-10.2a, audit event foundation
-**Why next:** the Definition of Done (doc 05) needs audit for every data-bearing feature. Building it before M1 means upload and ingestion get audit coverage from day one. It has no blockers.
+## Next: JOB-1, durable job state machine (M1 foundation)
+**Why next:** ingestion (Epic 4), profiling (Epic 5) and query jobs (Epic 6) all run asynchronously, and US-2.4 requires jobs to keep tenant, actor and project scope. Doc 02 §10 says to start with a database-backed state machine before adopting a workflow engine.
 
 **Scope**
-1. Migration `0002_audit.sql`: an append-only `audit_events` table (tenant_id, actor_id, action, resource type and id, outcome, request_id, ts, minimal metadata JSON). It needs row-level security: INSERT for `rdl_app`, SELECT only within tenant scope, no UPDATE or DELETE grants.
-2. `Db::record_audit(scope, event)`, called inside the same transaction as the change it records.
-3. Emit events for tenant create, member add, workspace create and project create, plus denied authorization attempts.
-4. `GET /v1/tenants/{id}/audit`, gated by `Action::AuditRead` (tenant_admin, auditor).
-5. Tests: events written atomically with their change, cross-tenant audit reads return 404, `rdl_app` can't update or delete audit rows, and no sensitive values reach the metadata.
+1. Migration `0003_jobs.sql`: `jobs` table (tenant_id, project_id, actor_id, kind, idempotency_key UNIQUE per tenant, status queued → running → succeeded | failed | cancelled, attempts, max_attempts, run_after, lease_owner, lease_expires_at, payload/result JSONB, error, timestamps). Forced RLS; a worker role that can claim jobs across tenants **only** through a SECURITY DEFINER claim function returning the job's scope.
+2. `rdl-jobs` crate: enqueue (idempotent), claim with `FOR UPDATE SKIP LOCKED` + lease, heartbeat, complete or fail with exponential backoff, cancel, lease-expiry recovery. Workers run handlers inside a `TenantScope` rebuilt from the job row.
+3. Audit events for enqueue, cancel and terminal failure.
+4. API: `GET /v1/tenants/{id}/jobs/{job_id}` (status and progress), `POST …/cancel`.
+5. Tests: idempotency, concurrent claim (no double execution), lease expiry and retry, backoff, tenant isolation of job rows, scope propagation to handlers, cancellation.
 
-**After that (M0 closure, in order):** ID-004 OIDC/JWKS → US-1.4 OTLP export → US-1.1 OpenAPI-generated TS client → push to GitHub and run CI (KI-005) → run the compose stack (KI-003). Then M1 starts with JOB-1 and STO-1.
+**Then:** STO-1 + DG-6 (object_store S3 backend; compatibility suite against RustFS in CI) → US-4.1–4.7 upload and ingestion → US-5.x profiling.

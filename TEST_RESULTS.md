@@ -42,3 +42,20 @@ Run [45618681720](https://github.com/praburaj0605/research-intelligence-lakehous
 This confirms the test suite passes on a clean machine, not just in the dev workspace, and that `cargo audit` finds no known vulnerabilities.
 Follow-up in the same session: the CI workflow now uses `actions/checkout@v5` and `setup-node@v5` (Node 20 deprecation warning) and a prebuilt `cargo-audit` (`taiki-e/install-action`). Result of that run is recorded below.
 Run [45620806828](https://github.com/praburaj0605/research-intelligence-lakehouse/actions/runs/45620806828) on commit `029b091`: **success**. rust 1m06s (was 12m01s), web 20s. Remaining annotation: `pnpm/action-setup@v4` targets Node 20 (KI-012).
+
+## Session 2, 2026-11-25
+| Suite | Result |
+|-------|--------|
+| `cargo fmt --check`, `cargo clippy -D warnings` | PASS |
+| `cargo test --workspace` | **49 passed / 0 failed** (core 7, config 3, db isolation 11, db audit 7, api 9, oidc 8, telemetry 1, openapi 3) |
+| web lint, typecheck (incl. contract checks), build | PASS (bundle 518 kB / 155 kB gzip, KI-014) |
+| web Vitest | **17 passed / 0 failed** |
+| CI run 45629627704 | rust ✅, web ✅, containers ✅ (image build, compose boot, smoke test incl. RustFS 1.0.6) |
+
+Mutation checks this session (each must fail when the protection is removed):
+- Audit append-only trigger removed: `audit_is_append_only_even_for_the_owner` FAILED ✔
+- JWKS refresh rate limit removed: `unknown_kid_spam_is_rate_limited` FAILED ✔
+- Server `Project.title` type changed in the generated contract: `pnpm typecheck` FAILED ✔
+- `tenant.provision` audit removed: `personal_tenant_provisioning_is_audited_exactly_once` FAILED ✔
+
+Browser verification (real API + Vite + Chrome; light, dark, 375 px): no console errors, no horizontal overflow. Found two issues (unstyled sign-in, missing provision audit), both fixed.

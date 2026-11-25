@@ -7,8 +7,8 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 ## Milestones (doc 05)
 | M | Goal | Exit criteria | Status |
 |---|------|---------------|--------|
-| M0 | Foundation: repo, CI/CD, design system, auth, tenancy, observability | Secure skeleton deployed; tenant isolation tests pass | IN_PROGRESS |
-| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | TODO |
+| M0 | Foundation: repo, CI/CD, design system, auth, tenancy, observability | Secure skeleton deployed; tenant isolation tests pass | DONE-V (exit criteria met in CI run 45629627704; leftovers: US-1.2 staging/prod, US-1.5 flags, US-2.2 invites) |
+| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | IN_PROGRESS |
 | M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | TODO |
 | M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | TODO |
 | M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | TODO |
@@ -28,7 +28,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | ID | Item | Status | Depends | Notes |
 |----|------|--------|---------|-------|
 | US-1.1 | Monorepo with shared contracts | DONE-V | — | utoipa OpenAPI 3.1 (`/openapi.json`, committed `docs/api/openapi.json`, drift test) → openapi-typescript types → compile-time contract checks against the Zod runtime schemas; CI fails on drift |
-| US-1.2 | dev/test/staging/prod environments, automated deploy | IN_PROGRESS | US-1.3 | Dev compose + API Dockerfile written, **not executed** (KI-003). Staging/prod TODO |
+| US-1.2 | dev/test/staging/prod environments, automated deploy | IN_PROGRESS | US-1.3 | Dev compose + API image **verified in CI** (`containers` job: build, boot, smoke test incl. RustFS). **Remaining:** staging/prod environments, image publishing, deploy + rollback |
 | US-1.3 | CI: fmt, lint, tests, security scans, reproducible builds | DONE-V | — | `.github/workflows/ci.yml`; green on GitHub Actions (run 45618681720) |
 | US-1.4 | OpenTelemetry across API and jobs | IN_PROGRESS | — | **API DONE-V:** OTLP/HTTP traces + metrics (`RDL_OTEL_ENABLED`, standard `OTEL_EXPORTER_OTLP_*`), W3C traceparent continuation, route-template span names, `http.server.request.duration`. **Remaining:** jobs/workers (with JOB-1), DB query spans, tenant-aware cost metrics |
 | US-1.5 | Config, secrets, feature flags | IN_PROGRESS | — | Layered config + env, secret redaction done. **Remaining:** feature flags, secret-manager integration |
@@ -115,6 +115,6 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | DG-3 | RisingWave excluded from MVP unless a pilot needs it | DONE-V (decision recorded, TD-013) |
 | DG-4 | Iceberg REST catalog selection | TODO |
 | DG-5 | DataFusion: Iceberg scans, tenant filters, cancellation, memory limits | TODO |
-| DG-6 | RustFS S3 compatibility: multipart, lifecycle, IAM, consistency, backup | TODO |
+| DG-6 | RustFS S3 compatibility: multipart, lifecycle, IAM, consistency, backup | IN_PROGRESS (RustFS 1.0.6 pinned by digest and booting in CI; compatibility suite next with STO-1) |
 | DG-7 | Multi-tenant threat model and penetration test | TODO |
 | DG-8 | AI execution safety: allow-listed tools, sandbox, SQL policy, budgets | TODO |

@@ -5,8 +5,8 @@ _Last updated: 2026-11-25 (Session 1)_
 |----|-----|-------------|--------|
 | KI-001 | — | Requirements undefined | RESOLVED (specs in `docs/specs`) |
 | KI-002 | — | Repo in ephemeral workspace | RESOLVED (repo on `D:\researchDataLake\platform`) |
-| KI-003 | Med | `deploy/dev/compose.yaml` and `api.Dockerfile` never executed: no Docker daemon in the cloud workspace or the device VM. Run `docker compose ... up --build` on a Docker host and record the result. | OPEN |
-| KI-004 | Med | RustFS image is `latest`, not pinned. Pin and validate as part of DG-6 before M2. | OPEN |
+| KI-003 | — | Compose/Dockerfile never executed | RESOLVED: CI `containers` job builds and boots the stack and runs `deploy/dev/smoke_test.py` |
+| KI-004 | — | RustFS image unpinned | RESOLVED: `rustfs/rustfs:1.0.6@sha256:ee7170…`; bind mount replaced by named volumes (RustFS runs non-root) |
 | KI-005 | — | CI never run (no remote) | RESOLVED: pushed to private GitHub repo; see TEST_RESULTS.md for the first CI run |
 | KI-006 | Med | OIDC implemented end to end (ID-004) and tested against a mock IdP only. Validate against a real IdP (Keycloak in a Docker environment, or the pilot institution's Entra/Okta) before the pilot. | OPEN |
 | KI-007 | Low | `rust-toolchain.toml` removed because the cloud workspace can't reach static.rust-lang.org. Version pinned to 1.97.0 in CI; MSRV in Cargo.toml. | ACCEPTED |

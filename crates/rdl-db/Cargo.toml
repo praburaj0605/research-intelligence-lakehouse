@@ -8,6 +8,8 @@ license.workspace = true
 [features]
 # Exposes the throwaway-database test harness to other crates' tests.
 testing = []
+# Derives OpenAPI schemas for the API contract (US-1.1).
+openapi = ["dep:utoipa"]
 
 [dependencies]
 rdl-core.workspace = true
@@ -19,6 +21,7 @@ sqlx.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
 rdl-db = { path = ".", features = ["testing"] }

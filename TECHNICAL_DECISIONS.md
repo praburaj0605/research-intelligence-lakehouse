@@ -40,3 +40,5 @@ Rationale: the device VM is too small to build Rust, and the cloud workspace is 
 **TD-013: RisingWave excluded from MVP** unless a pilot domain needs streaming (doc 02 §9, DG-3). Accepted.
 
 **TD-014: Validation in the repository layer.** Name and length limits are checked before the DB, with DB CHECK constraints as backstop. DB errors map to domain errors (`23505`→Conflict, `23503`/`42501`→NotFound, `23514`→Invalid), so SQL text never reaches clients. Accepted.
+
+**TD-015: API contract from code.** utoipa generates OpenAPI 3.1 from the Rust handlers; the spec is committed and drift-tested. TypeScript types are generated from it. The web app keeps Zod for runtime validation, and type-level assertions (`apps/web/src/api/contract.ts`) prove the Zod schemas agree with the server contract. Codegen lives in `tools/api-codegen` because openapi-typescript needs the TypeScript 5 compiler API, which TypeScript 7 does not have. Accepted.

@@ -4,6 +4,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 mod routes;
+pub use routes::ApiDoc;
 pub mod telemetry;
 
 use axum::Router;

@@ -69,6 +69,7 @@ impl AuditEvent {
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AuditRecord {
     pub id: Uuid,
     pub tenant_id: Uuid,
@@ -78,6 +79,7 @@ pub struct AuditRecord {
     pub resource_id: Option<Uuid>,
     pub outcome: String,
     pub request_id: Option<String>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Object))]
     pub metadata: serde_json::Value,
     pub occurred_at: DateTime<Utc>,
 }

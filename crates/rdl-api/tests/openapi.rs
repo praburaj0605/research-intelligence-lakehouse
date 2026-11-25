@@ -1,0 +1,61 @@
+//! US-1.1: the committed OpenAPI contract matches the code.
+//! Regenerate with `UPDATE_OPENAPI=1 cargo test -p rdl-api --test openapi`.
+
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use axum::http::StatusCode;
+use utoipa::OpenApi;
+
+fn spec_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/api/openapi.json")
+}
+
+#[test]
+fn committed_contract_matches_code() {
+    let generated = rdl_api::ApiDoc::openapi().to_pretty_json().unwrap() + "\n";
+    if std::env::var("UPDATE_OPENAPI").is_ok() {
+        std::fs::write(spec_path(), &generated).unwrap();
+    }
+    let committed = std::fs::read_to_string(spec_path()).unwrap_or_default();
+    assert!(
+        committed == generated,
+        "docs/api/openapi.json is out of date. Run: UPDATE_OPENAPI=1 cargo test -p rdl-api --test openapi"
+    );
+}
+
+#[test]
+fn every_api_route_is_documented_and_secured() {
+    let doc = rdl_api::ApiDoc::openapi();
+    let paths: Vec<&String> = doc.paths.paths.keys().collect();
+    for p in [
+        "/readyz",
+        "/v1/me",
+        "/v1/tenants",
+        "/v1/tenants/{tenant_id}/members",
+        "/v1/tenants/{tenant_id}/workspaces",
+        "/v1/tenants/{tenant_id}/workspaces/{workspace_id}/projects",
+        "/v1/tenants/{tenant_id}/projects/{project_id}",
+        "/v1/tenants/{tenant_id}/audit",
+    ] {
+        assert!(
+            paths.iter().any(|x| x.as_str() == p),
+            "{p} missing from OpenAPI"
+        );
+    }
+    let json = serde_json::to_value(&doc).unwrap();
+    assert_eq!(
+        json["components"]["securitySchemes"]["bearer"]["scheme"],
+        "bearer"
+    );
+    assert_eq!(json["security"][0]["bearer"], serde_json::json!([]));
+}
+
+#[tokio::test]
+async fn openapi_json_is_served_without_auth() {
+    let s = common::state_with(common::dev_auth()).await;
+    let (st, body) = common::call(&s, "GET", "/openapi.json", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(body["info"]["title"], "Research Intelligence Lakehouse API");
+}

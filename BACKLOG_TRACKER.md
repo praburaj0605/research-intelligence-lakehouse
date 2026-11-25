@@ -27,7 +27,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 ## Epic 1: Platform foundation (M0)
 | ID | Item | Status | Depends | Notes |
 |----|------|--------|---------|-------|
-| US-1.1 | Monorepo with shared contracts | IN_PROGRESS | — | Cargo workspace + `apps/web` done. **Remaining:** generated OpenAPI → TS client (today: hand-written Zod schemas) |
+| US-1.1 | Monorepo with shared contracts | DONE-V | — | utoipa OpenAPI 3.1 (`/openapi.json`, committed `docs/api/openapi.json`, drift test) → openapi-typescript types → compile-time contract checks against the Zod runtime schemas; CI fails on drift |
 | US-1.2 | dev/test/staging/prod environments, automated deploy | IN_PROGRESS | US-1.3 | Dev compose + API Dockerfile written, **not executed** (KI-003). Staging/prod TODO |
 | US-1.3 | CI: fmt, lint, tests, security scans, reproducible builds | DONE-V | — | `.github/workflows/ci.yml`; green on GitHub Actions (run 45618681720) |
 | US-1.4 | OpenTelemetry across API and jobs | IN_PROGRESS | — | **API DONE-V:** OTLP/HTTP traces + metrics (`RDL_OTEL_ENABLED`, standard `OTEL_EXPORTER_OTLP_*`), W3C traceparent continuation, route-template span names, `http.server.request.duration`. **Remaining:** jobs/workers (with JOB-1), DB query spans, tenant-aware cost metrics |

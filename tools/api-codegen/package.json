@@ -1,0 +1,13 @@
+{
+  "name": "@rdl/api-codegen",
+  "private": true,
+  "description": "Generates apps/web TypeScript types from docs/api/openapi.json. Kept separate because openapi-typescript needs the TypeScript 5 compiler API, which TypeScript 7 does not provide.",
+  "type": "module",
+  "scripts": {
+    "gen": "openapi-typescript ../../docs/api/openapi.json -o ../../apps/web/src/api/generated/openapi.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -48,8 +48,15 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: apps/web/pnpm-lock.yaml
+          cache-dependency-path: |
+            apps/web/pnpm-lock.yaml
+            tools/api-codegen/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: API types are generated from the committed OpenAPI contract
+        run: |
+          pnpm --dir ../../tools/api-codegen install --frozen-lockfile
+          pnpm gen:api
+          git diff --exit-code -- src/api/generated/
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

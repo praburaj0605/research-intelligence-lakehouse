@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 rdl-core.workspace = true
-rdl-db.workspace = true
+rdl-db = { workspace = true, features = ["openapi"] }
 anyhow.workspace = true
 chrono.workspace = true
 axum.workspace = true
@@ -28,6 +28,7 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+utoipa.workspace = true
 
 [dev-dependencies]
 opentelemetry_sdk = { workspace = true, features = ["testing"] }

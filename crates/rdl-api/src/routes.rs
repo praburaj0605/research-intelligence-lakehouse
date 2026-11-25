@@ -10,12 +10,14 @@ use rdl_db::{
     AuditEvent, AuditRecord, NewProject, Outcome, Project, Tenant, TenantWithRole, Workspace,
 };
 use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(readyz))
+        .route("/openapi.json", get(openapi_json))
         .route("/v1/me", get(me))
         .route("/v1/tenants", get(list_tenants).post(create_tenant))
         .route("/v1/tenants/{tenant_id}/members", post(add_member))
@@ -34,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/tenants/{tenant_id}/audit", get(list_audit))
 }
 
+#[utoipa::path(get, path = "/readyz", tag = "health", security(()), responses((status = 200, description = "Database reachable"), (status = 503, description = "Not ready")))]
 async fn readyz(State(s): State<AppState>) -> Result<&'static str, StatusCode> {
     s.db.ping()
         .await
@@ -71,14 +74,15 @@ async fn scope_for(
     Ok(scope)
 }
 
-#[derive(Serialize)]
-struct MeResponse {
+#[derive(Serialize, ToSchema)]
+pub struct MeResponse {
     user_id: Uuid,
     subject: String,
     personal_tenant_id: Uuid,
     tenants: Vec<TenantWithRole>,
 }
 
+#[utoipa::path(get, path = "/v1/me", tag = "identity", responses((status = 200, body = MeResponse), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody)))]
 async fn me(State(s): State<AppState>, u: AuthUser) -> ApiResult<Json<MeResponse>> {
     let personal = s.db.ensure_personal_tenant(u.user_id).await?;
     let tenants = s.db.list_my_tenants(u.user_id).await?;
@@ -90,6 +94,7 @@ async fn me(State(s): State<AppState>, u: AuthUser) -> ApiResult<Json<MeResponse
     }))
 }
 
+#[utoipa::path(get, path = "/v1/tenants", tag = "tenants", responses((status = 200, body = [TenantWithRole]), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody)))]
 async fn list_tenants(
     State(s): State<AppState>,
     u: AuthUser,
@@ -97,11 +102,12 @@ async fn list_tenants(
     Ok(Json(s.db.list_my_tenants(u.user_id).await?))
 }
 
-#[derive(Deserialize)]
-struct CreateTenant {
+#[derive(Deserialize, ToSchema)]
+pub struct CreateTenant {
     name: String,
 }
 
+#[utoipa::path(post, path = "/v1/tenants", tag = "tenants", request_body = CreateTenant, responses((status = 201, body = Tenant), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
 async fn create_tenant(
     State(s): State<AppState>,
     u: AuthUser,
@@ -113,12 +119,13 @@ async fn create_tenant(
     ))
 }
 
-#[derive(Deserialize)]
-struct AddMember {
+#[derive(Deserialize, ToSchema)]
+pub struct AddMember {
     email: String,
     role: String,
 }
 
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/members", tag = "tenants", params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = AddMember, responses((status = 201, description = "Member added"), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody), (status = 409, description = "Already exists", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
 async fn add_member(
     State(s): State<AppState>,
     u: AuthUser,
@@ -131,6 +138,7 @@ async fn add_member(
     Ok(StatusCode::CREATED)
 }
 
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/workspaces", tag = "workspaces", params(("tenant_id" = Uuid, Path, description = "Tenant id")), responses((status = 200, body = [Workspace]), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody)))]
 async fn list_workspaces(
     State(s): State<AppState>,
     u: AuthUser,
@@ -140,11 +148,12 @@ async fn list_workspaces(
     Ok(Json(s.db.list_workspaces(&scope).await?))
 }
 
-#[derive(Deserialize)]
-struct CreateWorkspace {
+#[derive(Deserialize, ToSchema)]
+pub struct CreateWorkspace {
     name: String,
 }
 
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/workspaces", tag = "workspaces", params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = CreateWorkspace, responses((status = 201, body = Workspace), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody), (status = 409, description = "Already exists", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
 async fn create_workspace(
     State(s): State<AppState>,
     u: AuthUser,
@@ -158,6 +167,7 @@ async fn create_workspace(
     ))
 }
 
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/workspaces/{workspace_id}/projects", tag = "projects", params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("workspace_id" = Uuid, Path, description = "Workspace id")), responses((status = 200, body = [Project]), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody)))]
 async fn list_projects(
     State(s): State<AppState>,
     u: AuthUser,
@@ -173,8 +183,8 @@ async fn list_projects(
     ))
 }
 
-#[derive(Deserialize)]
-struct CreateProject {
+#[derive(Deserialize, ToSchema)]
+pub struct CreateProject {
     title: String,
     #[serde(default)]
     description: String,
@@ -186,6 +196,7 @@ struct CreateProject {
     tags: Vec<String>,
 }
 
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/workspaces/{workspace_id}/projects", tag = "projects", params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("workspace_id" = Uuid, Path, description = "Workspace id")), request_body = CreateProject, responses((status = 201, body = Project), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
 async fn create_project(
     State(s): State<AppState>,
     u: AuthUser,
@@ -209,6 +220,7 @@ async fn create_project(
     ))
 }
 
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/projects/{project_id}", tag = "projects", params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")), responses((status = 200, body = Project), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody)))]
 async fn get_project(
     State(s): State<AppState>,
     u: AuthUser,
@@ -218,19 +230,20 @@ async fn get_project(
     Ok(Json(s.db.get_project(&scope, ProjectId(project_id)).await?))
 }
 
-#[derive(Deserialize)]
-struct AuditQuery {
+#[derive(Deserialize, IntoParams)]
+pub struct AuditQuery {
     limit: Option<i64>,
     /// Cursor from the previous page: `<occurred_at RFC3339>,<id>`.
     before: Option<String>,
 }
 
-#[derive(Serialize)]
-struct AuditPage {
+#[derive(Serialize, ToSchema)]
+pub struct AuditPage {
     events: Vec<AuditRecord>,
     next_before: Option<String>,
 }
 
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/audit", tag = "audit", params(("tenant_id" = Uuid, Path, description = "Tenant id"), AuditQuery), responses((status = 200, body = AuditPage), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
 async fn list_audit(
     State(s): State<AppState>,
     u: AuthUser,
@@ -264,4 +277,38 @@ async fn list_audit(
         events,
         next_before,
     }))
+}
+
+/// OpenAPI 3.1 contract for the HTTP API (US-1.1). Served at `/openapi.json`
+/// and committed as `docs/api/openapi.json`; a test fails if they drift.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    info(title = "Research Intelligence Lakehouse API", description = "Multi-tenant research data platform API."),
+    paths(readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
+          list_projects, create_project, get_project, list_audit),
+    components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
+    modifiers(&BearerAuth),
+    security(("bearer" = [])),
+)]
+pub struct ApiDoc;
+
+struct BearerAuth;
+impl utoipa::Modify for BearerAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+        let c = openapi.components.get_or_insert_with(Default::default);
+        c.add_security_scheme(
+            "bearer",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .bearer_format("JWT")
+                    .build(),
+            ),
+        );
+    }
+}
+
+async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
+    Json(<ApiDoc as utoipa::OpenApi>::openapi())
 }

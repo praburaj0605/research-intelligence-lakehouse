@@ -3,6 +3,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct User {
     pub id: Uuid,
     pub subject: String,
@@ -12,8 +13,10 @@ pub struct User {
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Tenant {
     pub id: Uuid,
+    #[cfg_attr(feature = "openapi", schema(value_type = TenantKind))]
     pub kind: String,
     pub name: String,
     pub created_by: Uuid,
@@ -21,6 +24,7 @@ pub struct Tenant {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TenantWithRole {
     #[serde(flatten)]
     pub tenant: Tenant,
@@ -28,6 +32,7 @@ pub struct TenantWithRole {
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Membership {
     pub tenant_id: Uuid,
     pub user_id: Uuid,
@@ -36,6 +41,7 @@ pub struct Membership {
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Workspace {
     pub id: Uuid,
     pub tenant_id: Uuid,
@@ -45,6 +51,7 @@ pub struct Workspace {
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Project {
     pub id: Uuid,
     pub tenant_id: Uuid,
@@ -66,4 +73,13 @@ pub struct NewProject {
     pub domain: String,
     pub questions: Vec<String>,
     pub tags: Vec<String>,
+}
+
+/// Documentation-only enum for the `tenants.kind` column (CHECK-constrained in SQL).
+#[cfg(feature = "openapi")]
+#[derive(utoipa::ToSchema)]
+#[schema(rename_all = "snake_case")]
+pub enum TenantKind {
+    Personal,
+    Organization,
 }

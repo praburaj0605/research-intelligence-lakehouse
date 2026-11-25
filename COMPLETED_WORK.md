@@ -57,3 +57,11 @@
 - `crates/rdl-api/src/telemetry.rs`: `init()` (fmt/JSON logs + optional OTLP/HTTP trace and metric exporters, W3C propagator, guard flushes on shutdown), `make_span` (parent from `traceparent`, `otel.name = "METHOD /route/{template}"`, no raw ids or query strings), `record_metrics` (route_layer; method/route/status only, no tenant or user ids).
 - `config.rs`: `otel_enabled`. `main.rs` uses `telemetry::init`.
 - Test: `crates/rdl-api/tests/telemetry.rs` (in-memory exporters: trace continued, route template, no raw ids, histogram recorded). Smoke test: OTLP enabled with no collector, API still serves 200.
+
+### US-1.1: shared API contract (DONE-V)
+- `crates/rdl-api/src/routes.rs`: `#[utoipa::path]` on every handler, `ApiDoc` (bearer security scheme; `/readyz` marked public), `GET /openapi.json`.
+- `crates/rdl-api/src/error.rs`: typed `ErrorBody`/`ErrorDetail` (same JSON as before).
+- `crates/rdl-db`: `openapi` feature derives `ToSchema` on models; `TenantKind` enum documents the CHECK-constrained column.
+- `docs/api/openapi.json`: committed contract. `crates/rdl-api/tests/openapi.rs` (3): drift check (`UPDATE_OPENAPI=1` regenerates), all routes documented and secured, served without auth.
+- `tools/api-codegen`: openapi-typescript with its own TypeScript 5 (TS 7 has no compiler API; TD-015). `apps/web/src/api/generated/openapi.ts` + `src/api/contract.ts` type-level checks (mutation-tested: changing a server field type fails `pnpm typecheck`).
+- CI web job regenerates the types and fails on `git diff`.

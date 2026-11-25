@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "gen:api": "pnpm --dir ../../tools/api-codegen run gen"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

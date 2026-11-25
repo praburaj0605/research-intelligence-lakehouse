@@ -65,3 +65,14 @@
 - `docs/api/openapi.json`: committed contract. `crates/rdl-api/tests/openapi.rs` (3): drift check (`UPDATE_OPENAPI=1` regenerates), all routes documented and secured, served without auth.
 - `tools/api-codegen`: openapi-typescript with its own TypeScript 5 (TS 7 has no compiler API; TD-015). `apps/web/src/api/generated/openapi.ts` + `src/api/contract.ts` type-level checks (mutation-tested: changing a server field type fails `pnpm typecheck`).
 - CI web job regenerates the types and fails on `git diff`.
+
+### FE-1: design system and routing (DONE-V)
+- `apps/web/src/design-system/{tokens.css,components.css,components.tsx}`.
+- `apps/web/src/app/{router.tsx,AppShell.tsx,tenant.tsx,tenant-context.ts}`: routes `/projects`, `/projects/:projectId`, `/audit`, 404; tenant switcher (UI preference only; the server re-checks membership).
+- Pages: `features/projects/{ProjectsPage,ProjectDetailPage}.tsx`, `features/audit/AuditPage.tsx` (cursor paging, 403 explanation). Sign-in screens styled.
+- API client: `getProject`, `listAudit`; Zod `AuditRecord`/`AuditPage` with contract checks. These caught 3 real spec inaccuracies (outcome enum, required nullable fields, metadata type), fixed in the Rust spec.
+- Tests: `src/app/app.test.tsx` (8), shared `src/test/fakeApi.ts`; 17 web tests total.
+- Browser check: real API + Vite + Chrome; screenshots light, dark and 375 px; no console errors, no horizontal overflow.
+
+### Bug found by the browser check: personal tenant provisioning was not audited
+- `ensure_personal_tenant` was missing its `tenant.provision` audit record (an edit in US-10.2a silently didn't apply). Fixed in `crates/rdl-db/src/repo.rs`, with regression test `personal_tenant_provisioning_is_audited_exactly_once`, which fails without the fix.

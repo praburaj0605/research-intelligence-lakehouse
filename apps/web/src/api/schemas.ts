@@ -40,3 +40,23 @@ export type Project = z.infer<typeof Project>;
 export const ApiErrorBody = z.object({
   error: z.object({ code: z.string(), message: z.string() }),
 });
+
+export const AuditRecord = z.object({
+  id: z.string().uuid(),
+  tenant_id: z.string().uuid(),
+  actor_id: z.string().uuid().nullable(),
+  action: z.string(),
+  resource_type: z.string(),
+  resource_id: z.string().uuid().nullable(),
+  outcome: z.enum(["success", "denied", "failure"]),
+  request_id: z.string().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  occurred_at: z.string(),
+});
+export type AuditRecord = z.infer<typeof AuditRecord>;
+
+export const AuditPage = z.object({
+  events: z.array(AuditRecord),
+  next_before: z.string().nullable(),
+});
+export type AuditPage = z.infer<typeof AuditPage>;

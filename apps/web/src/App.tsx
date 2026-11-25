@@ -5,7 +5,7 @@ import { ApiContext } from "./api/context";
 import { DevGate, OidcGate, type Session } from "./auth/AuthGate";
 import { authConfigFrom } from "./auth/config";
 import { createSessionManager, type SessionManager } from "./auth/oidc";
-import { ProjectsPage } from "./features/projects/ProjectsPage";
+import { AppRouter } from "./app/router";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "/api";
 
@@ -13,16 +13,7 @@ function Shell({ api, queryClient, onSignOut }: { api: ApiClient; queryClient: Q
   return (
     <QueryClientProvider client={queryClient}>
       <ApiContext.Provider value={api}>
-        <header>
-          {onSignOut && (
-            <button type="button" onClick={onSignOut}>
-              Sign out
-            </button>
-          )}
-        </header>
-        <main>
-          <ProjectsPage />
-        </main>
+        <AppRouter onSignOut={onSignOut} />
       </ApiContext.Provider>
     </QueryClientProvider>
   );

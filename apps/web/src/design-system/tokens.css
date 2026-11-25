@@ -1,0 +1,66 @@
+/* Design tokens (FE-1). Components use only these variables. */
+:root {
+  color-scheme: light dark;
+
+  /* Colour roles */
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f0f2f5;
+  --color-border: #d9dde3;
+  --color-text: #1b1f24;
+  --color-text-muted: #5b6470;
+  --color-accent: #2554c7;
+  --color-accent-hover: #1d43a3;
+  --color-on-accent: #ffffff;
+  --color-danger: #b42318;
+  --color-danger-surface: #fef3f2;
+  --color-success: #067647;
+  --color-success-surface: #ecfdf3;
+  --color-focus: #2554c7;
+
+  /* 4 px spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Type scale */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --leading: 1.5;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 6%);
+  --content-max: 72rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0f1216;
+    --color-surface: #171b21;
+    --color-surface-muted: #1f242b;
+    --color-border: #2e353e;
+    --color-text: #e6e9ed;
+    --color-text-muted: #9aa4b0;
+    --color-accent: #7aa2ff;
+    --color-accent-hover: #9bb9ff;
+    --color-on-accent: #0f1216;
+    --color-danger: #ff8a80;
+    --color-danger-surface: #2a1715;
+    --color-success: #6fd3a0;
+    --color-success-surface: #12261c;
+    --color-focus: #9bb9ff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

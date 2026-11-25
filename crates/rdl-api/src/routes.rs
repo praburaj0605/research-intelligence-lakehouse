@@ -240,6 +240,8 @@ pub struct AuditQuery {
 #[derive(Serialize, ToSchema)]
 pub struct AuditPage {
     events: Vec<AuditRecord>,
+    /// Cursor for the next (older) page; null on the last page.
+    #[schema(required = true)]
     next_before: Option<String>,
 }
 

@@ -142,7 +142,8 @@ export interface components {
         };
         AuditPage: {
             events: components["schemas"]["AuditRecord"][];
-            next_before?: string | null;
+            /** @description Cursor for the next (older) page; null on the last page. */
+            next_before: string | null;
         };
         AuditRecord: {
             /** Format: uuid */
@@ -150,14 +151,16 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
             /** Format: uuid */
-            actor_id?: string | null;
+            actor_id: string | null;
             action: string;
             resource_type: string;
             /** Format: uuid */
-            resource_id?: string | null;
-            outcome: string;
-            request_id?: string | null;
-            metadata: Record<string, never>;
+            resource_id: string | null;
+            outcome: components["schemas"]["Outcome"];
+            request_id: string | null;
+            metadata: {
+                [key: string]: unknown;
+            };
             /** Format: date-time */
             occurred_at: string;
         };
@@ -192,6 +195,8 @@ export interface components {
             personal_tenant_id: string;
             tenants: components["schemas"]["TenantWithRole"][];
         };
+        /** @enum {string} */
+        Outcome: "success" | "denied" | "failure";
         Project: {
             /** Format: uuid */
             id: string;

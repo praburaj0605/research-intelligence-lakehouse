@@ -73,6 +73,13 @@ impl Db {
         .execute(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
+        audit::record(
+            &mut tx,
+            tenant.id,
+            user.as_uuid(),
+            &AuditEvent::success("tenant.provision", "tenant", tenant.id),
+        )
+        .await?;
         tx.commit().await?;
         Ok(tenant)
     }

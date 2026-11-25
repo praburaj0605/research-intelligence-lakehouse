@@ -1,0 +1,64 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
+import { useApi } from "../../api/context";
+import { ApiError } from "../../api/client";
+import { useTenant } from "../../app/tenant-context";
+import { Alert, Badge, Card, Loading, PageHeader } from "../../design-system/components";
+
+export function ProjectDetailPage() {
+  const api = useApi();
+  const { tenantId } = useTenant();
+  const { projectId = "" } = useParams();
+  const project = useQuery({
+    queryKey: ["project", tenantId, projectId],
+    queryFn: () => api.getProject(tenantId, projectId),
+    retry: false,
+  });
+  if (project.isPending) return <Loading label="Loading project…" />;
+  if (project.isError) {
+    const notFound = project.error instanceof ApiError && project.error.status === 404;
+    return (
+      <div className="stack">
+        <Alert>{notFound ? "This project does not exist or you do not have access to it." : "Could not load the project. Try again."}</Alert>
+        <Link to="/projects">Back to projects</Link>
+      </div>
+    );
+  }
+  const p = project.data;
+  return (
+    <div className="stack">
+      <Link to="/projects">← Projects</Link>
+      <PageHeader title={p.title} description={p.description || undefined} />
+      <Card title="Details">
+        <dl className="details">
+          <dt>Domain</dt>
+          <dd>{p.domain || "—"}</dd>
+          <dt>Created</dt>
+          <dd>{new Date(p.created_at).toLocaleString()}</dd>
+          {p.tags.length > 0 && (
+            <>
+              <dt>Tags</dt>
+              <dd>
+                {p.tags.map((t) => (
+                  <Badge key={t}>{t}</Badge>
+                ))}
+              </dd>
+            </>
+          )}
+        </dl>
+      </Card>
+      <Card title="Research questions">
+        <h2>Research questions</h2>
+        {p.questions.length === 0 ? (
+          <p className="muted">No research questions yet.</p>
+        ) : (
+          <ol>
+            {p.questions.map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ol>
+        )}
+      </Card>
+    </div>
+  );
+}

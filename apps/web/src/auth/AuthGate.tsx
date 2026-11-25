@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Alert, Button, Loading, TextField } from "../design-system/components";
 import { CALLBACK_PATH } from "./config";
 import type { SessionManager } from "./oidc";
 
@@ -36,18 +37,25 @@ export function OidcGate({ manager, children }: { manager: SessionManager; child
 
   switch (state.kind) {
     case "loading":
-      return <p role="status">Checking your session…</p>;
+      return (
+        <main className="signin">
+          <Loading label="Checking your session…" />
+        </main>
+      );
     case "signed-in":
       return <>{children({ token: state.token, signOut: () => void manager.signoutRedirect() })}</>;
     case "error":
     case "signed-out":
       return (
-        <main>
-          <h1>Research Intelligence Lakehouse</h1>
-          {state.kind === "error" && <p role="alert">{state.message}</p>}
-          <button type="button" onClick={() => void manager.signinRedirect()}>
-            Sign in with your institution
-          </button>
+        <main className="signin">
+          <div className="card stack">
+            <h1>Research Intelligence Lakehouse</h1>
+            <p className="muted">Sign in with your institution account to continue.</p>
+            {state.kind === "error" && <Alert>{state.message}</Alert>}
+            <Button variant="primary" onClick={() => void manager.signinRedirect()}>
+              Sign in with your institution
+            </Button>
+          </div>
         </main>
       );
   }
@@ -87,16 +95,26 @@ export function DevGate({ children }: { children: (s: Session) => ReactNode }) {
     setToken(t);
   }
   return (
-    <main>
-      <h1>Research Intelligence Lakehouse</h1>
-      <form onSubmit={onSubmit} aria-label="Developer sign-in">
-        <label htmlFor="dev-token">Development token</label>
-        <input id="dev-token" value={value} onChange={(e) => setValue(e.target.value)} required />
-        <button type="submit">Sign in</button>
-      </form>
-      <p>
-        Generate one with <code>cargo run -p rdl-api --bin dev-token -- your-name</code>.
-      </p>
+    <main className="signin">
+      <div className="card stack">
+        <h1>Research Intelligence Lakehouse</h1>
+        <Alert kind="info">Development sign-in. Production deployments use your institution&apos;s identity provider.</Alert>
+        <form className="form" onSubmit={onSubmit} aria-label="Developer sign-in">
+          <TextField
+            label="Development token"
+            hint="Generate one with: cargo run -p rdl-api --bin dev-token -- your-name"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            required
+            autoComplete="off"
+          />
+          <div>
+            <Button type="submit" variant="primary">
+              Sign in
+            </Button>
+          </div>
+        </form>
+      </div>
     </main>
   );
 }

@@ -725,7 +725,8 @@
       "AuditPage": {
         "type": "object",
         "required": [
-          "events"
+          "events",
+          "next_before"
         ],
         "properties": {
           "events": {
@@ -738,7 +739,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Cursor for the next (older) page; null on the last page."
           }
         }
       },
@@ -747,9 +749,12 @@
         "required": [
           "id",
           "tenant_id",
+          "actor_id",
           "action",
           "resource_type",
+          "resource_id",
           "outcome",
+          "request_id",
           "metadata",
           "occurred_at"
         ],
@@ -783,7 +788,7 @@
             "format": "uuid"
           },
           "outcome": {
-            "type": "string"
+            "$ref": "#/components/schemas/Outcome"
           },
           "request_id": {
             "type": [
@@ -792,7 +797,11 @@
             ]
           },
           "metadata": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "occurred_at": {
             "type": "string",
@@ -907,6 +916,14 @@
             }
           }
         }
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "success",
+          "denied",
+          "failure"
+        ]
       },
       "Project": {
         "type": "object",

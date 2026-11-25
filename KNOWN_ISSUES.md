@@ -15,4 +15,6 @@ _Last updated: 2026-11-25 (Session 1)_
 | KI-010 | Info | Device VM is 2 CPU / 3 GB with no Rust or Docker. All builds and tests run in the cloud workspace; the device holds the repo. | ACCEPTED |
 | KI-011 | Low | `Cargo.lock` is committed, but the Dockerfile uses `--locked`, so CI fails if the lock drifts. Intended; noted for awareness. | ACCEPTED |
 | KI-013 | Low | Cross-tenant probes by NON-members can't be written to the target tenant's audit log (the actor has no scope there), so they go to the `security` tracing target only. A platform-level security event store may be needed (DG-7). | OPEN |
+| KI-014 | Low | Web bundle 518 kB (155 kB gzip), over Vite's 500 kB warning. Add route-level code splitting and lazy-load oidc-client-ts. | OPEN |
+| KI-015 | Med | Container images can't be pulled in the cloud workspace (Docker Hub and GHCR blocked) and RustFS 1.0.1 needs rustc 1.98.1 (local is 1.97.0). Container and RustFS checks must run in GitHub Actions (TD-016). | ACCEPTED |
 | KI-012 | Low | CI annotation: `pnpm/action-setup@v4` targets deprecated Node 20 (GitHub forces Node 24). Bump once a Node 24 release of the action is available. | OPEN |

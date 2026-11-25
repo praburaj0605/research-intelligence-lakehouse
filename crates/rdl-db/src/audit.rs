@@ -24,6 +24,7 @@ pub(crate) fn current_request_id() -> Option<String> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Success,
@@ -73,13 +74,17 @@ impl AuditEvent {
 pub struct AuditRecord {
     pub id: Uuid,
     pub tenant_id: Uuid,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub actor_id: Option<Uuid>,
     pub action: String,
     pub resource_type: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub resource_id: Option<Uuid>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Outcome))]
     pub outcome: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub request_id: Option<String>,
-    #[cfg_attr(feature = "openapi", schema(value_type = Object))]
+    #[cfg_attr(feature = "openapi", schema(value_type = std::collections::HashMap<String, serde_json::Value>))]
     pub metadata: serde_json::Value,
     pub occurred_at: DateTime<Utc>,
 }

@@ -68,7 +68,7 @@ describe("OIDC gate", () => {
     render(<App sessionManager={m} />);
     expect(await screen.findByRole("heading", { name: "Research projects" })).toBeInTheDocument();
     expect(m.calls).toContain("callback");
-    expect(window.location.pathname).toBe("/");
+    expect(window.location.pathname).toBe("/projects"); // callback URL replaced, then routed
     expect(window.location.search).toBe("");
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer access-123");

@@ -32,7 +32,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-1.3 | CI: fmt, lint, tests, security scans, reproducible builds | DONE-V | — | `.github/workflows/ci.yml`; green on GitHub Actions (run 45618681720) |
 | US-1.4 | OpenTelemetry across API and jobs | IN_PROGRESS | — | **API DONE-V:** OTLP/HTTP traces + metrics (`RDL_OTEL_ENABLED`, standard `OTEL_EXPORTER_OTLP_*`), W3C traceparent continuation, route-template span names, `http.server.request.duration`. **Remaining:** jobs/workers (with JOB-1), DB query spans, tenant-aware cost metrics |
 | US-1.5 | Config, secrets, feature flags | IN_PROGRESS | — | Layered config + env, secret redaction done. **Remaining:** feature flags, secret-manager integration |
-| FE-1 | Design system, accessible primitives, routing | TODO | — | Minimal CSS only. Choose Radix + tokens, router |
+| FE-1 | Design system, accessible primitives, routing | DONE-V | — | CSS tokens (light/dark, 4 px scale, reduced motion), primitives (Button, TextField, SelectField, PageHeader, Card, Alert, EmptyState, Loading, Badge), React Router 8 shell with tenant switcher; pages: projects, project detail, audit log, not found. Checked in a real browser (light, dark, 375 px). Radix deferred until a component needs it (menus, dialogs) |
 
 ## Epic 2: Identity and tenant isolation (M0)
 | ID | Item | Status | Depends | Notes |

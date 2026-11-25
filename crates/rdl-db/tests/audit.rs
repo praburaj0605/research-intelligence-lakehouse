@@ -199,3 +199,24 @@ async fn pagination_with_cursor_is_complete_and_disjoint() {
     dedup.dedup();
     assert_eq!(dedup.len(), 8);
 }
+
+#[tokio::test]
+async fn personal_tenant_provisioning_is_audited_exactly_once() {
+    let t = test_db().await;
+    let u = t.db.upsert_user("carol", None, None).await.unwrap();
+    let user = UserId(u.id);
+    let (a, b) = tokio::join!(
+        t.db.ensure_personal_tenant(user),
+        t.db.ensure_personal_tenant(user)
+    );
+    let tenant = TenantId(a.unwrap().id);
+    assert_eq!(b.unwrap().id, tenant.as_uuid());
+    let s = t.db.resolve_scope(user, tenant).await.unwrap().unwrap();
+    let log = t.db.list_audit(&s, 10, None).await.unwrap();
+    let provisions: Vec<_> = log
+        .iter()
+        .filter(|e| e.action == "tenant.provision")
+        .collect();
+    assert_eq!(provisions.len(), 1, "{log:?}");
+    assert_eq!(provisions[0].actor_id, Some(user.as_uuid()));
+}

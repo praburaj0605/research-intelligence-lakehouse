@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiErrorBody, Me, Project, Workspace } from "./schemas";
+import { ApiErrorBody, AuditPage, Me, Project, Workspace } from "./schemas";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -15,10 +15,12 @@ export interface ApiClient {
   me(): Promise<Me>;
   listWorkspaces(tenantId: string): Promise<Workspace[]>;
   listProjects(tenantId: string, workspaceId: string): Promise<Project[]>;
+  getProject(tenantId: string, projectId: string): Promise<Project>;
+  listAudit(tenantId: string, before?: string | null): Promise<AuditPage>;
   createProject(
     tenantId: string,
     workspaceId: string,
-    body: { title: string; domain?: string; questions?: string[] },
+    body: { title: string; description?: string; domain?: string; questions?: string[]; tags?: string[] },
   ): Promise<Project>;
 }
 
@@ -51,6 +53,9 @@ export function createApiClient(
     me: () => request(Me, "/v1/me"),
     listWorkspaces: (t) => request(z.array(Workspace), `/v1/tenants/${t}/workspaces`),
     listProjects: (t, w) => request(z.array(Project), `/v1/tenants/${t}/workspaces/${w}/projects`),
+    getProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}`),
+    listAudit: (t, before) =>
+      request(AuditPage, `/v1/tenants/${t}/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),
     createProject: (t, w, body) =>
       request(Project, `/v1/tenants/${t}/workspaces/${w}/projects`, {
         method: "POST",

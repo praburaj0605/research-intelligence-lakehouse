@@ -14,6 +14,11 @@ axum.workspace = true
 config.workspace = true
 jsonwebtoken.workspace = true
 reqwest.workspace = true
+opentelemetry.workspace = true
+opentelemetry_sdk.workspace = true
+opentelemetry-otlp.workspace = true
+opentelemetry-http.workspace = true
+tracing-opentelemetry.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -25,6 +30,7 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
 rdl-db = { path = "../rdl-db", features = ["testing"] }
 http-body-util = "0.1"
 jsonwebtoken = { workspace = true, features = ["use_pem"] }

@@ -4,6 +4,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 mod routes;
+pub mod telemetry;
 
 use axum::Router;
 use rdl_db::Db;
@@ -50,13 +51,15 @@ pub fn app(state: AppState) -> Router {
     let max_body = state.settings.max_body_bytes;
     routes::router()
         .with_state(state)
+        // route_layer: runs after routing, so MatchedPath is available.
+        .route_layer(axum::middleware::from_fn(telemetry::record_metrics))
         .layer(axum::middleware::from_fn(request_id_scope))
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body))
         .layer(tower_http::timeout::TimeoutLayer::with_status_code(
             axum::http::StatusCode::REQUEST_TIMEOUT,
             timeout,
         ))
-        .layer(TraceLayer::new_for_http())
+        .layer(TraceLayer::new_for_http().make_span_with(telemetry::make_span))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
 }

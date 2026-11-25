@@ -52,3 +52,8 @@
 - `apps/web/src/auth/AuthGate.tsx`: `OidcGate` (callback handling + URL cleanup, session restore, expired session counts as signed out, error state) and `DevGate` (with sign-out).
 - `apps/web/src/test/setup.ts`: Testing Library cleanup (Vitest globals are off; tests leaked DOM between cases).
 - Tests: `apps/web/src/auth/auth.test.tsx` (6).
+
+### US-1.4 (API part): OpenTelemetry (DONE-V)
+- `crates/rdl-api/src/telemetry.rs`: `init()` (fmt/JSON logs + optional OTLP/HTTP trace and metric exporters, W3C propagator, guard flushes on shutdown), `make_span` (parent from `traceparent`, `otel.name = "METHOD /route/{template}"`, no raw ids or query strings), `record_metrics` (route_layer; method/route/status only, no tenant or user ids).
+- `config.rs`: `otel_enabled`. `main.rs` uses `telemetry::init`.
+- Test: `crates/rdl-api/tests/telemetry.rs` (in-memory exporters: trace continued, route template, no raw ids, histogram recorded). Smoke test: OTLP enabled with no collector, API still serves 200.

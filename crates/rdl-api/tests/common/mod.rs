@@ -20,6 +20,7 @@ pub fn settings(auth: AuthSettings) -> Settings {
         run_migrations: false,
         auth,
         log_json: false,
+        otel_enabled: false,
         request_timeout_secs: 10,
         max_body_bytes: 64 * 1024,
     }

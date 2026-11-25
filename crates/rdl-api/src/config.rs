@@ -25,6 +25,8 @@ pub struct Settings {
     pub run_migrations: bool,
     pub auth: AuthSettings,
     pub log_json: bool,
+    /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
+    pub otel_enabled: bool,
     pub request_timeout_secs: u64,
     pub max_body_bytes: usize,
 }
@@ -88,6 +90,7 @@ struct Raw {
     run_migrations: bool,
     auth: AuthSettings,
     log_json: bool,
+    otel_enabled: bool,
     request_timeout_secs: u64,
     max_body_bytes: usize,
 }
@@ -100,6 +103,7 @@ impl Settings {
             .set_default("db_max_connections", 10)?
             .set_default("run_migrations", false)?
             .set_default("log_json", false)?
+            .set_default("otel_enabled", false)?
             .set_default("request_timeout_secs", 30)?
             .set_default("max_body_bytes", 1_048_576)?
             .set_default("auth.mode", "dev_hs256")?
@@ -130,6 +134,7 @@ impl Settings {
             run_migrations: r.run_migrations,
             auth: r.auth,
             log_json: r.log_json,
+            otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
             max_body_bytes: r.max_body_bytes,
         };
@@ -215,6 +220,7 @@ mod tests {
                 jwks_min_refresh_secs: 30,
             },
             log_json: false,
+            otel_enabled: false,
             request_timeout_secs: 1,
             max_body_bytes: 1,
         }

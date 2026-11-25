@@ -1,20 +1,10 @@
 use rdl_api::{AppState, app, config::Settings};
 use rdl_db::{Db, MIGRATOR};
-use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let settings = Settings::load()?;
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info"));
-    if settings.log_json {
-        tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .json()
-            .init();
-    } else {
-        tracing_subscriber::fmt().with_env_filter(filter).init();
-    }
+    let _telemetry = rdl_api::telemetry::init(settings.log_json, settings.otel_enabled)?;
 
     if settings.run_migrations {
         let url = settings.migrate_database_url.as_deref().ok_or_else(|| {

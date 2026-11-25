@@ -44,3 +44,17 @@ Rationale: the device VM is too small to build Rust, and the cloud workspace is 
 **TD-015: API contract from code.** utoipa generates OpenAPI 3.1 from the Rust handlers; the spec is committed and drift-tested. TypeScript types are generated from it. The web app keeps Zod for runtime validation, and type-level assertions (`apps/web/src/api/contract.ts`) prove the Zod schemas agree with the server contract. Codegen lives in `tools/api-codegen` because openapi-typescript needs the TypeScript 5 compiler API, which TypeScript 7 does not have. Accepted.
 
 **TD-016: Container-level verification runs in CI.** The cloud workspace can start Docker but can't pull images, so the compose stack, the API image and the RustFS S3-compatibility suite (DG-6) run as GitHub Actions jobs, with pinned image versions. Locally, storage code is tested against `object_store`'s in-memory and local-filesystem backends. Accepted.
+
+**TD-017: Object storage via `object_store`, gated by DG-6.** `rdl-storage` wraps `object_store` 0.14 (S3 path-style for RustFS, plus local FS and memory). Keys are only built from a `TenantScope` (`tenants/{t}/projects/{p}/{zone}/{name}`) with strict segment validation. Quarantine and raw are immutable (conditional create; multipart keys contain server-generated ids).
+DG-6 matrix for RustFS 1.0.6 (digest `ee717072…`), verified in CI:
+
+| Capability | Result |
+|---|---|
+| put/get/head/delete, SHA-256 integrity | ✅ |
+| Conditional create (`If-None-Match: *`) | ✅ |
+| Multipart upload > 1 part, abort on error/limit | ✅ |
+| Range reads inside a multipart object | ✅ |
+| Prefix listing (tenant/project/zone) | ✅ |
+| Lifecycle, IAM-scoped credentials, backup/restore | ⏳ not yet tested |
+
+Accepted for the data path; the open rows must pass before the pilot (M7).

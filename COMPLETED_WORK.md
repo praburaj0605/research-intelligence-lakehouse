@@ -89,3 +89,8 @@
 - API: `GET /v1/tenants/{id}/jobs`, `GET …/jobs/{job_id}`, `POST …/jobs/{job_id}/cancel` (owner, or `JobCancelAny` for tenant_admin/workspace_owner). Payload and lease internals are not serialized.
 - RBAC: `Action::JobRead`, `Action::JobCancelAny`.
 - Tests: `crates/rdl-jobs/tests/jobs.rs` (11: idempotency, scope propagation, backoff, permanent and exhausted failure, 4 concurrent workers × 30 jobs with no duplicates, lease expiry + fencing, queued and running cancellation, revoked actor, tenant isolation incl. worker role can't read tenant data, panic + progress), 1 API test, 1 RBAC unit test. Mutation-tested: fencing and actor re-validation.
+
+### STO-1 + DG-6 (data path): tenant-scoped object storage (DONE-V)
+- `crates/rdl-storage/src/lib.rs`: `Zone` (quarantine, raw, bronze, silver, gold, features, documents, artifacts), `ObjectKey::new(scope, project, zone, name)` with segment validation (no traversal, hidden, empty or non-ASCII segments; ≤ 8 segments), `sanitize_file_name`, `Storage::{memory, local, s3}`, `put` (conditional create in immutable zones), `put_stream` (8 MiB multipart parts, SHA-256 while streaming, size limit, abort on error), `get`, `get_stream`, `get_range`, `head`, `exists`, `delete` (idempotent), scoped `list`. `S3Config` Debug redacts credentials.
+- Tests: 4 unit tests + `tests/compat.rs` suite on memory, local FS, and RustFS in CI (`RDL_REQUIRE_S3=1` prevents silent skips).
+- CI rust job starts RustFS 1.0.6 by digest and creates the bucket with the AWS CLI.

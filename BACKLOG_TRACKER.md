@@ -64,7 +64,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-4.5 | Original file immutable | TODO | STO-1 |
 | US-4.6 | Standardized Parquet representation | TODO | US-4.3 |
 | US-4.7 | Ingestion manifest and provenance | TODO | US-4.3 |
-| STO-1 | RustFS integration, tenant-scoped prefixes, S3 compatibility tests | TODO | DG-6 |
+| STO-1 | RustFS integration, tenant-scoped prefixes, S3 compatibility tests | DONE-V | — | `rdl-storage`; suite green on memory, local FS and RustFS 1.0.6 (CI run 45633422040) |
 | JOB-1 | Durable job/workflow state machine (Postgres-backed), idempotency keys | DONE-V | — |
 
 ## Epic 5: Profiling and catalog (M1)
@@ -80,7 +80,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 ## Epic 6: Lakehouse and query (M2–M3)
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
-| US-6.1 | Raw files in tenant-scoped RustFS paths | TODO | STO-1 |
+| US-6.1 | Raw files in tenant-scoped RustFS paths | DONE-V | — | Via `rdl-storage` `ObjectKey` (tenant/project/zone prefixes) |
 | US-6.2 | Iceberg tables and catalog entries | TODO | DG-1, DG-4 |
 | US-6.3 | SQL via DataFusion with controlled table access | TODO | US-6.2, DG-5 |
 | US-6.4 | Preview, pagination, cancellation, explain, job status | TODO | US-6.3 |
@@ -115,6 +115,6 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | DG-3 | RisingWave excluded from MVP unless a pilot needs it | DONE-V (decision recorded, TD-013) |
 | DG-4 | Iceberg REST catalog selection | TODO |
 | DG-5 | DataFusion: Iceberg scans, tenant filters, cancellation, memory limits | TODO |
-| DG-6 | RustFS S3 compatibility: multipart, lifecycle, IAM, consistency, backup | IN_PROGRESS (RustFS 1.0.6 pinned by digest and booting in CI; compatibility suite next with STO-1) |
+| DG-6 | RustFS S3 compatibility: multipart, lifecycle, IAM, consistency, backup | PARTIAL PASS: data path verified (see TD-017). **Open:** lifecycle rules, scoped IAM credentials per tenant tier, backup/restore drill |
 | DG-7 | Multi-tenant threat model and penetration test | TODO |
 | DG-8 | AI execution safety: allow-listed tools, sandbox, SQL policy, budgets | TODO |

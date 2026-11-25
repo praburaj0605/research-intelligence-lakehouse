@@ -2,55 +2,20 @@
 
 #![allow(clippy::unwrap_used)]
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use http_body_util::BodyExt;
-use jsonwebtoken::{EncodingKey, Header, encode};
-use rdl_api::auth::Claims;
-use rdl_api::config::{AuthSettings, Settings};
-use rdl_api::{AppState, app};
-use serde_json::{Value, json};
-use std::sync::Arc;
-use tower::ServiceExt;
+mod common;
 
-const SECRET: &str = "test-secret-test-secret-test-secret-0123";
+use axum::http::StatusCode;
+use common::{SECRET, call, dev_auth, now, state_with};
+use jsonwebtoken::{EncodingKey, Header, encode};
+use rdl_api::AppState;
+use serde_json::json;
 
 async fn state() -> AppState {
-    let t = rdl_db::testing::test_db().await;
-    let settings = Settings {
-        bind_addr: "127.0.0.1:0".into(),
-        database_url: String::new(),
-        migrate_database_url: None,
-        db_max_connections: 5,
-        run_migrations: false,
-        auth: AuthSettings {
-            issuer: "rdl-test".into(),
-            audience: "rdl-api".into(),
-            hs256_secret: SECRET.into(),
-        },
-        log_json: false,
-        request_timeout_secs: 10,
-        max_body_bytes: 64 * 1024,
-    };
-    AppState {
-        db: t.db,
-        settings: Arc::new(settings),
-    }
+    state_with(dev_auth()).await
 }
 
 fn token_with(sub: &str, iss: &str, aud: &str, secret: &str, exp_offset: i64) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-    let c = Claims {
-        sub: sub.into(),
-        exp: (now + exp_offset) as u64,
-        iss: iss.into(),
-        aud: aud.into(),
-        email: Some(format!("{sub}@example.org")),
-        name: None,
-    };
+    let c = json!({ "sub": sub, "iss": iss, "aud": aud, "exp": now() + exp_offset, "email": format!("{sub}@example.org") });
     encode(
         &Header::default(),
         &c,
@@ -61,31 +26,6 @@ fn token_with(sub: &str, iss: &str, aud: &str, secret: &str, exp_offset: i64) ->
 
 fn token(sub: &str) -> String {
     token_with(sub, "rdl-test", "rdl-api", SECRET, 3600)
-}
-
-async fn call(
-    s: &AppState,
-    method: &str,
-    uri: &str,
-    tok: Option<&str>,
-    body: Option<Value>,
-) -> (StatusCode, Value) {
-    let mut b = Request::builder().method(method).uri(uri);
-    if let Some(t) = tok {
-        b = b.header("authorization", format!("Bearer {t}"));
-    }
-    let req = match body {
-        Some(v) => b
-            .header("content-type", "application/json")
-            .body(Body::from(v.to_string()))
-            .unwrap(),
-        None => b.body(Body::empty()).unwrap(),
-    };
-    let res = app(s.clone()).oneshot(req).await.unwrap();
-    let status = res.status();
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, v)
 }
 
 /// Sign in, create an org tenant with a workspace and project; returns ids.

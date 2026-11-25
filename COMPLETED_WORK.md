@@ -39,3 +39,9 @@
 - API: `request_id_scope` middleware; `scope_for` records denials; `GET /v1/tenants/{id}/audit?limit&before` (tenant_admin, auditor).
 - `rdl-core`: `Action::as_str()`.
 - Tests: `crates/rdl-db/tests/audit.rs` (6), plus 2 API tests. Mutation: removing the trigger fails `audit_is_append_only_even_for_the_owner`.
+
+### ID-004 (API part): OIDC/JWKS authentication (DONE-V)
+- `crates/rdl-api/src/config.rs`: `RDL_ENV` (dev/test/staging/production), `auth.mode` (dev_hs256 | oidc), algorithms, require_mfa, leeway, JWKS ttl and min-refresh; `validate()` fails closed (dev tokens only in dev/test; https and asymmetric algorithms in staging/prod; no HS secret in prod).
+- `crates/rdl-api/src/auth/mod.rs`: `Authenticator` built once at startup (`AppState::new`), OIDC verify with alg allow-list + per-key alg pinning + kid required, iss/aud/exp/nbf, `amr`-based MFA (`403 mfa_required`); `mint_dev_token` shared by `dev-token` and tests.
+- `crates/rdl-api/src/auth/jwks.rs`: discovery with issuer check, 256 KB response cap, no redirects, 5 s/10 s timeouts, TTL cache, single-flight refresh, unknown-kid refresh rate-limited, stale keys kept while the IdP is down, only `sig` keys with asymmetric algorithms.
+- Tests: `crates/rdl-api/tests/oidc.rs` (8, in-process mock IdP, keys generated per run with openssl, none committed) and 3 config unit tests; `tests/common/mod.rs` shared helpers. Mutation: removing the refresh rate limit fails `unknown_kid_spam_is_rate_limited`.

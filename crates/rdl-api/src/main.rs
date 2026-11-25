@@ -1,6 +1,5 @@
 use rdl_api::{AppState, app, config::Settings};
 use rdl_db::{Db, MIGRATOR};
-use std::sync::Arc;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -29,10 +28,8 @@ async fn main() -> anyhow::Result<()> {
     db.assert_rls_enforced().await?;
     let listener = tokio::net::TcpListener::bind(&settings.bind_addr).await?;
     tracing::info!(addr = %settings.bind_addr, "rdl-api listening");
-    let state = AppState {
-        db,
-        settings: Arc::new(settings),
-    };
+    tracing::info!(env = ?settings.env, auth_mode = ?settings.auth.mode, "configuration loaded");
+    let state = AppState::new(db, settings)?;
     axum::serve(listener, app(state))
         .with_graceful_shutdown(shutdown())
         .await?;

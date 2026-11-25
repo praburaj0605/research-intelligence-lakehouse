@@ -13,6 +13,7 @@ chrono.workspace = true
 axum.workspace = true
 config.workspace = true
 jsonwebtoken.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -26,6 +27,7 @@ uuid.workspace = true
 [dev-dependencies]
 rdl-db = { path = "../rdl-db", features = ["testing"] }
 http-body-util = "0.1"
+jsonwebtoken = { workspace = true, features = ["use_pem"] }
 
 [lints]
 workspace = true

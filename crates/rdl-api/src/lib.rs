@@ -16,6 +16,19 @@ use tower_http::trace::TraceLayer;
 pub struct AppState {
     pub db: Db,
     pub settings: Arc<config::Settings>,
+    pub auth: Arc<auth::Authenticator>,
+}
+
+impl AppState {
+    pub fn new(db: Db, settings: config::Settings) -> anyhow::Result<Self> {
+        settings.validate()?;
+        let auth = Arc::new(auth::Authenticator::from_settings(&settings.auth)?);
+        Ok(Self {
+            db,
+            settings: Arc::new(settings),
+            auth,
+        })
+    }
 }
 
 /// Make the request id visible to the data layer so audit rows carry it.

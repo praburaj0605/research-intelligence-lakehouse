@@ -1,15 +1,25 @@
-//! Layered configuration: defaults < config/*.toml < RDL_* environment variables.
-//! Secrets come from the environment (or the deployment's secret mechanism),
-//! never from committed files.
+//! Layered configuration: defaults < config/api.toml < RDL_* environment
+//! variables (`__` separates nested keys, e.g. RDL_AUTH__ISSUER). Secrets come
+//! from the environment or the deployment's secret mechanism, never from
+//! committed files.
 
 use serde::Deserialize;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Environment {
+    Dev,
+    Test,
+    Staging,
+    Production,
+}
+
+#[derive(Debug, Clone)]
 pub struct Settings {
+    pub env: Environment,
     pub bind_addr: String,
     pub database_url: String,
     /// Owner connection used only to run migrations (never for requests).
-    #[serde(default)]
     pub migrate_database_url: Option<String>,
     pub db_max_connections: u32,
     pub run_migrations: bool,
@@ -19,48 +29,164 @@ pub struct Settings {
     pub max_body_bytes: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthMode {
+    /// Shared-secret HS256 tokens from `dev-token`. Refused outside dev/test.
+    DevHs256,
+    /// Tokens from an OIDC provider, verified against its JWKS (ID-004).
+    Oidc,
+}
+
 #[derive(Clone, Deserialize)]
 pub struct AuthSettings {
+    pub mode: AuthMode,
     pub issuer: String,
     pub audience: String,
-    /// HS256 shared secret — development and tests only. Production uses the
-    /// identity provider's JWKS (backlog ID-004).
-    pub hs256_secret: String,
+    #[serde(default)]
+    pub hs256_secret: Option<String>,
+    /// Explicit JWKS URL; when absent it is discovered from
+    /// `{issuer}/.well-known/openid-configuration`.
+    #[serde(default)]
+    pub jwks_url: Option<String>,
+    /// Accepted asymmetric algorithms for OIDC tokens.
+    pub algorithms: Vec<String>,
+    /// Reject tokens whose `amr` claim does not include "mfa".
+    pub require_mfa: bool,
+    pub leeway_secs: u64,
+    /// How long fetched keys are considered fresh.
+    pub jwks_ttl_secs: u64,
+    /// Minimum gap between JWKS fetches triggered by unknown key ids.
+    pub jwks_min_refresh_secs: u64,
 }
 
 impl std::fmt::Debug for AuthSettings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AuthSettings")
+            .field("mode", &self.mode)
             .field("issuer", &self.issuer)
             .field("audience", &self.audience)
-            .field("hs256_secret", &"<redacted>")
+            .field(
+                "hs256_secret",
+                &self.hs256_secret.as_ref().map(|_| "<redacted>"),
+            )
+            .field("jwks_url", &self.jwks_url)
+            .field("algorithms", &self.algorithms)
+            .field("require_mfa", &self.require_mfa)
             .finish()
     }
 }
 
+#[derive(Deserialize)]
+struct Raw {
+    env: Environment,
+    bind_addr: String,
+    database_url: String,
+    #[serde(default)]
+    migrate_database_url: Option<String>,
+    db_max_connections: u32,
+    run_migrations: bool,
+    auth: AuthSettings,
+    log_json: bool,
+    request_timeout_secs: u64,
+    max_body_bytes: usize,
+}
+
 impl Settings {
     pub fn load() -> anyhow::Result<Self> {
-        let s = config::Config::builder()
+        let c = config::Config::builder()
+            .set_default("env", "dev")?
             .set_default("bind_addr", "0.0.0.0:8080")?
             .set_default("db_max_connections", 10)?
             .set_default("run_migrations", false)?
             .set_default("log_json", false)?
             .set_default("request_timeout_secs", 30)?
             .set_default("max_body_bytes", 1_048_576)?
+            .set_default("auth.mode", "dev_hs256")?
             .set_default("auth.issuer", "rdl-dev")?
             .set_default("auth.audience", "rdl-api")?
+            .set_default("auth.algorithms", vec!["RS256", "ES256"])?
+            .set_default("auth.require_mfa", false)?
+            .set_default("auth.leeway_secs", 30)?
+            .set_default("auth.jwks_ttl_secs", 600)?
+            .set_default("auth.jwks_min_refresh_secs", 30)?
             .add_source(config::File::with_name("config/api").required(false))
             .add_source(
                 config::Environment::with_prefix("RDL")
                     .prefix_separator("_")
-                    .separator("__"),
+                    .separator("__")
+                    .list_separator(",")
+                    .with_list_parse_key("auth.algorithms")
+                    .try_parsing(true),
             )
             .build()?;
-        let settings: Settings = s.try_deserialize()?;
-        if settings.auth.hs256_secret.len() < 32 {
-            anyhow::bail!("RDL_AUTH__HS256_SECRET must be at least 32 bytes");
+        let r: Raw = c.try_deserialize()?;
+        let s = Settings {
+            env: r.env,
+            bind_addr: r.bind_addr,
+            database_url: r.database_url,
+            migrate_database_url: r.migrate_database_url,
+            db_max_connections: r.db_max_connections,
+            run_migrations: r.run_migrations,
+            auth: r.auth,
+            log_json: r.log_json,
+            request_timeout_secs: r.request_timeout_secs,
+            max_body_bytes: r.max_body_bytes,
+        };
+        s.validate()?;
+        Ok(s)
+    }
+
+    /// Fail closed on unsafe combinations.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        let a = &self.auth;
+        match a.mode {
+            AuthMode::DevHs256 => {
+                if !matches!(self.env, Environment::Dev | Environment::Test) {
+                    anyhow::bail!(
+                        "auth.mode=dev_hs256 is only allowed when RDL_ENV is dev or test"
+                    );
+                }
+                if a.hs256_secret.as_deref().map_or(0, str::len) < 32 {
+                    anyhow::bail!("RDL_AUTH__HS256_SECRET must be at least 32 bytes");
+                }
+            }
+            AuthMode::Oidc => {
+                if a.algorithms.is_empty() {
+                    anyhow::bail!("auth.algorithms must not be empty");
+                }
+                for alg in &a.algorithms {
+                    if !matches!(
+                        alg.as_str(),
+                        "RS256"
+                            | "RS384"
+                            | "RS512"
+                            | "PS256"
+                            | "PS384"
+                            | "PS512"
+                            | "ES256"
+                            | "ES384"
+                    ) {
+                        anyhow::bail!(
+                            "auth.algorithms: {alg} is not an accepted asymmetric algorithm"
+                        );
+                    }
+                }
+                let prod = matches!(self.env, Environment::Staging | Environment::Production);
+                let urls = std::iter::once(a.issuer.as_str()).chain(a.jwks_url.as_deref());
+                for u in urls {
+                    if prod && !u.starts_with("https://") {
+                        anyhow::bail!(
+                            "{u}: OIDC issuer and JWKS URLs must use https outside dev/test"
+                        );
+                    }
+                }
+                if a.hs256_secret.is_some() && prod {
+                    anyhow::bail!("RDL_AUTH__HS256_SECRET must not be set outside dev/test");
+                }
+            }
         }
-        Ok(settings)
+        Ok(())
     }
 }
 
@@ -68,28 +194,86 @@ impl Settings {
 mod tests {
     use super::*;
 
+    fn base() -> Settings {
+        Settings {
+            env: Environment::Dev,
+            bind_addr: String::new(),
+            database_url: String::new(),
+            migrate_database_url: None,
+            db_max_connections: 1,
+            run_migrations: false,
+            auth: AuthSettings {
+                mode: AuthMode::DevHs256,
+                issuer: "rdl-dev".into(),
+                audience: "rdl-api".into(),
+                hs256_secret: Some("s".repeat(32)),
+                jwks_url: None,
+                algorithms: vec!["RS256".into()],
+                require_mfa: false,
+                leeway_secs: 30,
+                jwks_ttl_secs: 600,
+                jwks_min_refresh_secs: 30,
+            },
+            log_json: false,
+            request_timeout_secs: 1,
+            max_body_bytes: 1,
+        }
+    }
+
     // Env vars are process-global, so all env-driven assertions live in one test.
     #[test]
     #[allow(unsafe_code, clippy::unwrap_used)]
     fn loads_from_rdl_env_vars_and_rejects_short_secrets() {
-        // SAFETY: single test touching these variables; no concurrent readers.
+        // SAFETY: the only test in this binary touching these variables.
         unsafe {
             std::env::set_var("RDL_DATABASE_URL", "postgres://x@y/z");
             std::env::set_var("RDL_AUTH__HS256_SECRET", "s".repeat(32));
             std::env::set_var("RDL_AUTH__AUDIENCE", "aud-x");
             std::env::set_var("RDL_DB_MAX_CONNECTIONS", "7");
+            std::env::set_var("RDL_AUTH__ALGORITHMS", "RS256,ES384");
         }
         let s = Settings::load().unwrap();
         assert_eq!(s.database_url, "postgres://x@y/z");
         assert_eq!(s.auth.audience, "aud-x");
         assert_eq!(s.auth.issuer, "rdl-dev");
+        assert_eq!(s.auth.mode, AuthMode::DevHs256);
+        assert_eq!(s.env, Environment::Dev);
         assert_eq!(s.db_max_connections, 7);
+        assert_eq!(s.auth.algorithms, vec!["RS256", "ES384"]);
         assert!(
             !format!("{:?}", s.auth).contains("sssss"),
-            "secret must be redacted in Debug"
+            "secret must be redacted"
         );
 
         unsafe { std::env::set_var("RDL_AUTH__HS256_SECRET", "short") };
         assert!(Settings::load().is_err());
+    }
+
+    #[test]
+    fn dev_tokens_are_refused_outside_dev_and_test() {
+        let mut s = base();
+        s.validate().expect("dev ok");
+        for env in [Environment::Staging, Environment::Production] {
+            s.env = env;
+            assert!(s.validate().is_err(), "{env:?}");
+        }
+    }
+
+    #[test]
+    fn production_oidc_requires_https_and_asymmetric_algorithms() {
+        let mut s = base();
+        s.env = Environment::Production;
+        s.auth.mode = AuthMode::Oidc;
+        s.auth.hs256_secret = None;
+        s.auth.issuer = "https://idp.example.org/realms/rdl".into();
+        s.validate().expect("valid production config");
+        s.auth.jwks_url = Some("http://idp.example.org/jwks".into());
+        assert!(s.validate().is_err(), "http JWKS in production");
+        s.auth.jwks_url = None;
+        s.auth.algorithms = vec!["HS256".into()];
+        assert!(s.validate().is_err(), "symmetric alg in OIDC mode");
+        s.auth.algorithms = vec!["RS256".into()];
+        s.auth.hs256_secret = Some("x".repeat(40));
+        assert!(s.validate().is_err(), "dev secret present in production");
     }
 }

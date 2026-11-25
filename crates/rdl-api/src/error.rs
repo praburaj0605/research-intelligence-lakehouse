@@ -14,6 +14,8 @@ pub enum ApiError {
     Unauthorized,
     #[error("forbidden")]
     Forbidden,
+    #[error("multi-factor authentication required")]
+    MfaRequired,
     #[error("not found")]
     NotFound,
     #[error("conflict")]
@@ -53,6 +55,11 @@ impl IntoResponse for ApiError {
                 StatusCode::FORBIDDEN,
                 "forbidden",
                 "Your role does not allow this action.".to_string(),
+            ),
+            ApiError::MfaRequired => (
+                StatusCode::FORBIDDEN,
+                "mfa_required",
+                "Sign in again with multi-factor authentication.".to_string(),
             ),
             ApiError::NotFound => (
                 StatusCode::NOT_FOUND,

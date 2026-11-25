@@ -1,0 +1,30 @@
+# DG-1 / DG-5 spike: Iceberg-Rust capability matrix. Standalone (its own
+# workspace) because iceberg 0.11 pins Arrow/Parquet 58 and DataFusion 54,
+# while the product crates use Arrow 60. See TECHNICAL_DECISIONS TD-018.
+[package]
+name = "dg1-iceberg"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+iceberg = "=0.11.0"
+iceberg-catalog-sql = "=0.11.0"
+iceberg-datafusion = "=0.11.0"
+iceberg-storage-opendal = { version = "=0.11.0", features = ["opendal-s3"] }
+datafusion = { version = "54", default-features = false, features = ["parquet", "sql", "nested_expressions"] }
+arrow = { version = "58", default-features = false }
+parquet = { version = "58", default-features = false }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "any", "postgres"] }
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+uuid = { version = "1", features = ["v7"] }
+tempfile = "3"
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 1
+debug = false

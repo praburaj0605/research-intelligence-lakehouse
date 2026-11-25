@@ -1,0 +1,73 @@
+name: DG-1 Iceberg spike
+
+# Decision-gate evidence, not product code: runs the Iceberg-Rust capability
+# matrix against every catalog/storage pair, including S3 (RustFS) and the
+# SQL catalog on Postgres, which the dev sandbox cannot reach.
+on:
+  push:
+    paths: ["spikes/dg1-iceberg/**", ".github/workflows/dg1-spike.yml"]
+  workflow_dispatch:
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dg1
+          POSTGRES_PASSWORD: dg1
+          POSTGRES_DB: dg1
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dg1" --health-interval 5s --health-retries 10
+    env:
+      CARGO_INCREMENTAL: "0"
+      RUST_BACKTRACE: "0"
+    defaults:
+      run:
+        working-directory: spikes/dg1-iceberg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/dg1-iceberg
+      - name: Start RustFS
+        run: |
+          docker run -d --name rustfs -p 9000:9000 \
+            -e RUSTFS_ACCESS_KEY=ci-access-key -e RUSTFS_SECRET_KEY=ci-secret-key-0123456789 \
+            rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a /data
+          for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:9000/ && break; sleep 1; done
+          AWS_ACCESS_KEY_ID=ci-access-key AWS_SECRET_ACCESS_KEY=ci-secret-key-0123456789 AWS_DEFAULT_REGION=us-east-1 \
+            aws --endpoint-url http://localhost:9000 s3 mb s3://rdl-test
+      - run: cargo test --locked --no-run
+      - name: memory catalog + local fs
+        run: cargo test --locked -- --nocapture
+      # Finding: the SQL catalog creates its tables at load with CREATE TABLE IF NOT
+      # EXISTS, which races on a fresh database. Bootstrap once, serially (the
+      # product would do this in a migration).
+      - name: SQL catalog bootstrap (serial)
+        env: { DG1_SQL_URL: "postgres://dg1:dg1@127.0.0.1:5432/dg1" }
+        run: cargo test --locked c01 -- --test-threads=1
+      - name: SQL catalog (Postgres) + local fs
+        env: { DG1_SQL_URL: "postgres://dg1:dg1@127.0.0.1:5432/dg1" }
+        run: cargo test --locked -- --nocapture
+      - name: memory catalog + S3 (RustFS)
+        env:
+          DG1_S3_ENDPOINT: http://127.0.0.1:9000
+          DG1_S3_ACCESS_KEY: ci-access-key
+          DG1_S3_SECRET_KEY: ci-secret-key-0123456789
+        run: cargo test --locked -- --nocapture
+      - name: SQL catalog (Postgres) + S3 (RustFS)
+        env:
+          DG1_SQL_URL: "postgres://dg1:dg1@127.0.0.1:5432/dg1"
+          DG1_S3_ENDPOINT: http://127.0.0.1:9000
+          DG1_S3_ACCESS_KEY: ci-access-key
+          DG1_S3_SECRET_KEY: ci-secret-key-0123456789
+        run: cargo test --locked -- --nocapture
+      - name: RustFS logs
+        if: failure()
+        run: docker logs rustfs --tail 100

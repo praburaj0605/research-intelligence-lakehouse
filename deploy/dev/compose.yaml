@@ -33,6 +33,8 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     environment:
+      RDL_ENV: dev
+      RDL_AUTH__MODE: dev_hs256
       RDL_DATABASE_URL: postgres://rdl_api:rdl_api_dev@postgres:5432/rdl
       RDL_MIGRATE_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/rdl
       RDL_RUN_MIGRATIONS: "true"

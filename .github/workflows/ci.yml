@@ -62,3 +62,29 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm audit --prod
+
+  # KI-003 / DG-6: build the API image, boot the dev stack and smoke-test it.
+  # Runs here because the development workspace cannot pull images (TD-016).
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Published RustFS tags (for pinning, KI-004)
+        run: |
+          curl -fsS "https://hub.docker.com/v2/repositories/rustfs/rustfs/tags?page_size=15&ordering=last_updated" \
+            | jq -r '.results[] | "\(.name)\t\(.digest)\t\(.last_updated)"' || true
+      - name: Start stack
+        run: |
+          cp .env.example .env
+          docker compose -f deploy/dev/compose.yaml --env-file .env up -d --build
+      - name: Smoke test
+        run: python3 deploy/dev/smoke_test.py
+      - name: RustFS image version
+        if: always()
+        run: docker compose -f deploy/dev/compose.yaml --env-file .env images
+      - name: Logs
+        if: failure()
+        run: docker compose -f deploy/dev/compose.yaml --env-file .env logs --no-color --tail 200
+      - name: Stop stack
+        if: always()
+        run: docker compose -f deploy/dev/compose.yaml --env-file .env down -v

@@ -1,0 +1,102 @@
+"""Smoke test for the dev compose stack (KI-003). Standard library only.
+
+Checks: API readiness, dev-token auth, personal tenant provisioning, project
+create/read, audit trail, unauthenticated rejection, and basic S3 reachability
+of RustFS.
+"""
+import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
+
+API = os.environ.get("API", "http://localhost:8080")
+S3 = os.environ.get("S3", "http://localhost:9000")
+
+
+def env_file(path=".env"):
+    vals = {}
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                vals[k] = v
+    return vals
+
+
+def b64(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def dev_token(secret, sub):
+    header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    claims = {"sub": sub, "iss": "rdl-dev", "aud": "rdl-api", "exp": int(time.time()) + 600, "email": f"{sub}@example.org"}
+    payload = b64(json.dumps(claims).encode())
+    sig = hmac.new(secret.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
+    return f"{header}.{payload}.{b64(sig)}"
+
+
+def call(method, path, token=None, body=None):
+    req = urllib.request.Request(API + path, method=method)
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, data, timeout=10) as r:
+            raw = r.read()
+            return r.status, json.loads(raw) if raw and raw[:1] in b"[{" else raw.decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+
+def wait_ready(url, seconds=180):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=3) as r:
+                if r.status < 500:
+                    return
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                return
+        except Exception:
+            pass
+        time.sleep(2)
+    sys.exit(f"timed out waiting for {url}")
+
+
+def check(cond, msg):
+    print(("PASS " if cond else "FAIL ") + msg)
+    if not cond:
+        sys.exit(1)
+
+
+def main():
+    env = env_file()
+    wait_ready(API + "/readyz")
+    check(call("GET", "/readyz") == (200, "ready"), "API ready (migrations ran, DB reachable as non-superuser)")
+    check(call("GET", "/v1/me")[0] == 401, "unauthenticated request rejected")
+    tok = dev_token(env["RDL_AUTH__HS256_SECRET"], "smoke-alice")
+    st, me = call("GET", "/v1/me", tok)
+    check(st == 200 and me["tenants"][0]["kind"] == "personal", "first sign-in provisions personal tenant")
+    tid = me["personal_tenant_id"]
+    st, ws = call("GET", f"/v1/tenants/{tid}/workspaces", tok)
+    check(st == 200 and ws[0]["name"] == "Personal", "personal workspace exists")
+    st, p = call("POST", f"/v1/tenants/{tid}/workspaces/{ws[0]['id']}/projects", tok, {"title": "Smoke study", "domain": "education"})
+    check(st == 201, "project created")
+    st, got = call("GET", f"/v1/tenants/{tid}/projects/{p['id']}", tok)
+    check(st == 200 and got["title"] == "Smoke study", "project readable")
+    st, audit = call("GET", f"/v1/tenants/{tid}/audit", tok)
+    actions = [e["action"] for e in audit["events"]] if st == 200 else []
+    check(actions[:2] == ["project.create", "tenant.provision"], f"audit trail recorded: {actions}")
+    other = dev_token(env["RDL_AUTH__HS256_SECRET"], "smoke-bob")
+    check(call("GET", f"/v1/tenants/{tid}/projects/{p['id']}", other)[0] == 404, "other user cannot see the project")
+    st, spec = call("GET", "/openapi.json")
+    check(st == 200 and spec["openapi"].startswith("3.1"), "OpenAPI contract served")
+    wait_ready(S3 + "/", 60)
+    print("PASS RustFS S3 endpoint reachable")
+    print("smoke test passed")
+
+
+if __name__ == "__main__":
+    main()

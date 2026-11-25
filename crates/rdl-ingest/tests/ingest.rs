@@ -629,3 +629,123 @@ async fn unreachable_scanner_fails_closed_and_retries() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn abandoned_uploads_are_expired_across_tenants_and_their_parts_deleted() {
+    let e = env().await;
+    // A second tenant sharing the same storage.
+    let u =
+        e.t.db
+            .upsert_user("bob", Some("bob@example.org"), None)
+            .await
+            .unwrap();
+    let tb =
+        e.t.db
+            .create_org_tenant(UserId(u.id), "Bob lab")
+            .await
+            .unwrap();
+    let sb =
+        e.t.db
+            .resolve_scope(UserId(u.id), TenantId(tb.id))
+            .await
+            .unwrap()
+            .unwrap();
+    let wsb = e.t.db.create_workspace(&sb, "Main").await.unwrap();
+    let pb = ProjectId(
+        e.t.db
+            .create_project(
+                &sb,
+                WorkspaceId(wsb.id),
+                rdl_db::NewProject {
+                    title: "B".into(),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .id,
+    );
+
+    async fn staged(
+        e: &Env,
+        scope: &TenantScope,
+        project: ProjectId,
+        parts: i32,
+    ) -> (uuid::Uuid, Vec<ObjectKey>) {
+        let s =
+            e.t.db
+                .create_upload_session(scope, project, "x.csv", "x.csv", 10, 1)
+                .await
+                .unwrap();
+        let mut keys = vec![];
+        for n in 1..=parts {
+            let k = ObjectKey::new(
+                scope,
+                project,
+                Zone::Staging,
+                &format!("uploads/{}/part-{n:05}", s.id),
+            )
+            .unwrap();
+            e.storage
+                .put(&k, Bytes::from_static(b"part"))
+                .await
+                .unwrap();
+            e.t.db
+                .record_upload_part(scope, s.id, n, 4, &"a".repeat(64))
+                .await
+                .unwrap();
+            keys.push(k);
+        }
+        (s.id, keys)
+    }
+    let (old_a, old_a_keys) = staged(&e, &e.scope, e.project, 2).await;
+    let (fresh_a, fresh_a_keys) = staged(&e, &e.scope, e.project, 1).await;
+    let (old_b, old_b_keys) = staged(&e, &sb, pb, 1).await;
+    sqlx::query(
+        "UPDATE upload_sessions SET expires_at = now() - interval '1 hour' WHERE id = ANY($1)",
+    )
+    .bind(vec![old_a, old_b])
+    .execute(e.t.admin.pool())
+    .await
+    .unwrap();
+
+    // The API role cannot enumerate other tenants' expired sessions.
+    assert!(e.t.db.find_expired_uploads(100).await.unwrap().is_empty());
+
+    let closed = rdl_ingest::maintenance::expire_uploads(&e.t.worker, &e.storage)
+        .await
+        .unwrap();
+    assert_eq!(closed, 2);
+    for k in old_a_keys.iter().chain(&old_b_keys) {
+        assert!(
+            !e.storage.exists(k).await.unwrap(),
+            "abandoned part deleted: {k:?}"
+        );
+    }
+    assert!(
+        e.storage.exists(&fresh_a_keys[0]).await.unwrap(),
+        "unexpired upload untouched"
+    );
+    assert!(matches!(
+        e.t.db.open_upload_session(&e.scope, old_a).await,
+        Err(rdl_db::DbError::NotFound)
+    ));
+    assert!(e.t.db.open_upload_session(&e.scope, fresh_a).await.is_ok());
+    // Audited in each owning tenant; a second run has nothing to do.
+    for s in [&e.scope, &sb] {
+        assert!(
+            e.t.db
+                .list_audit(s, 50, None)
+                .await
+                .unwrap()
+                .iter()
+                .any(|a| a.action == "upload.expire")
+        );
+    }
+    assert_eq!(
+        rdl_ingest::maintenance::expire_uploads(&e.t.worker, &e.storage)
+            .await
+            .unwrap(),
+        0
+    );
+}

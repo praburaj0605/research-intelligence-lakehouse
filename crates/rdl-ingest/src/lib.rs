@@ -11,6 +11,7 @@
 
 pub mod convert;
 pub mod detect;
+pub mod maintenance;
 pub mod scan;
 
 use bytes::Bytes;

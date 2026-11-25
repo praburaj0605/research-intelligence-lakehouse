@@ -132,6 +132,24 @@ impl ObjectKey {
         Ok(Self { zone, path })
     }
 
+    /// Key for system maintenance tasks that act on a tenant's data without a
+    /// user session (e.g. deleting abandoned upload parts). Same layout and
+    /// validation as [`ObjectKey::new`]; use only from trusted worker code
+    /// with a tenant id read from the database.
+    pub fn for_maintenance(
+        tenant: rdl_core::TenantId,
+        project: ProjectId,
+        zone: Zone,
+        name: &str,
+    ) -> StorageResult<Self> {
+        let scope = TenantScope {
+            tenant_id: tenant,
+            actor: rdl_core::UserId(uuid::Uuid::nil()),
+            role: rdl_core::Role::ReadOnly,
+        };
+        Self::new(&scope, project, zone, name)
+    }
+
     pub fn zone(&self) -> Zone {
         self.zone
     }

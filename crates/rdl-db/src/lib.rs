@@ -16,7 +16,7 @@ pub mod uploads;
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
-pub use uploads::{DatasetFile, IngestResult, UploadPart, UploadSession};
+pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 
 use rdl_core::{TenantScope, UserId};
 use sqlx::postgres::{PgPool, PgPoolOptions};

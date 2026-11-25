@@ -413,3 +413,65 @@ impl Db {
         Ok(())
     }
 }
+
+/// An abandoned upload found by the maintenance task (KI-017).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpiredUpload {
+    pub tenant_id: Uuid,
+    pub project_id: Uuid,
+    pub session_id: Uuid,
+    pub actor_id: Uuid,
+    pub part_numbers: Vec<i32>,
+}
+
+impl Db {
+    /// Worker role: expired, still-open upload sessions across tenants.
+    pub async fn find_expired_uploads(&self, limit: i64) -> DbResult<Vec<ExpiredUpload>> {
+        let sessions: Vec<(Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(
+            "SELECT tenant_id, project_id, id, actor_id FROM upload_sessions
+              WHERE status = 'open' AND expires_at < now() ORDER BY expires_at LIMIT $1",
+        )
+        .bind(limit.clamp(1, 1000))
+        .fetch_all(self.pool())
+        .await?;
+        let mut out = Vec::with_capacity(sessions.len());
+        for (tenant_id, project_id, session_id, actor_id) in sessions {
+            let part_numbers: Vec<i32> = sqlx::query_scalar(
+                "SELECT part_number FROM upload_parts WHERE session_id = $1 ORDER BY part_number",
+            )
+            .bind(session_id)
+            .fetch_all(self.pool())
+            .await?;
+            out.push(ExpiredUpload {
+                tenant_id,
+                project_id,
+                session_id,
+                actor_id,
+                part_numbers,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Worker role: close an expired session (after its parts were deleted)
+    /// and audit it in the owning tenant. Returns false if it was no longer
+    /// open and expired.
+    pub async fn mark_upload_expired(&self, u: &ExpiredUpload) -> DbResult<bool> {
+        let mut tx = self.pool().begin().await?;
+        let n = sqlx::query(
+            "UPDATE upload_sessions SET status = 'aborted' WHERE id = $1 AND status = 'open' AND expires_at < now()",
+        )
+        .bind(u.session_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if n == 1 {
+            crate::set_context(&mut tx, Some(u.tenant_id), Some(u.actor_id)).await?;
+            let ev = AuditEvent::success("upload.expire", "upload_session", u.session_id)
+                .with_metadata(serde_json::json!({ "parts_deleted": u.part_numbers.len() }));
+            audit::record(&mut tx, u.tenant_id, u.actor_id, &ev).await?;
+        }
+        tx.commit().await?;
+        Ok(n == 1)
+    }
+}

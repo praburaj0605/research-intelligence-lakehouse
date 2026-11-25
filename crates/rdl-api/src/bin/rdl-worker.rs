@@ -18,8 +18,23 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("HOSTNAME").unwrap_or_else(|_| "worker".into()),
         uuid::Uuid::now_v7().simple()
     );
-    let mut worker = Worker::new(db, WorkerConfig::new(id.clone()));
+    let mut worker = Worker::new(db.clone(), WorkerConfig::new(id.clone()));
     let scanner = settings.scanner.build()?;
+    // KI-017: close abandoned uploads every 15 minutes.
+    {
+        let (db, storage) = (db.clone(), storage.clone());
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(15 * 60));
+            loop {
+                tick.tick().await;
+                match rdl_ingest::maintenance::expire_uploads(&db, &storage).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(sessions = n, "closed abandoned uploads"),
+                    Err(e) => tracing::warn!(error = %e, "upload expiry failed"),
+                }
+            }
+        });
+    }
     tracing::info!(scanner = scanner.name(), "malware scanning");
     rdl_ingest::register(&mut worker, storage, scanner);
     tracing::info!(worker = %id, "rdl-worker started");

@@ -1,0 +1,25 @@
+[package]
+name = "rdl-storage"
+description = "Tenant-scoped object storage (RustFS/S3, local, in-memory) with zone layout and immutable raw uploads."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rdl-core.workspace = true
+object_store = { version = "0.14.2", features = ["aws"] }
+bytes = "1.12.2"
+futures = "0.3.34"
+sha2 = "0.11.1"
+hex = "0.4.3"
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+sha2 = "0.11.1"
+hex = "0.4.3"
+
+[lints]
+workspace = true

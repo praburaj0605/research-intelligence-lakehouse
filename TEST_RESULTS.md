@@ -80,3 +80,6 @@ Real defects caught by tests: axum's default 2 MB extractor limit silently cappe
 
 Mutation check: verified-email requirement removed → `invitations_need_a_verified_email_from_the_identity_provider` FAILED ✔.
 Real defect found: email squatting via unverified emails in the unique `users.email` column (fixed).
+
+### Session 3: profiling
+`cargo test --workspace`: **92 passed / 0 failed**. CI run 45655691497: rust ✅, web ✅, containers ✅ ("worker profiled the file (status=200, rows=3)").

@@ -8,7 +8,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M | Goal | Exit criteria | Status |
 |---|------|---------------|--------|
 | M0 | Foundation: repo, CI/CD, design system, auth, tenancy, observability | Secure skeleton deployed; tenant isolation tests pass | DONE-V (exit criteria met in CI run 45629627704; leftovers: US-1.2 staging/prod, US-1.5 flags, US-2.2 invites) |
-| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | IN_PROGRESS |
+| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | IN_PROGRESS (upload, scan, ingest, profile DONE-V; "queryable" arrives with M2 DataFusion; remaining US-4.4 UI, US-5.6 search) |
 | M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | TODO |
 | M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | TODO |
 | M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | TODO |
@@ -70,8 +70,8 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 ## Epic 5: Profiling and catalog (M1)
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
-| US-5.1 | Rows, columns, types, nulls, duplicates, cardinality | TODO | US-4.3 |
-| US-5.2 | Numeric, categorical, temporal, text profiles | TODO | US-5.1 |
+| US-5.1 | Rows, columns, types, nulls, duplicates, cardinality | DONE-V | — | `profile.file` job; exact distinct ≤ 100k then flagged; duplicate rows |
+| US-5.2 | Numeric, categorical, temporal, text profiles | DONE-V | — | Stats + sampled quartiles/IQR outliers; top values only for non-identifier categories |
 | US-5.3 | Detect identifiers, dates, units, semantic meaning | TODO | US-5.2 |
 | US-5.4 | Suggest joins with confidence and evidence | TODO | US-5.3 |
 | US-5.5 | Accept, reject or edit AI suggestions | TODO | US-5.4 |

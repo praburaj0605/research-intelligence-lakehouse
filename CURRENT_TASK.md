@@ -1,18 +1,14 @@
 # Current Task
-_Last updated: 2026-11-25 (end of Session 2)_
+_Last updated: 2026-11-25 (Session 3)_
 
-## Next: US-5.1 / US-5.2, dataset profiling (M1 exit)
-**Why next:** M1's exit criterion is "CSV/XLSX/JSON/Parquet assets become profiled/queryable". Upload and ingestion are done and verified on RustFS; profiling is the missing half.
+## Next: US-4.4 web UI for uploads, file status and profiles
+**Why next:** upload, ingestion, scanning and profiling work through the API, but researchers can't use them from the web app.
 
 **Scope**
-1. `profile.file` job, enqueued by `ingest.file` on success (same tenant scope, idempotency key `profile:{file_id}`).
-2. Read bronze Parquet in batches; per column: type, count, nulls, null %, distinct (exact up to 100k, then HyperLogLog), min/max, mean/stddev (numeric), length stats (text), min/max date (temporal), top-k categories with counts. Row-level duplicates via row hashes.
-3. Store as `dataset_profiles` (versioned per file and ingest; JSONB, size-capped). **Profiles must not store raw identifier-like values:** top-k only for low-cardinality columns, and never for columns flagged as likely identifiers (unique ratio > 0.9).
-4. API `GET /v1/tenants/{t}/files/{id}/profile`; contract + web types.
-5. Tests: exact numbers on known fixtures, null/duplicate edge cases, a large-file streaming bound, tenant isolation, profile versioning.
-6. TD: Polars (spec) vs Arrow compute kernels. Building Polars on 2 CPUs is very slow; start with arrow-compute and revisit when DataFusion lands (DG-5).
+1. Project detail page: "Data files" section. Upload button (file picker + drag and drop), client-side splitting into 8 MiB parts with retry per part (resumable), progress bar, then complete.
+2. File list with status badges (quarantined → processing → ready / rejected / failed), polling while not terminal; rejection reasons shown.
+3. File detail: schema table + profile (per column: type, nulls %, distinct, min/max/mean, top values), with accessible tables.
+4. Contract checks for DatasetFile, DatasetProfile, Job, UploadSessionResponse.
+5. Tests: upload flow with a fake API (part retry), status polling, profile rendering; browser check in light/dark/mobile.
 
-**After that:** web upload + file status UI (US-4.4 UI) → KI-016 malware scan (ClamAV) → M2: DG-1 Iceberg capability matrix, DG-4 catalog choice, DG-5 DataFusion.
-
-## Session start checklist (see IMPLEMENTATION_PLAN.md)
-`git clone https://github.com/praburaj0605/research-intelligence-lakehouse` → read the state files → start Postgres → `CARGO_INCREMENTAL=0 cargo test --workspace` + `pnpm -C apps/web test` → check the latest CI run.
+**Then:** US-5.6 dataset search → M2 decision gates (DG-1 Iceberg capability matrix, DG-4 catalog, DG-5 DataFusion).

@@ -125,3 +125,10 @@
 | KI-014 | Lazy routes + lazy oidc-client-ts | Build: main chunk 518 → 445 kB |
 | KI-012 | Corepack instead of `pnpm/action-setup` | CI run without annotations |
 | KI-006 | `deploy/dev/keycloak/{realm-rdl.json,oidc_check.py}` + CI step | CI run 45649353532: 10/10 checks |
+
+### US-5.1 / 5.2: dataset profiling (DONE-V)
+- `crates/rdl-db/migrations/0008_profiles.sql`, `crates/rdl-db/src/profiles.rs` (`save_profile` with auto-incrementing version + audit, `latest_profile`).
+- `crates/rdl-ingest/src/profile.rs`: streaming profiler (Arrow row encoding for distinct/duplicate hashing, Welford mean/stddev, fixed-seed reservoir sample of 10k for quartiles and IQR outliers, text lengths/blanks, booleans, temporal range, top-10 values only for ≤ 50-distinct non-identifier columns; identifier = unique ratio > 0.9 with ≥ 10 values).
+- `profile.file` job: queued by ingest (key `profile:{file_id}`, also re-queued by an idempotent ingest re-run), spools bronze Parquet, profiles on the blocking pool.
+- API `GET /v1/tenants/{t}/files/{id}/profile`; contract + web types regenerated.
+- Tests: 4 ingest tests (exact stats on a hand-checked fixture; identifier privacy; 150k rows with capped distinct and sampled median; versioning + tenant isolation), 1 API test; mutation: exposing identifier values fails the privacy test. CI smoke test checks profiling in the compose stack (run 45655691497).

@@ -29,6 +29,12 @@ jobs:
         with:
           toolchain: "1.97.0"
           components: rustfmt, clippy
+      # The lake stack (iceberg + DataFusion) needs more disk than the runner
+      # leaves free; drop preinstalled SDKs this job never uses.
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - uses: Swatinem/rust-cache@v2
       - name: Start RustFS for the storage compatibility suite (DG-6)
         run: |
@@ -66,14 +72,6 @@ jobs:
           RDL_LAKE_TEST_WAREHOUSE: rdl
           RDL_LAKE_TEST_TABLE_ROOT: s3://rdl-test
           RDL_LAKE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
-      - name: rdl-lake REST results (KI-022)
-        if: always()
-        run: cargo test --locked -p rdl-lake --test rest -- --nocapture 2>&1 | grep -E "KI-022|RDL-LAKE|test result" || true
-        env:
-          RDL_LAKE_TEST_REST_URI: http://127.0.0.1:8181/catalog
-          RDL_LAKE_TEST_WAREHOUSE: rdl
-          RDL_LAKE_TEST_TABLE_ROOT: s3://rdl-test
-          RDL_LAKE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
       - name: Lakekeeper logs
         if: failure()
         run: docker logs lakekeeper --tail 100 2>&1 || true
@@ -90,7 +88,8 @@ jobs:
           psql "postgres://postgres:postgres@127.0.0.1:5432/postgres" -v ON_ERROR_STOP=1 -c "CREATE DATABASE rdl_oidc" \
             -c "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='rdl_app') THEN CREATE ROLE rdl_app NOLOGIN; END IF; END\$\$" \
             -c "CREATE ROLE rdl_oidc_api LOGIN PASSWORD 'pw' IN ROLE rdl_app"
-          cargo build --locked -p rdl-api --bin rdl-api
+          # Same feature set as the workspace test build, so nothing recompiles.
+          cargo build --workspace --bins --locked
           RDL_ENV=test RDL_AUTH__MODE=oidc RDL_AUTH__ISSUER=http://localhost:8081/realms/rdl RDL_AUTH__AUDIENCE=rdl-api \
             RDL_DATABASE_URL=postgres://rdl_oidc_api:pw@127.0.0.1:5432/rdl_oidc \
             RDL_MIGRATE_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/rdl_oidc RDL_RUN_MIGRATIONS=true \

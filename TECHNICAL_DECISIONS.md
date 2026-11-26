@@ -125,3 +125,30 @@ Accepted. Production limits (pool size, deadline, row cap) go into configuration
 - **Flow.** Ingestion queues `lake.table` (key `table:{file}`) only when the lake is enabled. The job records the table in `dataset_tables` (migration 0009: RLS, composite FKs, `dataset_table.create`/`update` audit).
 - **API.** `GET /v1/tenants/{t}/files/{f}/table` and `/projects/{p}/tables`. The storage location is never returned. `snapshot_id` is sent as a decimal string, because 64-bit Iceberg ids lose precision as JSON numbers in browsers.
 - **The SQL-catalog fallback is not built into the product.** As an optional feature it put sqlx 0.8 into the lockfile, which forced the vulnerable `libsqlite3-sys` 0.30 on the whole workspace (KI-024). The fallback stays proven in `spikes/dg1-iceberg` and would come back as a dependency only if Lakekeeper is abandoned. Accepted.
+
+**TD-022: Read-only SQL API (US-6.3), built on TD-020.**
+- **Endpoint.** `POST /v1/tenants/{t}/projects/{p}/query` with body `{sql, snapshots?}`.
+- **Who may query.** `Action::QueryRun` is granted to every role with data access. Auditors and platform admins don't get it.
+- **What a query can see.** Exactly the project's tables, read from the RLS-protected registry. Each is a snapshot-pinned `IcebergStaticTableProvider` named by its alias (migration 0010: unique per project, derived from the file name, reserved words avoided). The catalog is never registered.
+- **Three layers stop writes:**
+  1. AST policy: exactly one statement, and it must be a query.
+  2. `SQLOptions`: DDL, DML and statements are disabled.
+  3. Read-only providers.
+  Mutation checks: without layer 1, `EXPLAIN` becomes a 500 error; without layers 1 and 2, the provider still refuses the write. DataFusion's `recursive_protection` guards the planner against deeply nested SQL.
+- **Limits.** `RDL_QUERY__*`: memory 256 MB, deadline 20 s (it must be shorter than the request timeout), 10,000 rows with a `truncated` flag, 4 concurrent queries per tenant (429 beyond that). Closing the client connection drops the query future, which cancels execution.
+- **Results.** JSON rows. 64-bit integers, decimals, dates and timestamps are strings, and non-finite floats are strings.
+- **Errors.** `query_rejected` (400), `query_forbidden` (403), `query_memory_limit` and `query_timeout` (422), `query_concurrency` (429), `query_unavailable` (503).
+- **Audit.** Every run is audited as `query.run`, success or failure, with the SQL's SHA-256 and the snapshots used, never the SQL text or the results. If the audit write fails, the result is not returned. Policy violations are also recorded as `query.policy_violation` security events.
+- **Known limitation.** Queries run on the API's Tokio runtime. Long or heavy queries move to query jobs in US-6.4.
+Accepted.
+
+**TD-023: Versioned tables (US-6.7).**
+- **Appends only.** iceberg-rust 0.11 has no overwrite or delete (KI-025), so a version is an append. An upload may carry `append_to_table_id`, which must be a table of the same project.
+- **What the job does.**
+  - Adds the file's new columns as optional (schema evolution).
+  - Fills columns the file lacks with NULL.
+  - Casts values to the existing column types **strictly**: a value that doesn't fit fails the append and leaves the table unchanged (mutation-checked).
+  - Commits one snapshot tagged with the file id, so a retry never appends twice.
+- **Version history.** `dataset_table_versions` (migration 0011) records version, snapshot, rows added, total rows and added columns, and is listed at `GET /v1/tenants/{t}/tables/{id}/versions`.
+- **Reproducibility.** A query can pin `snapshots: {alias: id}`, validated against the recorded versions. Every response and every `query.run` audit entry names the exact snapshot of each table, so any result can be re-run.
+Accepted.

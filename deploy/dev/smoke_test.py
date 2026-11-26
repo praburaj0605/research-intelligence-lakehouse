@@ -227,6 +227,22 @@ def main():
     check(f.get("status") == "rejected" and "malware" in (f.get("rejection_reason") or ""),
           f"EICAR upload rejected by ClamAV (status={f.get('status')}, reason={f.get('rejection_reason')})")
 
+    # US-10.3: archive, then erase the project (Iceberg tables via Lakekeeper,
+    # objects in RustFS, then rows) and confirm it is gone.
+    st, arch = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/archive", tok)
+    check(st == 200 and arch.get("archived_at"), f"project archived (status={st}, body={arch})")
+    st, d = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/deletion", tok, {"confirm_title": p["title"], "reason": "smoke test"})
+    check(st == 202, f"deletion queued (status={st}, body={d})")
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        st, job = call("GET", f"/v1/tenants/{tid}/jobs/{d['job_id']}", tok)
+        if job.get("status") in ("succeeded", "failed", "cancelled"):
+            break
+        time.sleep(1)
+    check(job.get("status") == "succeeded", f"erasure job finished (status={job.get('status')}, error={job.get('error')}, result={job.get('result')})")
+    st, _ = call("GET", f"/v1/tenants/{tid}/projects/{p['id']}", tok)
+    check(st == 404, f"deleted project is gone (status={st})")
+
     st, spec = call("GET", "/openapi.json")
     check(st == 200 and spec["openapi"].startswith("3.1"), "OpenAPI contract served")
     wait_ready(S3 + "/", 60)

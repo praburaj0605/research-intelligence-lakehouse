@@ -34,6 +34,8 @@ export const Project = z.object({
   questions: z.array(z.string()),
   tags: z.array(z.string()),
   created_at: z.string(),
+  archived_at: z.string().nullable().catch(null),
+  deletion_requested_at: z.string().nullable().catch(null),
 });
 export type Project = z.infer<typeof Project>;
 

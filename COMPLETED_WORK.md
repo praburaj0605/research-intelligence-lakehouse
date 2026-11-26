@@ -1,6 +1,14 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-10.3: archive, erasure, retention (TD-032)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Data and trigger | `migrations/0020_retention.sql`; `rdl-db/src/retention.rs`; `archive_retention_days` in quotas | `rdl-api/tests/retention.rs` |
+| Erasure | `rdl-lake/src/retention.rs` (`purge_project`, `project.delete` job, `sweep`); `Storage::delete_project`; worker registration + 6-hourly sweep | API test, mutation check, smoke test |
+| API | `POST /projects/{id}/archive`, `/restore`, `/deletion` | API test |
+| Web | `features/projects/LifecycleCard.tsx`; archived banner | `lifecycle.test.tsx` 2 tests |
+
 ### US-10.1: sensitivity labels (TD-031)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

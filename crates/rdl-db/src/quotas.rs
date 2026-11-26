@@ -23,6 +23,10 @@ pub struct TenantQuotas {
     /// Whether results may be downloaded (CSV export).
     #[serde(default = "yes")]
     pub allow_export: bool,
+    /// Archived projects are deleted this many days after archiving; null = kept (US-10.3).
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub archive_retention_days: Option<i32>,
 }
 
 fn yes() -> bool {
@@ -34,7 +38,8 @@ impl Db {
     pub async fn tenant_quotas(&self, scope: &TenantScope) -> DbResult<TenantQuotas> {
         let mut tx = self.tenant_tx(scope).await?;
         let q = sqlx::query_as::<_, TenantQuotas>(
-            "SELECT queries_per_day, max_concurrent_queries, max_interactive_rows, max_job_rows, query_memory_mb, allow_export
+            "SELECT queries_per_day, max_concurrent_queries, max_interactive_rows, max_job_rows, query_memory_mb, allow_export,
+                    archive_retention_days
              FROM tenant_quotas WHERE tenant_id = $1",
         )
         .bind(scope.tenant_id.as_uuid())
@@ -56,12 +61,13 @@ impl Db {
         let mut tx = self.tenant_tx(scope).await?;
         sqlx::query(
             "INSERT INTO tenant_quotas (tenant_id, queries_per_day, max_concurrent_queries, max_interactive_rows,
-                                        max_job_rows, query_memory_mb, allow_export, updated_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                                        max_job_rows, query_memory_mb, allow_export, updated_by, archive_retention_days)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              ON CONFLICT (tenant_id) DO UPDATE SET
                  queries_per_day = EXCLUDED.queries_per_day, max_concurrent_queries = EXCLUDED.max_concurrent_queries,
                  max_interactive_rows = EXCLUDED.max_interactive_rows, max_job_rows = EXCLUDED.max_job_rows,
                  query_memory_mb = EXCLUDED.query_memory_mb, allow_export = EXCLUDED.allow_export,
+                 archive_retention_days = EXCLUDED.archive_retention_days,
                  updated_by = EXCLUDED.updated_by, updated_at = now()",
         )
         .bind(scope.tenant_id.as_uuid())
@@ -72,6 +78,7 @@ impl Db {
         .bind(q.query_memory_mb)
         .bind(q.allow_export)
         .bind(scope.actor.as_uuid())
+        .bind(q.archive_retention_days)
         .execute(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;

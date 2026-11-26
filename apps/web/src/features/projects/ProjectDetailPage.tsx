@@ -6,6 +6,7 @@ import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Card, Loading, PageHeader } from "../../design-system/components";
 import { FilesSection } from "../files/FilesSection";
 import { AccessCard } from "./AccessCard";
+import { LifecycleCard } from "./LifecycleCard";
 
 export function ProjectDetailPage() {
   const api = useApi();
@@ -16,6 +17,7 @@ export function ProjectDetailPage() {
     queryFn: () => api.getProject(tenantId, projectId),
     retry: false,
   });
+  const access = useQuery({ queryKey: ["project-access", tenantId, projectId], queryFn: () => api.getProjectAccess(tenantId, projectId) });
   if (project.isPending) return <Loading label="Loading project…" />;
   if (project.isError) {
     const notFound = project.error instanceof ApiError && project.error.status === 404;
@@ -27,9 +29,11 @@ export function ProjectDetailPage() {
     );
   }
   const p = project.data;
+  const canManage = access.data?.can_manage ?? false;
   return (
     <div className="stack">
       <Link to="/projects">← Projects</Link>
+      {p.archived_at && <Alert kind="info">This project is archived and read-only.</Alert>}
       <PageHeader
         title={p.title}
         description={p.description || undefined}
@@ -71,6 +75,7 @@ export function ProjectDetailPage() {
       </Card>
       <FilesSection projectId={p.id} />
       <AccessCard projectId={p.id} />
+      {canManage && <LifecycleCard project={p} />}
     </div>
   );
 }

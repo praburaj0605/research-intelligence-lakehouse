@@ -233,3 +233,16 @@ _2026-11-27_
   - *AI:* `restricted` tables are left out of the copilot context and of the tables its SQL can plan or run against. `sensitive` tables never contribute example values, even when the tenant allows samples. Flagged sensitive columns are withheld from the context, and copilot SQL that names one, or uses `*` while one exists, is refused both at plan validation and at approval. So their values cannot reach the model through results either (`rdl_ai::policy`, applied in plan, approve and execute).
 - **Limits.** The SQL column check is lexical and conservative: identifiers are matched case-insensitively, string literals and comments are skipped, and false positives are possible. Masking or pseudonymization of values (doc 04 §7) is not built; flagged columns are excluded instead.
 Accepted.
+
+## TD-032: Archive, retention and erasure (US-10.3)
+_2026-11-27_
+- **Archive.** Project owners and tenant admins can archive a project (migration 0020: `archived_at`, `archived_by`). It stays fully readable. The project write trigger then refuses new rows of any kind and changes to content (`55000`, reported as 409 "archived and read-only"). Runs already in flight could still record their outcome, but archiving is refused while the project has queued or running jobs, so none are in flight. **Restore** clears the archive unless deletion was requested.
+- **Erasure.** Deletion requires an archived project and the exact title retyped (422 otherwise). It records `deletion_requested_at`, an audit event with the reason, and queues `project.delete`. The job has no project id, so it outlives the project. In order, the job:
+  1. purges each registered Iceberg table through the catalog (`purge_table`: metadata and data files) and drops the namespace;
+  2. deletes every stored object of the project in every zone (`Storage::delete_project`), immutable zones included;
+  3. deletes the project row, and by cascade every row of the project.
+
+  Each step is idempotent, so a retried job finishes the work. The audit trail is kept, since audit events do not reference projects, and the job's result records the counts. Tested: lake files, objects and rows are gone. A drop without a purge leaves files and fails the test.
+- **Retention.** `tenant_quotas.archive_retention_days` (1–36,500; null = keep) is set with the existing quotas endpoint. A worker sweep every 6 hours calls `app_projects_due_for_deletion` and queues deletion in the name of whoever archived each project. That function is SECURITY DEFINER under `rdl_policy`, executable only by the worker role, and returns ids only. If that user has left the tenant, the project is skipped with a warning and an admin must delete it.
+- **Deletion lag.** On the REST catalog (Lakekeeper), a purge may be soft-deleted per warehouse settings before files go (KI-029). Object-store versioning and backups keep copies for their own retention. Document both in the institutional runbook.
+Accepted.

@@ -27,6 +27,18 @@ pub fn router() -> Router<AppState> {
             "/v1/tenants/{tenant_id}/projects/{project_id}/visibility",
             put(set_visibility),
         )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/archive",
+            axum::routing::post(archive_project),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/restore",
+            axum::routing::post(restore_project),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/deletion",
+            axum::routing::post(delete_project),
+        )
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -169,4 +181,97 @@ pub async fn set_visibility(
     s.db.set_project_visibility(&scope, project, &b.visibility)
         .await?;
     Ok(Json(view(&s, &scope, project).await?))
+}
+
+async fn manage_scope(
+    s: &AppState,
+    u: &AuthUser,
+    tenant_id: Uuid,
+    project: ProjectId,
+) -> ApiResult<TenantScope> {
+    let scope = scope_for(s, u, tenant_id, Action::ProjectUpdate).await?;
+    if !can_manage(s, &scope, project).await?.0 {
+        return Err(ApiError::Status(
+            axum::http::StatusCode::FORBIDDEN,
+            "forbidden",
+            "Only the project's owners and workspace admins can archive, restore or delete it."
+                .into(),
+        ));
+    }
+    Ok(scope)
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/projects/{project_id}/archive", tag = "projects",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    responses((status = 200, description = "Archived: read-only until restored", body = rdl_db::Project), (status = 403, body = crate::error::ErrorBody),
+              (status = 404, body = crate::error::ErrorBody), (status = 409, description = "Already archived, or jobs still running", body = crate::error::ErrorBody)))]
+pub async fn archive_project(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<rdl_db::Project>> {
+    let project = ProjectId(project_id);
+    let scope = manage_scope(&s, &u, tenant_id, project).await?;
+    s.db.archive_project(&scope, project).await?;
+    Ok(Json(s.db.get_project(&scope, project).await?))
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/projects/{project_id}/restore", tag = "projects",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    responses((status = 200, body = rdl_db::Project), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, description = "Not archived, or deletion already requested", body = crate::error::ErrorBody)))]
+pub async fn restore_project(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<rdl_db::Project>> {
+    let project = ProjectId(project_id);
+    let scope = manage_scope(&s, &u, tenant_id, project).await?;
+    s.db.restore_project(&scope, project).await?;
+    Ok(Json(s.db.get_project(&scope, project).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DeleteProject {
+    /// The project's exact title, retyped to confirm.
+    pub confirm_title: String,
+    /// Why it is deleted (kept in the audit trail).
+    #[serde(default)]
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeletionQueued {
+    /// The erasure job: tables, files, then rows.
+    pub job_id: Uuid,
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/projects/{project_id}/deletion", tag = "projects",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    request_body = DeleteProject,
+    responses((status = 202, description = "Erasure queued; cannot be undone", body = DeletionQueued), (status = 403, body = crate::error::ErrorBody),
+              (status = 404, body = crate::error::ErrorBody), (status = 409, description = "Not archived, or already being deleted", body = crate::error::ErrorBody),
+              (status = 422, description = "The title does not match", body = crate::error::ErrorBody)))]
+pub async fn delete_project(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<DeleteProject>,
+) -> ApiResult<(axum::http::StatusCode, Json<DeletionQueued>)> {
+    let project = ProjectId(project_id);
+    let scope = manage_scope(&s, &u, tenant_id, project).await?;
+    let p = s.db.get_project(&scope, project).await?;
+    if b.confirm_title.trim() != p.title {
+        return Err(ApiError::Invalid(
+            "Type the project's exact title to confirm deletion.".into(),
+        ));
+    }
+    let reason: String = b.reason.trim().chars().take(500).collect();
+    let job_id =
+        s.db.request_project_deletion(&scope, project, &reason)
+            .await?;
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        Json(DeletionQueued { job_id }),
+    ))
 }

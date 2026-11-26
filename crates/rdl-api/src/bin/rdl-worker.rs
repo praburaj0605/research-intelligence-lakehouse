@@ -66,6 +66,25 @@ async fn main() -> anyhow::Result<()> {
             tables: lake.is_some(),
         },
     );
+    // US-10.3: project erasure, and a daily retention sweep.
+    rdl_lake::retention::register(&mut worker, storage.clone(), lake.clone());
+    {
+        let db = db.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(6 * 60 * 60));
+            loop {
+                tick.tick().await;
+                match rdl_lake::retention::sweep(&db).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(
+                        projects = n,
+                        "retention: queued deletion of archived projects"
+                    ),
+                    Err(e) => tracing::warn!(error = %e, "retention sweep failed"),
+                }
+            }
+        });
+    }
     if let Some(lake) = lake {
         rdl_lake::job::register(&mut worker, storage.clone(), lake.clone());
         // US-6.4: background query runs.

@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 5, 2026-11-27: archive, erasure, retention
+| Suite | Command | Result |
+|---|---|---|
+| API | `cargo test -p rdl-api --test retention` | archive refused while jobs run (409); archived: reads work, report/upload/table edit → 409; restore then write; deletion: wrong title 422, accepted 202, again 409, restore refused; job succeeds; project 404; no stored objects; no lake files; `project.delete` audited with counts; archive/restore/request kept in audit; retention sweep queues only the project past 30 days, once |
+| Mutations | `purge_table` → `drop_table` | test FAILED (lake files remain), as expected; restored. A first version of the lake-file assertion was found vacuous (wrong id form) and fixed before this check |
+| Workspace | fmt, clippy, `cargo test --workspace --locked` | clean; **160 passed / 0 failed** |
+| Web | typecheck, lint, test | pass; **47 tests** (2 new lifecycle tests) |
+| Smoke (CI) | archive and erase the smoke project on Lakekeeper + RustFS | pending CI |
+
 ## Session 5, 2026-11-27: sensitivity labels
 | Suite | Command | Result |
 |---|---|---|

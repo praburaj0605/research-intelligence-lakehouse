@@ -371,7 +371,7 @@ async fn cancel_job(
           crate::reports::create_report, crate::reports::list_reports, crate::reports::get_report, crate::reports::update_report,
           crate::reports::report_document, crate::reports::finalize_report, crate::reports::export_report,
           crate::project_members::list_members, crate::project_members::set_member, crate::project_members::remove_member,
-          crate::project_members::set_visibility, crate::uploads::get_classification, crate::uploads::set_classification),
+          crate::project_members::set_visibility, crate::project_members::archive_project, crate::project_members::restore_project, crate::project_members::delete_project, crate::uploads::get_classification, crate::uploads::set_classification),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

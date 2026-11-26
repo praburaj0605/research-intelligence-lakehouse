@@ -66,6 +66,14 @@ pub struct Project {
     pub updated_at: DateTime<Utc>,
     /// `tenant` (every tenant member, by tenant role) or `members` (project members only).
     pub visibility: String,
+    /// Archived projects are read-only (US-10.3).
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub archived_at: Option<DateTime<Utc>>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub archived_by: Option<Uuid>,
+    /// Deletion was requested; the project disappears when the deletion job finishes.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub deletion_requested_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Default)]

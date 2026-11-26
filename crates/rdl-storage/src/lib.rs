@@ -402,6 +402,43 @@ impl Storage {
         }
     }
 
+    /// Delete every object of one project in every zone (US-10.3). Returns
+    /// the number deleted. Immutability (create-only writes) does not prevent
+    /// deletion; this is the retention/erasure path.
+    pub async fn delete_project(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+    ) -> StorageResult<usize> {
+        let mut n = 0;
+        for zone in [
+            Zone::Staging,
+            Zone::Quarantine,
+            Zone::Raw,
+            Zone::Bronze,
+            Zone::Silver,
+            Zone::Gold,
+            Zone::Features,
+            Zone::Documents,
+            Zone::Artifacts,
+        ] {
+            let prefix = ObjectKey::prefix(scope, project, zone);
+            let paths: Vec<Path> = self
+                .store
+                .list(Some(&prefix))
+                .map_ok(|m| m.location)
+                .try_collect()
+                .await?;
+            for p in paths {
+                match self.store.delete(&p).await {
+                    Ok(()) | Err(object_store::Error::NotFound { .. }) => n += 1,
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        }
+        Ok(n)
+    }
+
     /// List objects in one zone of one project of the caller's tenant.
     pub async fn list(
         &self,

@@ -53,6 +53,9 @@ export interface ApiClient {
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
+  archiveProject(tenantId: string, projectId: string): Promise<Project>;
+  restoreProject(tenantId: string, projectId: string): Promise<Project>;
+  deleteProject(tenantId: string, projectId: string, confirmTitle: string, reason: string): Promise<{ job_id: string }>;
   getClassification(tenantId: string, tableId: string): Promise<ClassificationView>;
   setClassification(tenantId: string, tableId: string, body: { sensitivity: Sensitivity; sensitive_columns: string[]; note: string }): Promise<ClassificationView>;
   getProjectAccess(tenantId: string, projectId: string): Promise<ProjectAccessView>;
@@ -184,6 +187,13 @@ export function createApiClient(
     getClassification: (t, id) => request(ClassificationView, `/v1/tenants/${t}/tables/${id}/classification`),
     setClassification: (t, id, body) =>
       request(ClassificationView, `/v1/tenants/${t}/tables/${id}/classification`, { method: "PUT", body: JSON.stringify(body) }),
+    archiveProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}/archive`, { method: "POST" }),
+    restoreProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}/restore`, { method: "POST" }),
+    deleteProject: (t, p, confirm_title, reason) =>
+      request(z.object({ job_id: z.string().uuid() }), `/v1/tenants/${t}/projects/${p}/deletion`, {
+        method: "POST",
+        body: JSON.stringify({ confirm_title, reason }),
+      }),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
     setAiPolicy: (t, policy) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`, { method: "PUT", body: JSON.stringify(policy) }),
     askCopilot: (t, p, question) =>

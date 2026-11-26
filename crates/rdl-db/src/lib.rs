@@ -14,6 +14,7 @@ pub mod query_runs;
 pub mod quotas;
 mod repo;
 pub mod reports;
+pub mod retention;
 mod security;
 pub mod stats_runs;
 pub mod tables;
@@ -30,6 +31,7 @@ pub use project_members::{PROJECT_ROLES, ProjectAccess, ProjectMember};
 pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use quotas::TenantQuotas;
 pub use reports::Report;
+pub use retention::{DueDeletion, PROJECT_DELETE_JOB};
 pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
 pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,
@@ -69,6 +71,9 @@ impl From<sqlx::Error> for DbError {
             match db.code().as_deref() {
                 Some("42501") => return DbError::Forbidden,
                 Some("P0002") => return DbError::NotFound,
+                Some("55000") => {
+                    return DbError::Conflict("the project is archived and read-only".into());
+                }
                 _ => {}
             }
         }
@@ -89,6 +94,9 @@ impl DbError {
                 Some("42501") => return DbError::Forbidden,
                 // Raised by the project write trigger for a project the caller cannot see.
                 Some("P0002") => return DbError::NotFound,
+                Some("55000") => {
+                    return DbError::Conflict("the project is archived and read-only".into());
+                }
                 _ => {}
             }
         }

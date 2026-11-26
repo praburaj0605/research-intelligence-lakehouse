@@ -86,7 +86,7 @@ export function fakeApi(
     getProject: async (t, id) => {
       const p = projects.find((x) => x.id === id && x.tenant_id === t);
       if (!p) throw new ApiError(404, "not_found", "Resource not found.");
-      return p;
+      return { ...p };
     },
     listAudit: async (_t, before) => {
       if (opts.auditForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
@@ -271,6 +271,22 @@ export function fakeApi(
         classified_by: "u1", classified_at: new Date().toISOString() });
       return { table: structuredClone(table), suggested_sensitivity: "sensitive", suggested_sensitive_columns: ["email"], columns: ["school", "score", "email"], can_classify: extras.canClassify } as ClassificationView;
     },
+    archiveProject: async (t: string, id: string) => {
+      const p = projects.find((x) => x.id === id && x.tenant_id === t)!;
+      p.archived_at = new Date().toISOString();
+      return { ...p };
+    },
+    restoreProject: async (t: string, id: string) => {
+      const p = projects.find((x) => x.id === id && x.tenant_id === t)!;
+      p.archived_at = null;
+      return { ...p };
+    },
+    deleteProject: async (t: string, id: string, confirm: string) => {
+      const p = projects.find((x) => x.id === id && x.tenant_id === t)!;
+      if (confirm !== p.title) throw new ApiError(422, "invalid", "Type the project's exact title to confirm deletion.");
+      p.deletion_requested_at = new Date().toISOString();
+      return { job_id: crypto.randomUUID() };
+    },
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {
       if (opts.aiAdmin === false) throw new ApiError(403, "forbidden", "You do not have permission to do this.");
@@ -338,6 +354,8 @@ export function fakeApi(
         questions: body.questions ?? [],
         tags: body.tags ?? [],
         created_at: new Date().toISOString(),
+        archived_at: null,
+        deletion_requested_at: null,
       };
       projects.push(p);
       return p;

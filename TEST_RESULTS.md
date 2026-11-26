@@ -1,5 +1,16 @@
 # Test Results
 
+## Session 5, 2026-11-26: M4 copilot
+| Suite | Command | Result |
+|---|---|---|
+| Workspace | `cargo test --workspace` (local Postgres 16) | **145 passed / 0 failed** (REST tests skip locally) |
+| Copilot crate | `cargo test -p rdl-ai` | 4 integration tests (full flow; minimized and fenced context; unsafe SQL rejected then repaired; policy gate and tenant isolation) + verify unit tests; mutation-checked |
+| Copilot API | `cargo test -p rdl-api --test ai` | 1 end-to-end test: off by default (403), policy on, ask (202) → plan → edited DELETE refused (403) → approve → verified answer, 6 trace steps, cross-tenant 404, no provider → 503 |
+| fmt / clippy | `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| OpenAPI | `UPDATE_OPENAPI=1 cargo test -p rdl-api --test openapi` + codegen | regenerated; 3/3 |
+| Web | `pnpm typecheck`, `pnpm lint`, `pnpm test` | pass; **36 tests** (2 new copilot tests) |
+| CI | run 45753992432 (b8e8f4b, M3 + search) | **green**. 825fc03 (M4): pending |
+
 ## Session 4b, 2026-11-26: US-6.2
 | Suite | Command | Result |
 |---|---|---|

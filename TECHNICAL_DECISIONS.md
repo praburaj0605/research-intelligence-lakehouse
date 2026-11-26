@@ -174,3 +174,13 @@ Accepted.
 - **Editing.** `PATCH /v1/tenants/{t}/tables/{id}` (ProjectUpdate, audited) edits title, description, tags (normalized and deduplicated, at most 20) and the SQL name (validated; a duplicate returns 409).
 - **Semantic search** waits for M4's embedding model.
 Accepted.
+
+## TD-027: AI copilot architecture (M4, DG-8 for SQL)
+_2026-11-26_
+- **Model.** Doc 03: the model proposes, deterministic tools execute, validators check, the researcher approves. New crate `rdl-ai` behind an `LlmProvider` trait with Anthropic (`/v1/messages`) and OpenAI-compatible (`/v1/chat/completions`) adapters; `Scripted` for tests. Provider and model are deployment config (`RDL_AI__PROVIDER=disabled|anthropic|openai_compatible`, `RDL_AI__API_KEY`, `RDL_AI__MODEL`, `RDL_AI__BASE_URL`); default **disabled**. Keys are redacted from Debug.
+- **Flow.** `POST …/copilot` creates an `ai_run` and enqueues `copilot.plan` atomically. The plan job builds context from the table registry and profiles (names, types, counts, nulls; top values only when the tenant allows sample values), asks for a JSON plan, validates the SQL with `check_sql` + project tables + `explain` (one repair attempt), then stores a cleaned plan → `awaiting_approval`. Approve (optionally with edited SQL, re-validated in the API) enqueues `copilot.execute`: run the query (recorded as an interactive query run), ask for an interpretation, verify claims, add missingness limitations, attach evidence E1 (query run, snapshots, SQL and output hashes).
+- **Safety.** Untrusted text (question, names, values) is fenced in `<data>` with `</data>` escaped. Model output is treated as data: only the SQL field can execute, and only after the same read-only policy as user queries (TD-020/022) and human approval. Result claims must cite E1 and every number must match a result value (rounding, ×100 for percentages) or appear in the question; otherwise the claim is marked unverified.
+- **Policy and limits.** `tenant_ai_policy` (off by default; TenantManageSettings; audited `ai_policy.update`); daily run limit (429); 2000 output tokens per call; 30 tables/60 columns/200 evidence rows in context. API returns 503 `ai_unavailable` without a provider, 403 `ai_disabled` when the policy is off.
+- **Trace.** Every model call (model, tokens, latency, prompt hash) and validation/tool step is an `ai_steps` row, readable at `/copilot/{run}/steps`.
+- **Not yet.** Semantic search (embeddings), per-tenant provider choice, rerun button, evaluation against a real model.
+Accepted.

@@ -1,5 +1,17 @@
 # Completed Work
 
+## Session 5, 2026-11-26
+### M4: AI research copilot (TD-027)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Providers | `crates/rdl-ai/src/provider.rs`: Anthropic, OpenAI-compatible, Scripted; `AiSettings` (default disabled, keys redacted) | unit tests; worker logs which provider is active |
+| Copilot jobs | `crates/rdl-ai/src/copilot.rs`: `copilot.plan`, `copilot.execute`; context from registry/profiles; fenced data; SQL validation + one repair; evidence E1; missingness limitations; trace steps | `crates/rdl-ai/tests/copilot.rs` 4 tests, mutation-checked |
+| Claim verification | `crates/rdl-ai/src/verify.rs` | unit tests (rounding, percentages, numbers from the question, unknown evidence) |
+| Data model | `migrations/0015_ai_copilot.sql` (tenant_ai_policy, ai_runs, ai_steps; RLS), `rdl-db/src/ai.rs` | through the crate and API tests |
+| API | `crates/rdl-api/src/ai.rs`: policy GET/PUT, ask, list, get, steps, approve (re-validates edited SQL), reject; OpenAPI | `rdl-api/tests/ai.rs` |
+| Worker | `rdl-worker` registers the copilot when `RDL_AI__PROVIDER` is set | build + config tests |
+| Web | `features/copilot/CopilotPage.tsx` (policy notice, question, plan review with editable SQL, approve/reject, checked claims, evidence, trace, history); link on the project page | `copilot.test.tsx` 2 tests |
+
 ## Session 4, 2026-11-25
 ### US-6.2: silver Iceberg tables
 | Item | Implementation | Verified by |

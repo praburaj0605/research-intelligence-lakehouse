@@ -11,7 +11,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | DONE-V (US-5.6 keyword search added; semantic search follows with M4) |
 | M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | DONE-V (DG-1/4/5, US-6.2/6.3/6.7; CI-verified incl. Lakekeeper smoke) |
 | M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | DONE-V (US-6.4/6.5/6.6, SQL studio with background runs, cancel, paging, CSV, explain, history, charts) |
-| M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | TODO |
+| M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | DONE (local; CI pending): plan → approve → execute → verified answer with scripted model (TD-027). Real-model evaluation needs a provider key |
 | M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | TODO |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | TODO |
 | M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
@@ -89,7 +89,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-6.7 | Schema evolution and snapshot reproducibility | DONE-V: append versions with schema evolution, version history, snapshot-pinned queries, snapshots in every query audit (TD-023). Web UI for appending/pinning follows in M3 SQL studio | US-6.2 |
 
 ## Epic 7: AI research copilot (M4)
-US-7.1 NL question in project context · US-7.2 dataset/field discovery · US-7.3 analysis plan + assumptions · US-7.4 SQL plan + explanation · US-7.5 SQL policy validation · US-7.6 evidence-linked interpretation · US-7.7 limitations/missingness/uncertainty · US-7.8 inspect tool runs and rerun. **All TODO.** Depend on US-6.3 and the skill registry (doc 03 §3–4).
+US-7.1 NL question in project context · US-7.2 dataset/field discovery · US-7.3 analysis plan + assumptions · US-7.4 SQL plan + explanation · US-7.5 SQL policy validation · US-7.6 evidence-linked interpretation · US-7.7 limitations/missingness/uncertainty · US-7.8 inspect tool runs and rerun. **US-7.1–7.7 DONE** (TD-027: question per project; registry/profile discovery; plan with assumptions and limitations; SQL plan validated by the read-only policy with one repair; researcher approval with editable, re-validated SQL; evidence-linked claims with numeric verification; deterministic missingness limitations). **US-7.8 PARTIAL**: full trace (`/copilot/{run}/steps`) and the query run recorded in history; one-click rerun TODO. Skill registry beyond SQL is M5 (DG-2).
 
 ## Epic 8: Statistics and visualization (M5)
 US-8.1 descriptive stats · US-8.2 correlation · US-8.3 hypothesis tests + diagnostics · US-8.4 regression · US-8.5 interactive charts with source links · US-8.6 export figures/tables · US-8.7 save code and parameters. **All TODO.** Depend on DG-2.
@@ -105,7 +105,7 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | US-10.3 | Retention, archive, deletion, export workflows | TODO | US-6.x |
 | US-10.4 | Institutional SSO and role mapping | TODO | ID-004 |
 | US-10.5 | Dedicated deployment configuration | TODO | US-1.2 |
-| US-10.6 | Tenant-configurable AI model/provider policy | TODO | US-7.x |
+| US-10.6 | Tenant-configurable AI model/provider policy | PARTIAL: tenant policy (on/off, sample values, daily limit; audited); provider and model are deployment config (`RDL_AI__*`). Per-tenant provider choice TODO | US-7.x |
 
 ## Decision gates (doc 02 §13): must pass before dependent work
 | ID | Gate | Status |
@@ -117,4 +117,4 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | DG-5 | DataFusion: Iceberg scans, tenant filters, cancellation, memory limits | DONE: per-request scoped context, read-only, memory/deadline/cancel (TD-020) |
 | DG-6 | RustFS S3 compatibility: multipart, lifecycle, IAM, consistency, backup | PARTIAL PASS: data path verified (see TD-017). **Open:** lifecycle rules, scoped IAM credentials per tenant tier, backup/restore drill |
 | DG-7 | Multi-tenant threat model and penetration test | TODO |
-| DG-8 | AI execution safety: allow-listed tools, sandbox, SQL policy, budgets | TODO |
+| DG-8 | AI execution safety: allow-listed tools, sandbox, SQL policy, budgets | PASSED for SQL (TD-027): the model can only propose SQL; the same 3-layer read-only policy, tenant-scoped snapshot-pinned context and limits apply; human approval before execution; token and daily budgets; tests include a prompt-injection-style unsafe proposal. Python/R sandbox is DG-2 |

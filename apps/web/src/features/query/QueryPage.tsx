@@ -6,6 +6,7 @@ import { useApi } from "../../api/context";
 import { useTenant } from "../../app/tenant-context";
 import type { QueryRun } from "../../api/schemas";
 import { Alert, Badge, Button, Card, EmptyState, Loading, PageHeader } from "../../design-system/components";
+import { ResultChart } from "./ResultChart";
 
 const cell = (v: string | number | boolean | null) => (v === null ? "NULL" : typeof v === "number" ? v.toLocaleString() : String(v));
 const PAGE = 500;
@@ -245,7 +246,10 @@ export function QueryPage() {
           {run.data.row_count === 0 ? (
             <EmptyState>No rows.</EmptyState>
           ) : (
-            <ResultTable columns={run.data.columns} rows={run.data.rows} caption="Query results" />
+            <>
+              <ResultChart columns={run.data.columns} rows={run.data.rows} />
+              <ResultTable columns={run.data.columns} rows={run.data.rows} caption="Query results" />
+            </>
           )}
         </section>
       )}

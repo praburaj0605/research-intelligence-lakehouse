@@ -17,6 +17,8 @@
   --color-success: #067647;
   --color-success-surface: #ecfdf3;
   --color-focus: #2554c7;
+  /* Data viz: categorical slot 1, validated vs. --color-surface (dataviz validator, light). */
+  --color-series-1: #257de0;
 
   /* 4 px spacing scale */
   --space-1: 0.25rem;
@@ -58,6 +60,7 @@
     --color-success: #6fd3a0;
     --color-success-surface: #12261c;
     --color-focus: #9bb9ff;
+    --color-series-1: #338ced;
   }
 }
 

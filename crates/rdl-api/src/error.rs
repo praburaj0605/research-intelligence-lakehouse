@@ -35,6 +35,11 @@ impl From<DbError> for ApiError {
             DbError::Conflict(m) => ApiError::Conflict(m),
             DbError::Invalid(m) => ApiError::Invalid(m),
             DbError::LeaseLost => ApiError::Conflict("changed concurrently".into()),
+            DbError::Forbidden => ApiError::Status(
+                axum::http::StatusCode::FORBIDDEN,
+                "forbidden",
+                "You do not have permission to change this project.".into(),
+            ),
             DbError::Sqlx(e) => ApiError::Internal(e.into()),
         }
     }

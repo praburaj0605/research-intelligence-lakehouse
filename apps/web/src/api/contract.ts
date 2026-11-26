@@ -18,6 +18,7 @@ import type {
   AiStep,
   StatsRun,
   Report,
+  ProjectAccessView,
   ResultPage,
   ExplainResponse,
   Job,
@@ -65,6 +66,8 @@ export type ContractChecks = [
   // Blocks and template are narrowed to their validated shapes.
   Assert<Satisfies<Omit<S["Report"], "template" | "status" | "blocks">, Omit<Report, "template" | "status" | "blocks">>>,
   Assert<Satisfies<Parameters<ApiClient["createReport"]>[2], S["CreateReport"]>>,
+  Assert<Satisfies<Omit<S["ProjectAccessView"], "visibility" | "my_role" | "members">, Omit<ProjectAccessView, "visibility" | "my_role" | "members">>>,
+  Assert<Satisfies<Omit<S["ProjectMember"], "role">, Omit<ProjectAccessView["members"][number], "role">>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

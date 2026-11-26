@@ -393,3 +393,22 @@ export const Report = z.object({
 });
 export type Report = z.infer<typeof Report>;
 export type ReportExport = "report.md" | "report.html" | "bundle.zip";
+
+export const ProjectRole = z.enum(["project_owner", "researcher", "collaborator", "read_only"]);
+export type ProjectRole = z.infer<typeof ProjectRole>;
+export const ProjectMember = z.object({
+  user_id: z.string().uuid(),
+  email: z.string().nullable(),
+  display_name: z.string().nullable(),
+  role: ProjectRole,
+  added_by: z.string().uuid(),
+  created_at: z.string(),
+});
+export type ProjectMember = z.infer<typeof ProjectMember>;
+export const ProjectAccessView = z.object({
+  visibility: z.enum(["tenant", "members"]),
+  my_role: ProjectRole.nullable(),
+  can_manage: z.boolean(),
+  members: z.array(ProjectMember),
+});
+export type ProjectAccessView = z.infer<typeof ProjectAccessView>;

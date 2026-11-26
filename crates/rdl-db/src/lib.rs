@@ -9,6 +9,7 @@ pub mod audit;
 pub mod jobs;
 pub mod models;
 pub mod profiles;
+pub mod project_members;
 pub mod query_runs;
 pub mod quotas;
 mod repo;
@@ -25,6 +26,7 @@ pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
 pub use profiles::{DatasetProfile, NewProfile};
+pub use project_members::{PROJECT_ROLES, ProjectAccess, ProjectMember};
 pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use quotas::TenantQuotas;
 pub use reports::Report;
@@ -53,8 +55,25 @@ pub enum DbError {
     /// A worker tried to change a job whose lease it no longer holds.
     #[error("job lease lost")]
     LeaseLost,
+    /// A row-level security write check refused the change (e.g. a read-only
+    /// member of a restricted project).
+    #[error("forbidden")]
+    Forbidden,
     #[error(transparent)]
-    Sqlx(#[from] sqlx::Error),
+    Sqlx(sqlx::Error),
+}
+
+impl From<sqlx::Error> for DbError {
+    fn from(e: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(db) = &e {
+            match db.code().as_deref() {
+                Some("42501") => return DbError::Forbidden,
+                Some("P0002") => return DbError::NotFound,
+                _ => {}
+            }
+        }
+        DbError::Sqlx(e)
+    }
 }
 
 impl DbError {
@@ -65,8 +84,11 @@ impl DbError {
                 Some("23505") => return DbError::Conflict("already exists".into()),
                 Some("23503") => return DbError::NotFound,
                 Some("23514") => return DbError::Invalid("constraint violated".into()),
-                // RLS WITH CHECK failure surfaces as insufficient_privilege.
-                Some("42501") => return DbError::NotFound,
+                // RLS WITH CHECK failure surfaces as insufficient_privilege:
+                // the row is visible but the caller may not write it (TD-030).
+                Some("42501") => return DbError::Forbidden,
+                // Raised by the project write trigger for a project the caller cannot see.
+                Some("P0002") => return DbError::NotFound,
                 _ => {}
             }
         }

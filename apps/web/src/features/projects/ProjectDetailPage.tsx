@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Card, Loading, PageHeader } from "../../design-system/components";
 import { FilesSection } from "../files/FilesSection";
+import { AccessCard } from "./AccessCard";
 
 export function ProjectDetailPage() {
   const api = useApi();
@@ -69,6 +70,7 @@ export function ProjectDetailPage() {
         )}
       </Card>
       <FilesSection projectId={p.id} />
+      <AccessCard projectId={p.id} />
     </div>
   );
 }

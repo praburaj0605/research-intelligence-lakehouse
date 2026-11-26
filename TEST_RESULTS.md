@@ -1,5 +1,25 @@
 # Test Results
 
+## Session 5, 2026-11-27: project-level access
+| Suite | Command | Result |
+|---|---|---|
+| API | `cargo test -p rdl-api --test project_access` | 1 end-to-end test: non-owner cannot restrict (403); restricting makes the owner a member; non-members get 404 on the project, files, members, reports, uploads, and the project is absent from listings; unknown email or role → 422; a read-only member reads but report/upload writes → 403 and cannot manage access; a researcher member writes; a removed member is hidden again; reopening restores visibility; audited |
+| Mutations | projects policy ignoring visibility; trigger not checking writing roles | both FAILED the test, as expected; restored |
+| Regressions found | infinite RLS recursion (helpers run as the caller); `INSERT … RETURNING` of a job with a foreign project hit RLS (403) before the FK (404) | fixed: helpers are SECURITY DEFINER under `rdl_policy`; visibility helper redefined; existing cross-tenant test passes |
+| Workspace | fmt, clippy `--locked -D warnings`, `cargo test --workspace --locked` | clean; **156 passed / 0 failed** |
+| Web | typecheck, lint, test | pass; **43 tests** (2 new Access card tests) |
+| CI | M6 run 45767330325 | **green** on all jobs (stats-worker image, smoke with pinned rerun and report bundle) |
+
+## Session 5, 2026-11-26: M6 reports
+| Suite | Command | Result |
+|---|---|---|
+| rdl-reports | `cargo test -p rdl-reports` | 3 unit: block validation (unknown types/fields, sizes, templates); HTML escapes title/text/labels, no `<script>`, CSP meta, SVG, key results; Markdown escapes line-start control and table pipes, no hash on drafts |
+| API | `cargo test -p rdl-api --test reports` (with the engine) | template blocks; invalid block 422; foreign run id → missing block + caveat, finalize 422; document with Q1 preview rows and S1 methods/data versions; finalize → hash; edit/finalize again 409; new data after finalize leaves the frozen document identical; md/html (user HTML escaped)/bundle (all files, manifest hash and file list); unknown format 404; other tenant 404; report.create/update/finalize/export audited |
+| Flaky test found | `rdl-stats` engine test failed 1 in 5 with `Broken pipe`: a responding engine that had not read stdin was treated as failed | fixed in `run_engine` (BrokenPipe on write is not fatal); 10/10 runs pass |
+| Workspace | fmt, clippy `--locked -D warnings`, `cargo test --workspace --locked` | clean; **155 passed / 0 failed** |
+| Web | typecheck, lint, test | pass; **41 tests** (2 new: create, add evidence, reorder, save, sandboxed preview, named finalize confirmation, read-only final with hash, bundle download; cancel keeps edits) |
+| CI | run 45765106076 (M5): rust **green** (engine pytest, pip-audit, real-engine Rust tests), web **green**, containers pending | a4930c3 (M6): pending |
+
 ## Session 5, 2026-11-26: M5 statistics
 | Suite | Command | Result |
 |---|---|---|

@@ -1,6 +1,24 @@
 # Completed Work
 
+## Session 5 (cont.), 2026-11-27
+### ID-005 / US-3.5: project-level access (TD-030)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Data model and enforcement | `migrations/0018_project_members.sql` (visibility, project_members, `rdl_policy` helpers, read policies on all project rows, write trigger) | `rdl-api/tests/project_access.rs`, 2 mutation checks, existing isolation tests |
+| DB | `rdl-db/src/project_members.rs`; `DbError::Forbidden`; `Project.visibility` | same |
+| API | `crates/rdl-api/src/project_members.rs` (members GET/PUT/DELETE, visibility PUT) | same |
+| Web | `features/projects/AccessCard.tsx` on the project page | `access.test.tsx` 2 tests |
+
 ## Session 5, 2026-11-26
+### M6: Report Studio (TD-029)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Data model | `migrations/0017_reports.sql`, `rdl-db/src/reports.rs` (audited create/update/finalize) | API test |
+| Resolution and rendering | `crates/rdl-reports` (`lib.rs`: blocks, templates, resolve, bundle; `render.rs`: Markdown, HTML with SVG) | unit tests + API test |
+| API | `crates/rdl-api/src/reports.rs` | `rdl-api/tests/reports.rs` |
+| Web | `features/reports/ReportsPage.tsx`, `ReportEditorPage.tsx`; project link | `reports.test.tsx` 2 tests |
+| Smoke | report citing the background query and the statistical run, finalized, bundle exported | CI containers job |
+
 ### M5: reproducible statistics (TD-028, DG-2)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

@@ -11,9 +11,9 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | DONE-V (US-5.6 keyword search added; semantic search follows with M4) |
 | M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | DONE-V (DG-1/4/5, US-6.2/6.3/6.7; CI-verified incl. Lakekeeper smoke) |
 | M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | DONE-V (US-6.4/6.5/6.6, SQL studio with background runs, cancel, paging, CSV, explain, history, charts) |
-| M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | DONE (local; CI pending): plan → approve → execute → verified answer with scripted model (TD-027). Real-model evaluation needs a provider key |
-| M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE (local; CI pending at 624f1e4): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). Copilot use of the statistics tools is next |
-| M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | TODO |
+| M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | DONE-V (CI 45761195183): plan → approve → execute → verified answer with scripted model (TD-027). Real-model evaluation needs a provider key |
+| M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE-V (CI 45765106076): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). Copilot use of the statistics tools is next |
+| M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | DONE-V (CI 45767330325): templates, evidence blocks, generated methods/data versions/caveats, frozen final document with SHA-256, Markdown/HTML/bundle exports (TD-029) |
 | M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
 | M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | TODO |
 
@@ -43,16 +43,16 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-2.4 | Background jobs retain tenant/actor/project scope | DONE-V | — | Job row stores tenant/actor/project; worker rebuilds scope via `resolve_scope` at run time (revoked actors fail the job); mutation-tested |
 | US-2.5 | Isolation tests: metadata, storage, search, query, cache, AI memory | IN_PROGRESS | — | Metadata: DONE-V (11 DB + 1 API cross-route test). Others as those layers arrive |
 | ID-004 | Production OIDC: JWKS validation, key rotation, MFA via IdP | DONE-V | — | **Web DONE-V:** PKCE login via oidc-client-ts (sessionStorage, silent renew, callback, sign-out). **API DONE-V:** `auth.mode=oidc`, discovery, JWKS cache (TTL, rate-limited refresh, stale-key fallback), alg pinning per key, iss/aud/exp/nbf, `require_mfa` via amr; dev tokens refused outside dev/test. Validation against a real IdP is tracked in KI-006 |
-| ID-005 | Project-level membership and permissions | TODO | US-3.5 | Today: tenant-level roles only |
+| ID-005 | Project-level membership and permissions | DONE (local; CI pending) | US-3.5 | TD-030: restricted projects invisible by RLS; project roles narrow tenant roles; writes checked by trigger |
 
 ## Epic 3: Research projects
 | ID | Item | Status | Depends | Notes |
 |----|------|--------|---------|-------|
 | US-3.1 | Create project: title, description, domain, questions, tags | DONE-V | — | API + UI. No update/delete yet |
 | US-3.2 | Hypotheses, variables, methodology notes, milestones | TODO | US-3.1 | |
-| US-3.3 | Attach datasets, analyses, reports, documents | TODO | US-4.x | |
-| US-3.4 | Project activity and analysis history | TODO | US-10.2 | |
-| US-3.5 | Share project with controlled permissions | TODO | ID-005 | |
+| US-3.3 | Attach datasets, analyses, reports, documents | PARTIAL | US-4.x | Datasets, analyses, queries, copilot answers and reports live in the project; documents (non-tabular) TODO |
+| US-3.4 | Project activity and analysis history | PARTIAL | US-10.2 | Query, copilot and analysis histories per project; tenant audit log. A single project activity feed TODO |
+| US-3.5 | Share project with controlled permissions | DONE (local; CI pending) | ID-005 | Access card: restrict to members, add by workspace email, change role, remove; audited |
 
 ## Epic 4: Upload and ingestion (M1)
 | ID | Item | Status | Depends |
@@ -92,10 +92,10 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 US-7.1 NL question in project context · US-7.2 dataset/field discovery · US-7.3 analysis plan + assumptions · US-7.4 SQL plan + explanation · US-7.5 SQL policy validation · US-7.6 evidence-linked interpretation · US-7.7 limitations/missingness/uncertainty · US-7.8 inspect tool runs and rerun. **US-7.1–7.7 DONE** (TD-027: question per project; registry/profile discovery; plan with assumptions and limitations; SQL plan validated by the read-only policy with one repair; researcher approval with editable, re-validated SQL; evidence-linked claims with numeric verification; deterministic missingness limitations). **US-7.8 PARTIAL**: full trace (`/copilot/{run}/steps`) and the query run recorded in history; one-click rerun TODO. Skill registry beyond SQL is M5 (DG-2).
 
 ## Epic 8: Statistics and visualization (M5)
-US-8.1 descriptive stats · US-8.2 correlation · US-8.3 hypothesis tests + diagnostics · US-8.4 regression · US-8.5 interactive charts with source links · US-8.6 export figures/tables · US-8.7 save code and parameters. **US-8.1–8.4 DONE** (describe; correlation with method choice and caveats; t-tests, chi-square/Fisher, ANOVA with Welch/Kruskal-Wallis/Tukey, all with assumption checks and effect sizes; OLS with VIF, heteroskedasticity, normality, independence, influence and HC3). **US-8.5 PARTIAL** (histogram, bar and scatter charts with hover, keyboard focus and a source line naming the table version; box summaries as tables; no click-through to rows yet). **US-8.6 PARTIAL** (input CSV and every result table on screen; figure image export TODO). **US-8.7 DONE** (parameters, seed and engine versions stored; downloadable reproduction script). TD-028.
+US-8.1 descriptive stats · US-8.2 correlation · US-8.3 hypothesis tests + diagnostics · US-8.4 regression · US-8.5 interactive charts with source links · US-8.6 export figures/tables · US-8.7 save code and parameters. **US-8.1–8.4 DONE** (describe; correlation with method choice and caveats; t-tests, chi-square/Fisher, ANOVA with Welch/Kruskal-Wallis/Tukey, all with assumption checks and effect sizes; OLS with VIF, heteroskedasticity, normality, independence, influence and HC3). **US-8.5 PARTIAL** (histogram, bar and scatter charts with hover, keyboard focus and a source line naming the table version; box summaries as tables; no click-through to rows yet). **US-8.6 DONE** (input CSV; result tables and SVG figures in HTML/Markdown report exports and the bundle). **US-8.7 DONE** (parameters, seed and engine versions stored; downloadable reproduction script). TD-028.
 
 ## Epic 9: Reproducibility and reports (M5–M6)
-US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.3 rerun on newer data and compare · US-9.4 report with methodology and evidence · US-9.5 reproducibility bundle export. **US-9.1 DONE** (stats run: snapshots, SQL, params, seed, engine versions, output hash, stored input). **US-9.2 DONE** (pinned rerun; tests and smoke test assert an identical output hash). **US-9.3 DONE** (rerun on the latest version; side-by-side comparison in the UI). **US-9.5 PARTIAL** (input CSV + reproduction script per run; a single bundle file TODO). US-9.4 is M6.
+US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.3 rerun on newer data and compare · US-9.4 report with methodology and evidence · US-9.5 reproducibility bundle export. **US-9.1 DONE** (stats run: snapshots, SQL, params, seed, engine versions, output hash, stored input). **US-9.2 DONE** (pinned rerun; tests and smoke test assert an identical output hash). **US-9.3 DONE** (rerun on the latest version; side-by-side comparison in the UI). **US-9.4 DONE** (Report Studio, TD-029: methodology, results, figures, caveats and numbered evidence; final reports frozen). **US-9.5 DONE** (bundle.zip: report, document JSON, per-run results, inputs when exports are allowed, reproduction scripts, SQL, manifest with SHA-256 of every file).
 
 ## Epic 10: Governance and institutional readiness (M6–M8)
 | ID | Item | Status | Depends |

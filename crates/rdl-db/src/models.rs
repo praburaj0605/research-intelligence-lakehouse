@@ -64,6 +64,8 @@ pub struct Project {
     pub created_by: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// `tenant` (every tenant member, by tenant role) or `members` (project members only).
+    pub visibility: String,
 }
 
 #[derive(Debug, Clone, Default)]

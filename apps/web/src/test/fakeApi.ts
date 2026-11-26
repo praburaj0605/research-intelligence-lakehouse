@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
@@ -20,6 +20,7 @@ export interface FakeExtras {
   approvals: { id: string; sql?: string }[];
   statsRuns: StatsRun[];
   reports: Report[];
+  access: ProjectAccessView;
   downloads: string[];
   runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
@@ -67,6 +68,7 @@ export function fakeApi(
     approvals: [] as { id: string; sql?: string }[],
     statsRuns: [] as StatsRun[],
     reports: [] as Report[],
+    access: { visibility: "tenant", my_role: null, can_manage: true, members: [] } as ProjectAccessView,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
@@ -230,6 +232,24 @@ export function fakeApi(
       extras.downloads.push(`${id}/${format}`);
       const r = extras.reports.find((x) => x.id === id)!;
       return new Blob([`<!DOCTYPE html><h1>${r.title}</h1>${r.blocks.map((b) => (b.type === "text" ? `<h2>${b.heading}</h2>` : `<h3>${b.type}</h3>`)).join("")}`], { type: "text/html" });
+    },
+    getProjectAccess: async () => structuredClone(extras.access),
+    setProjectMember: async (_t: string, _p: string, email: string, role: ProjectAccessView["members"][number]["role"]) => {
+      if (!email.endsWith("@example.org")) throw new ApiError(422, "invalid", "No workspace member has that email. Invite them to the workspace first.");
+      const m = extras.access.members.find((x) => x.email === email);
+      if (m) m.role = role;
+      else extras.access.members.push({ user_id: crypto.randomUUID(), email, display_name: null, role, added_by: "u1", created_at: new Date().toISOString() });
+      return structuredClone(extras.access);
+    },
+    removeProjectMember: async (_t: string, _p: string, u: string) => {
+      extras.access.members = extras.access.members.filter((m) => m.user_id !== u);
+      return structuredClone(extras.access);
+    },
+    setProjectVisibility: async (_t: string, _p: string, visibility: ProjectAccessView["visibility"]) => {
+      extras.access.visibility = visibility;
+      if (visibility === "members" && !extras.access.members.some((m) => m.email === "me@example.org"))
+        extras.access.members.push({ user_id: crypto.randomUUID(), email: "me@example.org", display_name: null, role: "project_owner", added_by: "u1", created_at: new Date().toISOString() });
+      return structuredClone(extras.access);
     },
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {

@@ -14,6 +14,7 @@ import {
   AiStep,
   StatsRun,
   Report,
+  ProjectAccessView,
   type ReportBlock,
   type ReportExport,
   ResultPage,
@@ -50,6 +51,10 @@ export interface ApiClient {
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
+  getProjectAccess(tenantId: string, projectId: string): Promise<ProjectAccessView>;
+  setProjectMember(tenantId: string, projectId: string, email: string, role: ProjectAccessView["members"][number]["role"]): Promise<ProjectAccessView>;
+  removeProjectMember(tenantId: string, projectId: string, userId: string): Promise<ProjectAccessView>;
+  setProjectVisibility(tenantId: string, projectId: string, visibility: ProjectAccessView["visibility"]): Promise<ProjectAccessView>;
   listReports(tenantId: string, projectId: string): Promise<Report[]>;
   createReport(tenantId: string, projectId: string, body: { title: string; template: Report["template"] }): Promise<Report>;
   getReport(tenantId: string, reportId: string): Promise<Report>;
@@ -166,6 +171,12 @@ export function createApiClient(
       if (!res.ok) throw new ApiError(res.status, "download_failed", "Could not export the report.");
       return res.blob();
     },
+    getProjectAccess: (t, p) => request(ProjectAccessView, `/v1/tenants/${t}/projects/${p}/members`),
+    setProjectMember: (t, p, email, role) =>
+      request(ProjectAccessView, `/v1/tenants/${t}/projects/${p}/members`, { method: "PUT", body: JSON.stringify({ email, role }) }),
+    removeProjectMember: (t, p, u) => request(ProjectAccessView, `/v1/tenants/${t}/projects/${p}/members/${u}`, { method: "DELETE" }),
+    setProjectVisibility: (t, p, visibility) =>
+      request(ProjectAccessView, `/v1/tenants/${t}/projects/${p}/visibility`, { method: "PUT", body: JSON.stringify({ visibility }) }),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
     setAiPolicy: (t, policy) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`, { method: "PUT", body: JSON.stringify(policy) }),
     askCopilot: (t, p, question) =>

@@ -4,6 +4,7 @@ pub mod ai;
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod project_members;
 pub mod query;
 pub mod reports;
 mod routes;
@@ -78,6 +79,7 @@ pub fn app(state: AppState) -> Router {
         .merge(ai::router())
         .merge(stats::router())
         .merge(reports::router())
+        .merge(project_members::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,

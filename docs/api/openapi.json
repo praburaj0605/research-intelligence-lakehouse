@@ -1344,6 +1344,111 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/files/{file_id}/table": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "get_file_table",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "description": "Dataset file id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file's silver Iceberg table",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetTable"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or no table yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/projects/{project_id}/tables": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "list_tables",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetTable"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1718,6 +1823,84 @@
             "format": "uuid"
           },
           "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DatasetTable": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "project_id",
+          "dataset_file_id",
+          "catalog_namespace",
+          "table_name",
+          "snapshot_id",
+          "row_count",
+          "column_count",
+          "schema",
+          "job_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataset_file_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalog_namespace": {
+            "type": "string",
+            "description": "Iceberg namespace in the catalog."
+          },
+          "table_name": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "description": "Current Iceberg snapshot id, as a decimal string: Iceberg ids use the\nfull 64-bit range, beyond what JSON numbers keep exactly in browsers."
+          },
+          "row_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "column_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schema": {
+            "type": "object",
+            "description": "Iceberg schema (field ids, names, types).",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
             "type": "string",
             "format": "date-time"
           }

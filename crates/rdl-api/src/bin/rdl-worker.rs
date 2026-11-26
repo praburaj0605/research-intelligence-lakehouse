@@ -36,7 +36,23 @@ async fn main() -> anyhow::Result<()> {
         });
     }
     tracing::info!(scanner = scanner.name(), "malware scanning");
-    rdl_ingest::register(&mut worker, storage, scanner);
+    // US-6.2: silver Iceberg tables when a lake is configured (TD-019).
+    let lake = settings.lake.connect().await?;
+    match &lake {
+        Some(_) => tracing::info!(lake = ?settings.lake, "lake tables enabled"),
+        None => tracing::info!("lake disabled: ingestion stops at bronze"),
+    }
+    rdl_ingest::register_with(
+        &mut worker,
+        storage.clone(),
+        scanner,
+        rdl_ingest::IngestOptions {
+            tables: lake.is_some(),
+        },
+    );
+    if let Some(lake) = lake {
+        rdl_lake::job::register(&mut worker, storage, lake);
+    }
     tracing::info!(worker = %id, "rdl-worker started");
     let (tx, rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {

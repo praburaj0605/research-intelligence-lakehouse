@@ -8,6 +8,7 @@ import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
 
 API = os.environ.get("API", "http://localhost:8080")
 S3 = os.environ.get("S3", "http://localhost:9000")
+CATALOG = os.environ.get("CATALOG", "http://localhost:8181/catalog")
 
 
 def env_file(path=".env"):
@@ -125,6 +126,28 @@ def main():
     score = next((c for c in prof.get("columns", []) if c.get("name") == "score"), {})
     check(st == 200 and prof.get("row_count") == 3 and score.get("numeric", {}).get("max") == 91.5,
           f"worker profiled the file (status={st}, rows={prof.get('row_count')})")
+
+    # US-6.2: the worker writes a silver Iceberg table through Lakekeeper.
+    deadline = time.time() + 120
+    tbl = {}
+    while time.time() < deadline:
+        st, tbl = call("GET", f"/v1/tenants/{tid}/files/{fid}/table", tok)
+        if st == 200:
+            break
+        time.sleep(1)
+    check(st == 200 and tbl.get("row_count") == 3 and tbl.get("column_count") == 2,
+          f"worker wrote the Iceberg table (status={st}, rows={tbl.get('row_count')})")
+    check("location" not in tbl, "table response hides the storage location")
+    # Cross-check with the catalog itself (an external engine's view).
+    cfg = json.loads(urllib.request.urlopen(CATALOG + "/v1/config?warehouse=rdl", timeout=10).read())
+    prefix = cfg.get("overrides", {}).get("prefix") or cfg.get("defaults", {}).get("prefix")
+    meta = json.loads(urllib.request.urlopen(
+        f"{CATALOG}/v1/{prefix}/namespaces/{tbl['catalog_namespace']}/tables/{tbl['table_name']}", timeout=10).read())
+    check(str(meta["metadata"]["current-snapshot-id"]) == tbl.get("snapshot_id"),
+          "catalog's current snapshot matches the registry")
+    loc = meta["metadata"]["location"]
+    check(loc.startswith(f"s3://rdl-dev/tenants/{tid}/projects/{p['id']}/silver/tables/"),
+          f"table stored under the tenant's silver prefix ({loc})")
 
     # KI-016: the EICAR test file must be rejected by the malware scan. Built
     # reversed at run time so this script never trips antivirus on its own.

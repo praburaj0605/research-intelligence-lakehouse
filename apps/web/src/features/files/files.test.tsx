@@ -90,6 +90,44 @@ describe("files UI", () => {
     expect(screen.getByText(/2 rows · 0 duplicate rows · version 1/)).toBeInTheDocument();
   });
 
+  it("shows the lakehouse table once the table job has recorded it", async () => {
+    const { api, p } = await withProject();
+    await uploadFile(api, T1, p.id, new File(["x\n1\n"], "a.csv"));
+    const f = api.files[0]!;
+    Object.assign(f, { status: "ready", format: "csv", row_count: 1, column_count: 1 });
+    renderAt(`/projects/${p.id}/files/${f.id}`, api);
+    expect(await screen.findByText("Creating the table…")).toBeInTheDocument();
+    // A snapshot id beyond 2^53 must render exactly.
+    api.tables.set(f.id, {
+      id: crypto.randomUUID(),
+      project_id: p.id,
+      dataset_file_id: f.id,
+      catalog_namespace: "t_1__p_2",
+      table_name: "ds_3",
+      snapshot_id: "9007199254740993123",
+      row_count: 1234,
+      column_count: 1,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 3300));
+    });
+    expect(await screen.findByText("t_1__p_2.ds_3")).toBeInTheDocument();
+    expect(screen.getByText("9007199254740993123")).toBeInTheDocument();
+    expect(screen.getByText("1,234")).toBeInTheDocument();
+  }, 10000);
+
+  it("hides the lakehouse table for a file that is not ready", async () => {
+    const { api, p } = await withProject();
+    await uploadFile(api, T1, p.id, new File(["x\n1\n"], "a.csv"));
+    const f = api.files[0]!;
+    Object.assign(f, { status: "rejected", rejection_reason: "bad file" });
+    renderAt(`/projects/${p.id}/files/${f.id}`, api);
+    expect(await screen.findByText("bad file")).toBeInTheDocument();
+    expect(screen.queryByText("Lakehouse table")).not.toBeInTheDocument();
+  });
+
   it("polls a processing file until it is ready", async () => {
     const { api, p } = await withProject();
     await uploadFile(api, T1, p.id, new File(["x\n1\n"], "a.csv"));

@@ -38,6 +38,14 @@ export function FileDetailPage() {
     // Profiling runs right after ingestion; poll briefly until it appears.
     refetchInterval: (q) => (q.state.status === "error" ? 2000 : false),
   });
+  const table = useQuery({
+    queryKey: ["file-table", tenantId, fileId],
+    queryFn: () => api.getFileTable(tenantId, fileId),
+    enabled: ready,
+    retry: false,
+    // The table job follows ingestion; poll until it is recorded.
+    refetchInterval: (q) => (q.state.status === "error" ? 3000 : false),
+  });
 
   if (file.isPending) return <Loading label="Loading file…" />;
   if (file.isError) {
@@ -76,6 +84,30 @@ export function FileDetailPage() {
         {f.status === "rejected" && <Alert>{f.rejection_reason ?? "The file was rejected."}</Alert>}
         {f.status === "failed" && <Alert>Processing failed. Upload the file again or contact support.</Alert>}
       </Card>
+      {ready && (
+        <Card title="Lakehouse table">
+          {table.isPending && <Loading label="Loading the table…" />}
+          {table.isError && <Loading label="Creating the table…" />}
+          {table.data && (
+            <dl className="details">
+              <dt>Table</dt>
+              <dd>
+                <code className="hash">
+                  {table.data.catalog_namespace}.{table.data.table_name}
+                </code>
+              </dd>
+              <dt>Snapshot</dt>
+              <dd>
+                <code className="hash">{table.data.snapshot_id}</code>
+              </dd>
+              <dt>Rows</dt>
+              <dd>{table.data.row_count.toLocaleString()}</dd>
+              <dt>Columns</dt>
+              <dd>{table.data.column_count}</dd>
+            </dl>
+          )}
+        </Card>
+      )}
       {ready && (
         <section className="stack" aria-labelledby="profile-h">
           <h2 id="profile-h" className="section-title">

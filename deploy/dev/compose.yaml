@@ -43,6 +43,55 @@ services:
         for i in $$(seq 1 60); do aws --endpoint-url http://rustfs:9000 s3 ls >/dev/null 2>&1 && break; sleep 1; done
         aws --endpoint-url http://rustfs:9000 s3 mb s3://rdl-dev || true
 
+  # Iceberg REST catalog (TD-019). Pinned by digest; bump deliberately and
+  # rerun the DG-1 spike workflow.
+  lakekeeper-migrate:
+    image: &lakekeeper quay.io/lakekeeper/catalog@sha256:22dcb6044c106a962c242b70051bd226bd50c9134c763121d8713c37fe9a70ec
+    command: ["migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment: &lakekeeper-env
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgres://lakekeeper:lakekeeper_dev@postgres:5432/lakekeeper
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?set in .env}
+      LAKEKEEPER__METRICS__PORT: "9100"
+
+  lakekeeper:
+    image: *lakekeeper
+    command: ["serve"]
+    depends_on:
+      lakekeeper-migrate: { condition: service_completed_successfully }
+    environment: *lakekeeper-env
+    ports: ["8181:8181"]
+
+  # Bootstraps the catalog once and creates the `rdl` warehouse on the RustFS
+  # bucket root, so tables live under the tenant prefixes (tenants/{t}/...).
+  # STS on: clients only ever get per-table vended credentials.
+  lakekeeper-init:
+    image: curlimages/curl:8.14.1
+    depends_on:
+      lakekeeper: { condition: service_started }
+      rustfs-init: { condition: service_completed_successfully }
+    environment:
+      AK: ${RUSTFS_ACCESS_KEY}
+      SK: ${RUSTFS_SECRET_KEY}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        L=http://lakekeeper:8181
+        for i in $$(seq 1 90); do curl -fs $$L/health >/dev/null && break; sleep 1; done
+        curl -sS -X POST $$L/management/v1/bootstrap -H 'Content-Type: application/json' -d '{"accept-terms-of-use": true}' || true
+        if curl -fsS "$$L/management/v1/warehouse" | grep -q '"name":"rdl"'; then echo "warehouse rdl exists"; exit 0; fi
+        curl -fsS -X POST $$L/management/v1/warehouse -H 'Content-Type: application/json' -d '{
+          "warehouse-name": "rdl",
+          "storage-credential": {"type": "s3", "credential-type": "access-key",
+            "aws-access-key-id": "'"$$AK"'", "aws-secret-access-key": "'"$$SK"'"},
+          "storage-profile": {"type": "s3", "bucket": "rdl-dev", "region": "us-east-1",
+            "endpoint": "http://rustfs:9000", "flavor": "s3-compat", "path-style-access": true,
+            "sts-enabled": true},
+          "delete-profile": {"type": "hard"}}'
+        echo; echo "warehouse rdl created"
+
   # Malware scanning (KI-016). First start downloads signatures (~1-2 min).
   clamav:
     image: clamav/clamav:1.4
@@ -85,12 +134,18 @@ services:
     depends_on:
       api: { condition: service_started }
       clamav: { condition: service_healthy }
+      lakekeeper-init: { condition: service_completed_successfully }
     environment:
       <<: *rdl-env
       RDL_DATABASE_URL: postgres://rdl_ingest:rdl_ingest_dev@postgres:5432/rdl
       RDL_RUN_MIGRATIONS: "false"
       RDL_SCANNER__MODE: clamd
       RDL_SCANNER__CLAMD_ADDR: clamav:3310
+      # US-6.2: silver Iceberg tables through Lakekeeper, vended credentials only.
+      RDL_LAKE__CATALOG: rest
+      RDL_LAKE__URI: http://lakekeeper:8181/catalog
+      RDL_LAKE__WAREHOUSE: rdl
+      RDL_LAKE__TABLE_ROOT: s3://rdl-dev
 
 volumes:
   pgdata:

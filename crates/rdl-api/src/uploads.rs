@@ -66,6 +66,14 @@ pub fn router() -> Router<AppState> {
             "/v1/tenants/{tenant_id}/files/{file_id}/profile",
             get(get_profile),
         )
+        .route(
+            "/v1/tenants/{tenant_id}/files/{file_id}/table",
+            get(get_file_table),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/tables",
+            get(list_tables),
+        )
 }
 
 fn staging_key(scope: &TenantScope, s: &UploadSession, n: i32) -> ApiResult<ObjectKey> {
@@ -332,4 +340,32 @@ pub async fn get_profile(
 ) -> ApiResult<Json<DatasetProfile>> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
     Ok(Json(s.db.latest_profile(&scope, file_id).await?))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/files/{file_id}/table", tag = "tables",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("file_id" = Uuid, Path, description = "Dataset file id")),
+    responses((status = 200, description = "The file's silver Iceberg table", body = rdl_db::DatasetTable), (status = 404, description = "No such file, or no table yet", body = crate::error::ErrorBody)))]
+pub async fn get_file_table(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, file_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<rdl_db::DatasetTable>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    Ok(Json(s.db.file_table(&scope, file_id).await?))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/projects/{project_id}/tables", tag = "tables",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    responses((status = 200, body = [rdl_db::DatasetTable]), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn list_tables(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Vec<rdl_db::DatasetTable>>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    s.db.get_project(&scope, ProjectId(project_id)).await?;
+    Ok(Json(
+        s.db.list_dataset_tables(&scope, ProjectId(project_id))
+            .await?,
+    ))
 }

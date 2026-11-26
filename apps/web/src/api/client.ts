@@ -5,6 +5,7 @@ import {
   CompletedUpload,
   DatasetFile,
   DatasetProfile,
+  DatasetTable,
   Me,
   Project,
   UploadSessionResponse,
@@ -33,6 +34,7 @@ export interface ApiClient {
   listFiles(tenantId: string, projectId: string): Promise<DatasetFile[]>;
   getFile(tenantId: string, fileId: string): Promise<DatasetFile>;
   getProfile(tenantId: string, fileId: string): Promise<DatasetProfile>;
+  getFileTable(tenantId: string, fileId: string): Promise<DatasetTable>;
   createProject(
     tenantId: string,
     workspaceId: string,
@@ -85,6 +87,7 @@ export function createApiClient(
     listFiles: (t, p) => request(z.array(DatasetFile), `/v1/tenants/${t}/projects/${p}/files`),
     getFile: (t, f) => request(DatasetFile, `/v1/tenants/${t}/files/${f}`),
     getProfile: (t, f) => request(DatasetProfile, `/v1/tenants/${t}/files/${f}/profile`),
+    getFileTable: (t, f) => request(DatasetTable, `/v1/tenants/${t}/files/${f}/table`),
     createProject: (t, w, body) =>
       request(Project, `/v1/tenants/${t}/workspaces/${w}/projects`, {
         method: "POST",

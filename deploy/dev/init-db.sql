@@ -7,3 +7,6 @@ CREATE ROLE rdl_worker NOLOGIN NOBYPASSRLS;
 CREATE ROLE rdl_api LOGIN PASSWORD 'rdl_api_dev' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app;
 CREATE ROLE rdl_ingest LOGIN PASSWORD 'rdl_ingest_dev' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app, rdl_worker;
 CREATE DATABASE rdl;
+-- Iceberg REST catalog (Lakekeeper, TD-019): its own database and owner.
+CREATE ROLE lakekeeper LOGIN PASSWORD 'lakekeeper_dev' NOSUPERUSER;
+CREATE DATABASE lakekeeper OWNER lakekeeper;

@@ -9,6 +9,7 @@ import type {
   CompletedUpload,
   DatasetFile,
   DatasetProfile,
+  DatasetTable,
   Job,
   Me,
   Project,
@@ -35,6 +36,7 @@ export type ContractChecks = [
   Assert<Satisfies<S["UploadSessionResponse"], UploadSessionResponse>>,
   Assert<Satisfies<S["CompletedUpload"], CompletedUpload>>,
   Assert<Satisfies<Omit<S["DatasetProfile"], "columns">, Omit<DatasetProfile, "columns">>>,
+  Assert<Satisfies<S["DatasetTable"], DatasetTable>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

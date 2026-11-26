@@ -560,3 +560,95 @@ async fn profile_endpoint_returns_the_latest_profile_for_members_only() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn table_endpoints_return_the_files_iceberg_table_for_members_only() {
+    let (s, t) = common::state_and_db(dev_auth()).await;
+    let (tok, tid, pid) = setup(&s, "tabby").await;
+    let csv = b"x,y\n1,a\n2,b\n3,c\n".to_vec();
+    let (_, sess) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/uploads"),
+        Some(&tok),
+        Some(json!({"file_name":"t.csv","size": csv.len()})),
+    )
+    .await;
+    let uid = sess["session"]["id"].as_str().unwrap().to_string();
+    put_bytes(
+        &s,
+        &format!("/v1/tenants/{tid}/uploads/{uid}/parts/1"),
+        &tok,
+        csv,
+    )
+    .await;
+    let (_, done) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/uploads/{uid}/complete"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let fid = done["file"]["id"].as_str().unwrap().to_string();
+    let file_uri = format!("/v1/tenants/{tid}/files/{fid}/table");
+    let list_uri = format!("/v1/tenants/{tid}/projects/{pid}/tables");
+    assert_eq!(
+        call(&s, "GET", &file_uri, Some(&tok), None).await.0,
+        StatusCode::NOT_FOUND,
+        "no table yet"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let lake = rdl_lake::LakeSettings::Memory {
+        root: dir.path().to_path_buf(),
+    }
+    .connect()
+    .await
+    .unwrap()
+    .unwrap();
+    let mut w = rdl_jobs::Worker::new(t.worker.clone(), rdl_jobs::WorkerConfig::new("t"));
+    rdl_ingest::register_with(
+        &mut w,
+        s.storage.clone(),
+        std::sync::Arc::new(rdl_ingest::scan::DisabledScanner),
+        rdl_ingest::IngestOptions { tables: true },
+    );
+    rdl_lake::job::register(&mut w, s.storage.clone(), lake);
+    while w.run_once().await.unwrap().is_some() {}
+
+    let (st, tbl) = call(&s, "GET", &file_uri, Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK, "{tbl}");
+    assert_eq!(
+        (tbl["row_count"].as_i64(), tbl["column_count"].as_i64()),
+        (Some(3), Some(2))
+    );
+    assert_eq!(tbl["dataset_file_id"], fid.as_str());
+    assert!(tbl["table_name"].as_str().unwrap().starts_with("ds_"));
+    assert!(
+        tbl["snapshot_id"].as_str().unwrap().parse::<i64>().is_ok(),
+        "snapshot id is a decimal string"
+    );
+    assert!(
+        tbl.get("location").is_none(),
+        "storage location is internal"
+    );
+    assert!(
+        !tbl.to_string().contains("tenants/"),
+        "no storage paths in the response"
+    );
+    let (st, list) = call(&s, "GET", &list_uri, Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list.as_array().unwrap().len(), 1);
+
+    let other = token("mallory-t");
+    call(&s, "GET", "/v1/me", Some(&other), None).await;
+    assert_eq!(
+        call(&s, "GET", &file_uri, Some(&other), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&s, "GET", &list_uri, Some(&other), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

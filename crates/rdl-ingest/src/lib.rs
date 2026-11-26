@@ -29,18 +29,63 @@ use uuid::Uuid;
 
 pub const KIND: &str = "ingest.file";
 pub const PROFILE_KIND: &str = "profile.file";
+/// Job kind of the silver-table writer (`rdl-lake`); queued only when the
+/// lake is enabled.
+pub const TABLE_KIND: &str = "lake.table";
 const READ_CHUNK: usize = 8 * 1024 * 1024;
 
+/// Ingestion options.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct IngestOptions {
+    /// Queue a `lake.table` job for every ready file (US-6.2).
+    pub tables: bool,
+}
+
 pub fn register(worker: &mut Worker, storage: Storage, scanner: Arc<dyn scan::Scanner>) {
+    register_with(worker, storage, scanner, IngestOptions::default());
+}
+
+pub fn register_with(
+    worker: &mut Worker,
+    storage: Storage,
+    scanner: Arc<dyn scan::Scanner>,
+    opts: IngestOptions,
+) {
     let st = storage.clone();
     worker.register(KIND, move |ctx| {
         let (storage, scanner) = (st.clone(), scanner.clone());
-        async move { ingest(ctx, storage, scanner).await }
+        async move { ingest(ctx, storage, scanner, opts).await }
     });
     worker.register(PROFILE_KIND, move |ctx| {
         let storage = storage.clone();
         async move { profile_file(ctx, storage).await }
     });
+}
+
+/// Queue the follow-up jobs of a ready file. Deterministic keys: at most one
+/// automatic job of each kind per file, however often ingestion is re-run.
+async fn enqueue_followups(
+    ctx: &JobContext,
+    file: &DatasetFile,
+    opts: IngestOptions,
+) -> Result<(), JobError> {
+    enqueue_profile(ctx, file).await?;
+    if opts.tables {
+        ctx.db
+            .enqueue_job(
+                &ctx.scope,
+                rdl_db::NewJob {
+                    kind: TABLE_KIND.into(),
+                    idempotency_key: format!("table:{}", file.id),
+                    project_id: Some(ProjectId(file.project_id)),
+                    payload: serde_json::json!({ "dataset_file_id": file.id }),
+                    max_attempts: 5,
+                },
+            )
+            .await
+            .map_err(retry("could not queue the table job"))?;
+    }
+    Ok(())
 }
 
 /// Enqueue profiling for a ready file. Deterministic key: at most one
@@ -244,6 +289,7 @@ pub async fn ingest(
     ctx: JobContext,
     storage: Storage,
     scanner: Arc<dyn scan::Scanner>,
+    opts: IngestOptions,
 ) -> Result<serde_json::Value, JobError> {
     let file_id = ctx.job.payload["dataset_file_id"]
         .as_str()
@@ -258,8 +304,8 @@ pub async fn ingest(
     };
     if matches!(file.status.as_str(), "ready" | "rejected") {
         if file.status == "ready" {
-            // A re-run after a crash between "ready" and queueing the profile.
-            enqueue_profile(&ctx, &file).await?;
+            // A re-run after a crash between "ready" and queueing follow-ups.
+            enqueue_followups(&ctx, &file, opts).await?;
         }
         return Ok(serde_json::json!({ "dataset_file_id": file.id, "status": file.status }));
     }
@@ -419,7 +465,7 @@ pub async fn ingest(
         .mark_file_ready(&ctx.scope, file.id, &result)
         .await
         .map_err(retry("could not mark the file ready"))?;
-    enqueue_profile(&ctx, &file).await?;
+    enqueue_followups(&ctx, &file, opts).await?;
     // KI-018: the original now lives in raw/, so drop the quarantine copy.
     // Best effort: a leftover copy is harmless and is retried by retention.
     // (Rejected and infected files stay quarantined for review.)

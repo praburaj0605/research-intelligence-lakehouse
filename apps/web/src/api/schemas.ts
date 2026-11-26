@@ -129,3 +129,18 @@ export const DatasetProfile = z.object({
   created_at: z.string(),
 });
 export type DatasetProfile = z.infer<typeof DatasetProfile>;
+
+export const DatasetTable = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  dataset_file_id: z.string().uuid(),
+  catalog_namespace: z.string(),
+  table_name: z.string(),
+  /** 64-bit Iceberg id, kept as a string (exceeds JS number precision). */
+  snapshot_id: z.string().regex(/^-?\d+$/),
+  row_count: z.number(),
+  column_count: z.number(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type DatasetTable = z.infer<typeof DatasetTable>;

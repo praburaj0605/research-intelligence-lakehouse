@@ -152,6 +152,8 @@ pub struct Settings {
     pub auth: AuthSettings,
     pub storage: StorageSettings,
     pub scanner: ScannerSettings,
+    /// Iceberg lake (US-6.2, TD-019). `RDL_LAKE__CATALOG=rest|memory|disabled`.
+    pub lake: rdl_lake::LakeSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
@@ -219,6 +221,7 @@ struct Raw {
     auth: AuthSettings,
     storage: StorageSettings,
     scanner: ScannerSettings,
+    lake: rdl_lake::LakeSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -249,6 +252,7 @@ impl Settings {
             .set_default("storage.max_upload_bytes", 2_147_483_648_u64)?
             .set_default("scanner.mode", "disabled")?
             .set_default("scanner.timeout_secs", 300)?
+            .set_default("lake.catalog", "disabled")?
             .add_source(config::File::with_name("config/api").required(false))
             .add_source(
                 config::Environment::with_prefix("RDL")
@@ -270,6 +274,7 @@ impl Settings {
             auth: r.auth,
             storage: r.storage,
             scanner: r.scanner,
+            lake: r.lake,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -335,6 +340,11 @@ impl Settings {
             if self.storage.s3_allow_http {
                 anyhow::bail!("storage.s3_allow_http is not allowed outside dev/test");
             }
+            if !self.lake.is_production_grade() {
+                anyhow::bail!(
+                    "lake.catalog must be rest outside dev/test (TD-019: Lakekeeper with vended credentials)"
+                );
+            }
             if self.scanner.mode != ScannerMode::Clamd {
                 anyhow::bail!(
                     "scanner.mode must be clamd outside dev/test (KI-016: uploads must be malware-scanned)"
@@ -375,6 +385,7 @@ mod tests {
                 clamd_addr: None,
                 timeout_secs: 5,
             },
+            lake: Default::default(),
             log_json: false,
             otel_enabled: false,
             request_timeout_secs: 1,
@@ -393,6 +404,10 @@ mod tests {
             std::env::set_var("RDL_AUTH__AUDIENCE", "aud-x");
             std::env::set_var("RDL_DB_MAX_CONNECTIONS", "7");
             std::env::set_var("RDL_AUTH__ALGORITHMS", "RS256,ES384");
+            std::env::set_var("RDL_LAKE__CATALOG", "rest");
+            std::env::set_var("RDL_LAKE__URI", "http://lakekeeper:8181/catalog");
+            std::env::set_var("RDL_LAKE__WAREHOUSE", "rdl");
+            std::env::set_var("RDL_LAKE__TABLE_ROOT", "s3://rdl");
         }
         let s = Settings::load().unwrap();
         assert_eq!(s.database_url, "postgres://x@y/z");
@@ -402,6 +417,17 @@ mod tests {
         assert_eq!(s.env, Environment::Dev);
         assert_eq!(s.db_max_connections, 7);
         assert_eq!(s.auth.algorithms, vec!["RS256", "ES384"]);
+        assert_eq!(
+            s.lake,
+            rdl_lake::LakeSettings::Rest {
+                uri: "http://lakekeeper:8181/catalog".into(),
+                warehouse: "rdl".into(),
+                table_root: Some("s3://rdl".into()),
+                token: None,
+                credential: None,
+                oauth2_server_uri: None,
+            }
+        );
         assert!(
             !format!("{:?}", s.auth).contains("sssss"),
             "secret must be redacted"
@@ -432,7 +458,27 @@ mod tests {
         s.storage.backend = StorageBackend::S3;
         assert!(s.validate().is_err(), "unscanned uploads in production");
         s.scanner.mode = ScannerMode::Clamd;
+        assert!(s.validate().is_err(), "no lake catalog in production");
+        s.lake = rdl_lake::LakeSettings::Memory {
+            root: "/tmp/x".into(),
+        };
+        assert!(
+            s.validate().is_err(),
+            "in-memory lake catalog in production"
+        );
+        s.lake = rdl_lake::LakeSettings::Rest {
+            uri: "https://lakekeeper/catalog".into(),
+            warehouse: "rdl".into(),
+            table_root: None,
+            token: None,
+            credential: Some("client:secret-value".into()),
+            oauth2_server_uri: None,
+        };
         s.validate().expect("valid production config");
+        assert!(
+            !format!("{:?}", s.lake).contains("secret-value"),
+            "catalog credential redacted"
+        );
         s.storage.s3_allow_http = true;
         assert!(s.validate().is_err(), "plain-http S3 in production");
         s.storage.s3_allow_http = false;

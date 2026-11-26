@@ -25,6 +25,7 @@ pub fn settings(auth: AuthSettings) -> Settings {
             clamd_addr: None,
             timeout_secs: 5,
         },
+        lake: Default::default(),
         log_json: false,
         otel_enabled: false,
         request_timeout_secs: 10,

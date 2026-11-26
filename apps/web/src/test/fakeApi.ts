@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AuditRecord, DatasetFile, DatasetProfile, Me, Project, Workspace } from "../api/schemas";
+import type { AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, Workspace } from "../api/schemas";
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
@@ -11,6 +11,7 @@ export interface FakeExtras {
   projects: Project[];
   files: DatasetFile[];
   profiles: Map<string, DatasetProfile>;
+  tables: Map<string, DatasetTable>;
   parts: Map<string, Map<number, number>>;
   putCalls: number;
 }
@@ -47,6 +48,7 @@ export function fakeApi(
     projects,
     files: [] as DatasetFile[],
     profiles: new Map<string, DatasetProfile>(),
+    tables: new Map<string, DatasetTable>(),
     parts: new Map<string, Map<number, number>>(),
     putCalls: 0,
   };
@@ -119,6 +121,11 @@ export function fakeApi(
       const p = extras.profiles.get(id);
       if (!p) throw new ApiError(404, "not_found", "Resource not found.");
       return p;
+    },
+    getFileTable: async (_t: string, id: string) => {
+      const t = extras.tables.get(id);
+      if (!t) throw new ApiError(404, "not_found", "Resource not found.");
+      return t;
     },
     createProject: async (t: string, w: string, body: { title: string; description?: string; domain?: string; questions?: string[]; tags?: string[] }) => {
       const p: Project = {

@@ -358,7 +358,7 @@ async fn cancel_job(
           list_projects, create_project, get_project, list_audit, list_jobs, get_job, cancel_job,
           crate::uploads::create_upload, crate::uploads::put_part, crate::uploads::complete_upload,
           crate::uploads::abort_upload, crate::uploads::list_files, crate::uploads::get_file,
-          crate::uploads::get_profile),
+          crate::uploads::get_profile, crate::uploads::get_file_table, crate::uploads::list_tables),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

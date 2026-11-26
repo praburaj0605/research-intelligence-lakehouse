@@ -1,0 +1,43 @@
+[package]
+name = "rdl-lake"
+description = "Iceberg lakehouse tables (TD-018/019): catalog connection, tenant-scoped namespaces, bronze Parquet to silver Iceberg tables."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The only crate that depends on iceberg 0.11 and its Arrow/Parquet 58 line
+# (TD-018). Other crates exchange object paths with it, never Arrow types.
+[dependencies]
+rdl-core.workspace = true
+rdl-db.workspace = true
+rdl-jobs.workspace = true
+rdl-storage = { path = "../rdl-storage" }
+tempfile = "3.27.0"
+iceberg = "=0.11.0"
+iceberg-catalog-rest = "=0.11.0"
+iceberg-catalog-sql = { version = "=0.11.0", optional = true }
+iceberg-storage-opendal = { version = "=0.11.0", features = ["opendal-s3"] }
+arrow = { version = "58.4.2", default-features = false, features = ["prettyprint"] }
+parquet = { version = "58.4.2", default-features = false, features = ["arrow", "async", "zstd"] }
+futures = "0.3.34"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[features]
+# SQL catalog fallback (TD-019); off by default to keep sqlx 0.8 out of builds.
+sql-catalog = ["dep:iceberg-catalog-sql"]
+
+[dev-dependencies]
+rdl-db = { path = "../rdl-db", features = ["testing"] }
+rdl-ingest = { path = "../rdl-ingest" }
+bytes = "1.12.2"
+sqlx.workspace = true
+reqwest.workspace = true
+object_store = { version = "0.14.2", features = ["aws"] }
+
+[lints]
+workspace = true

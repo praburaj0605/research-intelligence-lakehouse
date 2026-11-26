@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, ClassificationView, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, ClassificationView, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -25,6 +25,9 @@ export interface FakeExtras {
   reports: Report[];
   access: ProjectAccessView;
   canClassify: boolean;
+  quotas: TenantQuotas;
+  sso: SsoMapping;
+  settingsForbidden: boolean;
   downloads: string[];
   runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
@@ -74,6 +77,9 @@ export function fakeApi(
     reports: [] as Report[],
     access: { visibility: "tenant", my_role: null, can_manage: true, members: [] } as ProjectAccessView,
     canClassify: true,
+    quotas: { queries_per_day: null, max_concurrent_queries: null, max_interactive_rows: null, max_job_rows: null, query_memory_mb: null, allow_export: true, archive_retention_days: null } as TenantQuotas,
+    sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
+    settingsForbidden: false,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
@@ -286,6 +292,21 @@ export function fakeApi(
       if (confirm !== p.title) throw new ApiError(422, "invalid", "Type the project's exact title to confirm deletion.");
       p.deletion_requested_at = new Date().toISOString();
       return { job_id: crypto.randomUUID() };
+    },
+    getQuotas: async () => ({ ...extras.quotas }),
+    setQuotas: async (_t: string, q: TenantQuotas) => {
+      if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      extras.quotas = { ...q };
+      return { ...q };
+    },
+    getSso: async () => {
+      if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      return structuredClone(extras.sso);
+    },
+    setSso: async (_t: string, m: SsoMapping) => {
+      if (m.email_domains.length > 0 && !m.domain_role) throw new ApiError(422, "invalid", "set domain_role for the email domains");
+      extras.sso = structuredClone(m);
+      return structuredClone(m);
     },
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {

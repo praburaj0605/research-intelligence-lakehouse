@@ -269,7 +269,7 @@ impl Db {
                 .execute(&mut *tx)
                 .await?;
             let added = sqlx::query(
-                "INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+                "INSERT INTO memberships (tenant_id, user_id, role, source) VALUES ($1, $2, $3, 'invitation') ON CONFLICT DO NOTHING",
             )
             .bind(tenant)
             .bind(user.as_uuid())

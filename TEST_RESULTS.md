@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 5, 2026-11-27: SSO role mapping
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-db --lib sso` | most privileged group wins; single-string claim; domain needs a verified email; validation (no platform_admin, no admin domains, claim syntax, domain normalization) |
+| API | `cargo test -p rdl-api --test sso` | invalid mapping 422; a non-admin cannot edit (403); groups join → role change → removal on sign-in; verified domain → read_only; an invited member and the creator are never changed; disabled mapping changes nothing; all changes audited |
+| Mutation | the source guard removed | test FAILED (an invited member's role changed), as expected; restored |
+| Workspace | fmt, clippy, `cargo test --workspace --locked` | clean; **163 passed / 0 failed** |
+| Web | typecheck, lint, test | pass; **49 tests** (2 new settings tests: retention, downloads, SSO mapping with a server validation message; non-admin message) |
+
 ## Session 5, 2026-11-27: archive, erasure, retention
 | Suite | Command | Result |
 |---|---|---|

@@ -116,6 +116,13 @@ async fn me(State(s): State<AppState>, u: AuthUser) -> ApiResult<Json<MeResponse
     if let Some(email) = u.verified_email.as_deref() {
         s.db.accept_invitations(u.user_id, email, None).await?;
     }
+    // US-10.4: institutional role mapping from the identity provider's claims.
+    let sync =
+        s.db.sso_sync(u.user_id, &u.extra_claims, u.verified_email.as_deref())
+            .await?;
+    if sync != rdl_db::SsoSync::default() {
+        tracing::info!(user = %u.user_id.as_uuid(), joined = sync.joined, changed = sync.changed, removed = sync.removed, "SSO memberships synced");
+    }
     let personal = s.db.ensure_personal_tenant(u.user_id).await?;
     let tenants = s.db.list_my_tenants(u.user_id).await?;
     Ok(Json(MeResponse {
@@ -371,7 +378,7 @@ async fn cancel_job(
           crate::reports::create_report, crate::reports::list_reports, crate::reports::get_report, crate::reports::update_report,
           crate::reports::report_document, crate::reports::finalize_report, crate::reports::export_report,
           crate::project_members::list_members, crate::project_members::set_member, crate::project_members::remove_member,
-          crate::project_members::set_visibility, crate::project_members::archive_project, crate::project_members::restore_project, crate::project_members::delete_project, crate::uploads::get_classification, crate::uploads::set_classification),
+          crate::project_members::set_visibility, crate::project_members::archive_project, crate::project_members::restore_project, crate::project_members::delete_project, crate::settings::get_sso, crate::settings::set_sso, crate::uploads::get_classification, crate::uploads::set_classification),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

@@ -20,6 +20,8 @@ import type {
   Report,
   ProjectAccessView,
   ClassificationView,
+  TenantQuotas,
+  SsoMapping,
   ResultPage,
   ExplainResponse,
   Job,
@@ -72,6 +74,11 @@ export type ContractChecks = [
   Assert<Satisfies<Omit<S["ProjectMember"], "role">, Omit<ProjectAccessView["members"][number], "role">>>,
   Assert<Satisfies<Omit<S["ClassificationView"], "table" | "suggested_sensitivity">, Omit<ClassificationView, "table" | "suggested_sensitivity">>>,
   Assert<Satisfies<Parameters<ApiClient["setClassification"]>[2], S["SetClassification"]>>,
+  Assert<Satisfies<Omit<S["TenantQuotas"], "allow_export">, Omit<TenantQuotas, "allow_export">>>,
+  Assert<Satisfies<TenantQuotas, S["TenantQuotas"]>>,
+  // Roles are narrowed to the grantable set.
+  Assert<Satisfies<Omit<S["SsoMapping"], "group_roles" | "domain_role">, Omit<SsoMapping, "group_roles" | "domain_role">>>,
+  Assert<Satisfies<SsoMapping, S["SsoMapping"]>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

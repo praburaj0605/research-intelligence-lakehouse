@@ -246,3 +246,15 @@ _2026-11-27_
 - **Retention.** `tenant_quotas.archive_retention_days` (1–36,500; null = keep) is set with the existing quotas endpoint. A worker sweep every 6 hours calls `app_projects_due_for_deletion` and queues deletion in the name of whoever archived each project. That function is SECURITY DEFINER under `rdl_policy`, executable only by the worker role, and returns ids only. If that user has left the tenant, the project is skipped with a warning and an admin must delete it.
 - **Deletion lag.** On the REST catalog (Lakekeeper), a purge may be soft-deleted per warehouse settings before files go (KI-029). Object-store versioning and backups keep copies for their own retention. Document both in the institutional runbook.
 Accepted.
+
+## TD-033: Institutional SSO role mapping (US-10.4)
+_2026-11-27_
+- **Scope.** A deployment trusts one OIDC issuer (ID-004). Institutions that need their own IdP get a dedicated deployment (US-10.5). Within that issuer, each tenant maps identity to membership (migration 0021, `tenant_sso`): the claim holding groups (a dotted path, e.g. `realm_access.roles` for Keycloak; an array or a single string), group→role rules, verified email domains with a default non-admin role, and whether to deprovision. Only tenant admins (`TenantManageSettings`) read or change it; changes are audited `tenant_sso.update`.
+- **At sign-in** (`GET /v1/me`), every enabled mapping is applied to the user's claims, which are now kept beyond the standard ones:
+  - the most privileged matching group decides the role; otherwise a verified email domain, never an unverified one;
+  - a match with no membership joins (`source = 'sso'`); a changed match updates an SSO membership; no match with deprovisioning removes an SSO membership.
+
+  Memberships made by hand or by invitation (`source` manual or invitation) are never changed or removed, and the last tenant admin is never demoted or removed. Every change is audited in that tenant (`membership.sso_join`, `membership.sso_role` and `membership.sso_remove`). Mappings are read through a SECURITY DEFINER function (`app_sso_configs`) under `rdl_policy`, because the user is not yet a member.
+- **Limits.** Changes apply at the next sign-in, not mid-session (SCIM is not built). `platform_admin` cannot be granted, and a whole email domain cannot be made admin.
+- **Web.** A Workspace settings page for admins covers the AI copilot policy, downloads and archive retention, and the SSO mapping.
+Accepted.

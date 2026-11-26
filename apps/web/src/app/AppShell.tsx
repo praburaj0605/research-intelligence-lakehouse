@@ -36,6 +36,7 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
         <NavLink to="/projects">Projects</NavLink>
         <NavLink to="/search">Find datasets</NavLink>
         <NavLink to="/audit">Audit log</NavLink>
+        <NavLink to="/settings">Settings</NavLink>
       </nav>
       <div className="shell-actions">
         {me.tenants.length > 1 && (

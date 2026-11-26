@@ -1,0 +1,53 @@
+import { QueryClient } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "../../App";
+import { fakeApi } from "../../test/fakeApi";
+
+afterEach(() => window.history.replaceState(null, "", "/"));
+
+function open(api: ReturnType<typeof fakeApi>) {
+  window.history.replaceState(null, "", "/settings");
+  render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+}
+
+describe("Workspace settings", () => {
+  it("sets retention, downloads and an SSO group mapping", async () => {
+    const api = fakeApi();
+    open(api);
+    await userEvent.type(await screen.findByLabelText("Delete archived projects after (days; blank = keep)"), "365");
+    await userEvent.click(screen.getByLabelText(/Allow downloading data/));
+    await userEvent.click(screen.getByRole("button", { name: "Save data settings" }));
+    expect(await within(screen.getByRole("form", { name: "Downloads and retention" })).findByText("Saved.")).toBeInTheDocument();
+    expect([api.quotas.archive_retention_days, api.quotas.allow_export]).toEqual([365, false]);
+
+    const sso = screen.getByRole("form", { name: "Single sign-on role mapping" });
+    await userEvent.click(within(sso).getByLabelText("Use this mapping"));
+    await userEvent.clear(within(sso).getByLabelText("Group claim"));
+    await userEvent.type(within(sso).getByLabelText("Group claim"), "realm_access.roles");
+    await userEvent.click(within(sso).getByRole("button", { name: "Add a group" }));
+    await userEvent.type(within(sso).getByLabelText("Group 1"), "lab-stewards");
+    await userEvent.selectOptions(within(sso).getByLabelText("Role for group 1"), "data_steward");
+    await userEvent.type(within(sso).getByLabelText("Email domains (comma-separated)"), "uni.edu");
+    // Domains need a role: the server's message is shown.
+    await userEvent.click(within(sso).getByRole("button", { name: "Save sign-on mapping" }));
+    expect(await within(sso).findByText("set domain_role for the email domains")).toBeInTheDocument();
+    expect(within(sso).getByLabelText("Role for these domains")).not.toHaveTextContent("Workspace admin");
+    await userEvent.selectOptions(within(sso).getByLabelText("Role for these domains"), "read_only");
+    await userEvent.click(within(sso).getByRole("button", { name: "Save sign-on mapping" }));
+    expect(await within(sso).findByText("Saved.")).toBeInTheDocument();
+    expect(api.sso).toEqual({
+      enabled: true, group_claim: "realm_access.roles", group_roles: [{ group: "lab-stewards", role: "data_steward" }],
+      email_domains: ["uni.edu"], domain_role: "read_only", deprovision: true,
+    });
+  });
+
+  it("tells non-admins the settings are for admins", async () => {
+    const api = fakeApi();
+    api.settingsForbidden = true;
+    open(api);
+    expect(await screen.findByText("Only workspace admins can view and change these settings.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Downloads and retention" })).toBeNull();
+  });
+});

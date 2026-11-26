@@ -429,3 +429,26 @@ export const ClassificationView = z.object({
   can_classify: z.boolean(),
 });
 export type ClassificationView = z.infer<typeof ClassificationView>;
+
+export const TenantQuotas = z.object({
+  queries_per_day: z.number().nullable(),
+  max_concurrent_queries: z.number().nullable(),
+  max_interactive_rows: z.number().nullable(),
+  max_job_rows: z.number().nullable(),
+  query_memory_mb: z.number().nullable(),
+  allow_export: z.boolean(),
+  archive_retention_days: z.number().nullable().catch(null),
+});
+export type TenantQuotas = z.infer<typeof TenantQuotas>;
+
+export const SsoRole = z.enum(["tenant_admin", "workspace_owner", "project_owner", "researcher", "data_steward", "collaborator", "auditor", "read_only"]);
+export type SsoRole = z.infer<typeof SsoRole>;
+export const SsoMapping = z.object({
+  enabled: z.boolean(),
+  group_claim: z.string(),
+  group_roles: z.array(z.object({ group: z.string(), role: SsoRole })),
+  email_domains: z.array(z.string()),
+  domain_role: SsoRole.nullable(),
+  deprovision: z.boolean(),
+});
+export type SsoMapping = z.infer<typeof SsoMapping>;

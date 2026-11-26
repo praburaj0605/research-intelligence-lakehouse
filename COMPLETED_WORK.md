@@ -1,6 +1,14 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-10.4: SSO role mapping (TD-033)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Data | `migrations/0021_sso_mapping.sql` (tenant_sso, memberships.source, `app_sso_configs`) | API test |
+| Logic | `rdl-db/src/sso.rs` (validate, `role_for`, `groups_in`, `sso_sync`) | unit + API tests, mutation |
+| API | claims kept in `AuthUser.extra_claims`; sync in `GET /v1/me`; `GET/PUT /v1/tenants/{id}/sso` (`settings.rs`) | API test |
+| Web | `features/settings/SettingsPage.tsx` (AI policy, downloads and retention, SSO), nav link | `settings.test.tsx` 2 tests |
+
 ### US-10.3: archive, erasure, retention (TD-032)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

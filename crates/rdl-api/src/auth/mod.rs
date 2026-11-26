@@ -38,6 +38,9 @@ pub struct Claims {
     /// OIDC `email_verified`. Invitations are only accepted for verified emails.
     #[serde(default)]
     pub email_verified: bool,
+    /// Every other claim, for SSO group mapping (US-10.4).
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 pub enum Authenticator {
@@ -179,6 +182,8 @@ pub struct AuthUser {
     pub subject: String,
     /// Present only when the identity provider verified the email.
     pub verified_email: Option<String>,
+    /// Claims beyond the standard ones (groups, roles), for SSO mapping.
+    pub extra_claims: std::sync::Arc<serde_json::Value>,
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -223,6 +228,7 @@ impl FromRequestParts<AppState> for AuthUser {
             user_id,
             subject: claims.sub,
             verified_email,
+            extra_claims: std::sync::Arc::new(serde_json::Value::Object(claims.extra)),
         })
     }
 }

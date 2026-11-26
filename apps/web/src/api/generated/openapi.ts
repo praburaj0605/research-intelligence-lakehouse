@@ -869,6 +869,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_sso"];
+        put: operations["set_sso"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/tables/{table_id}/classification": {
         parameters: {
             query?: never;
@@ -1246,6 +1262,11 @@ export interface components {
             /** @description Logical and physical plans as text. */
             plan: string;
         };
+        GroupRole: {
+            /** @description Group name exactly as the identity provider sends it. */
+            group: string;
+            role: string;
+        };
         Job: {
             /** Format: uuid */
             id: string;
@@ -1485,6 +1506,29 @@ export interface components {
         SetVisibility: {
             /** @description `tenant` or `members`. */
             visibility: string;
+        };
+        SsoMapping: {
+            /** @default false */
+            enabled: boolean;
+            /**
+             * @description Claim with the user's groups; dots descend into objects (`realm_access.roles`).
+             * @default groups
+             */
+            group_claim: string;
+            /** @default [] */
+            group_roles: components["schemas"]["GroupRole"][];
+            /**
+             * @description Verified email domains that join with `domain_role` when no group matches.
+             * @default []
+             */
+            email_domains: string[];
+            /** @default null */
+            domain_role: string | null;
+            /**
+             * @description Remove SSO-created memberships of users who no longer match.
+             * @default true
+             */
+            deprovision: boolean;
         };
         StatsRun: {
             /** Format: uuid */
@@ -4576,6 +4620,95 @@ export interface operations {
                 };
             };
             /** @description The title does not match */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_sso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoMapping"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_sso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoMapping"];
+            };
+        };
+        responses: {
+            /** @description Applied at each user's next sign-in (audited `tenant_sso.update`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoMapping"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: {
                 headers: {
                     [name: string]: unknown;

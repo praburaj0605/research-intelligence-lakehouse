@@ -16,6 +16,7 @@ mod repo;
 pub mod reports;
 pub mod retention;
 mod security;
+pub mod sso;
 pub mod stats_runs;
 pub mod tables;
 #[cfg(feature = "testing")]
@@ -32,6 +33,7 @@ pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use quotas::TenantQuotas;
 pub use reports::Report;
 pub use retention::{DueDeletion, PROJECT_DELETE_JOB};
+pub use sso::{GroupRole, SSO_ROLES, SsoMapping, SsoSync};
 pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
 pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,

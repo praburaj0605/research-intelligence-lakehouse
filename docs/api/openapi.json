@@ -4264,6 +4264,122 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/sso": {
+      "get": {
+        "tags": [
+          "tenants"
+        ],
+        "operationId": "get_sso",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoMapping"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "tenants"
+        ],
+        "operationId": "set_sso",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SsoMapping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Applied at each user's next sign-in (audited `tenant_sso.update`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoMapping"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/tables/{table_id}/classification": {
       "get": {
         "tags": [
@@ -5452,6 +5568,22 @@
           }
         }
       },
+      "GroupRole": {
+        "type": "object",
+        "required": [
+          "group",
+          "role"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "Group name exactly as the identity provider sends it."
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
       "Job": {
         "type": "object",
         "required": [
@@ -6169,6 +6301,50 @@
           "visibility": {
             "type": "string",
             "description": "`tenant` or `members`."
+          }
+        }
+      },
+      "SsoMapping": {
+        "type": "object",
+        "required": [
+          "domain_role"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "group_claim": {
+            "type": "string",
+            "description": "Claim with the user's groups; dots descend into objects (`realm_access.roles`).",
+            "default": "groups"
+          },
+          "group_roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupRole"
+            },
+            "default": []
+          },
+          "email_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Verified email domains that join with `domain_role` when no group matches.",
+            "default": []
+          },
+          "domain_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "deprovision": {
+            "type": "boolean",
+            "description": "Remove SSO-created memberships of users who no longer match.",
+            "default": true
           }
         }
       },

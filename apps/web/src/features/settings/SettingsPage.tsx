@@ -1,0 +1,190 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { ApiError } from "../../api/client";
+import { useApi } from "../../api/context";
+import { useTenant } from "../../app/tenant-context";
+import type { AiPolicy, SsoMapping, SsoRole, TenantQuotas } from "../../api/schemas";
+import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
+
+const ROLE_LABEL: Record<SsoRole, string> = {
+  tenant_admin: "Workspace admin",
+  workspace_owner: "Workspace owner",
+  project_owner: "Project owner",
+  researcher: "Researcher",
+  data_steward: "Data steward",
+  collaborator: "Collaborator",
+  auditor: "Auditor",
+  read_only: "Read only",
+};
+const ROLES = Object.keys(ROLE_LABEL) as SsoRole[];
+const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+const optNumber = (v: string) => (v.trim() === "" ? null : Number(v));
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="field">
+      <span>
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}
+      </span>
+    </label>
+  );
+}
+
+function Saved({ when }: { when: boolean }) {
+  return when ? (
+    <p className="meta" role="status">
+      Saved.
+    </p>
+  ) : null;
+}
+
+function AiSection({ initial }: { initial: AiPolicy }) {
+  const api = useApi();
+  const { tenantId } = useTenant();
+  const [p, setP] = useState(initial);
+  const [limit, setLimit] = useState(initial.runs_per_day?.toString() ?? "");
+  const save = useMutation({ mutationFn: () => api.setAiPolicy(tenantId, { ...p, runs_per_day: optNumber(limit) }) });
+  return (
+    <Card title="AI copilot">
+      <form className="form" aria-label="AI copilot settings" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate())}>
+        <Check label="Researchers can use the AI copilot" checked={p.enabled} onChange={(v) => setP({ ...p, enabled: v })} />
+        <Check label="The model may see example values (never for sensitive tables)" checked={p.allow_sample_values} onChange={(v) => setP({ ...p, allow_sample_values: v })} />
+        <TextField label="Questions per day (blank = no limit)" type="number" min={1} value={limit} onChange={(e) => setLimit(e.target.value)} />
+        <div>
+          <Button type="submit" variant="primary" disabled={save.isPending}>
+            Save AI settings
+          </Button>
+        </div>
+        <Saved when={save.isSuccess} />
+        {save.isError && <Alert>{message(save.error, "Could not save. Try again.")}</Alert>}
+      </form>
+    </Card>
+  );
+}
+
+function DataSection({ initial }: { initial: TenantQuotas }) {
+  const api = useApi();
+  const { tenantId } = useTenant();
+  const [allow, setAllow] = useState(initial.allow_export);
+  const [days, setDays] = useState(initial.archive_retention_days?.toString() ?? "");
+  const save = useMutation({ mutationFn: () => api.setQuotas(tenantId, { ...initial, allow_export: allow, archive_retention_days: optNumber(days) }) });
+  return (
+    <Card title="Downloads and retention">
+      <form className="form" aria-label="Downloads and retention" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate())}>
+        <Check label="Allow downloading data and results (sensitive and restricted tables are never downloadable)" checked={allow} onChange={setAllow} />
+        <TextField
+          label="Delete archived projects after (days; blank = keep)"
+          type="number"
+          min={1}
+          max={36500}
+          value={days}
+          onChange={(e) => setDays(e.target.value)}
+        />
+        <p className="field-hint">Deletion erases a project&apos;s files, tables, analyses and reports. The audit trail is kept.</p>
+        <div>
+          <Button type="submit" variant="primary" disabled={save.isPending}>
+            Save data settings
+          </Button>
+        </div>
+        <Saved when={save.isSuccess} />
+        {save.isError && <Alert>{message(save.error, "Could not save. Try again.")}</Alert>}
+      </form>
+    </Card>
+  );
+}
+
+function SsoSection({ initial }: { initial: SsoMapping }) {
+  const api = useApi();
+  const { tenantId } = useTenant();
+  const [m, setM] = useState(initial);
+  const [domains, setDomains] = useState(initial.email_domains.join(", "));
+  const save = useMutation({
+    mutationFn: () =>
+      api.setSso(tenantId, {
+        ...m,
+        group_roles: m.group_roles.filter((g) => g.group.trim()),
+        email_domains: domains.split(",").map((d) => d.trim()).filter(Boolean),
+      }),
+  });
+  const setRow = (i: number, patch: Partial<SsoMapping["group_roles"][number]>) =>
+    setM({ ...m, group_roles: m.group_roles.map((g, j) => (j === i ? { ...g, ...patch } : g)) });
+  return (
+    <Card title="Single sign-on role mapping">
+      <form className="form" aria-label="Single sign-on role mapping" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate())}>
+        <p className="field-hint">
+          When people sign in through your institution, their groups decide their role here. Applied at each sign-in; people added by hand or by invitation are
+          not changed.
+        </p>
+        <Check label="Use this mapping" checked={m.enabled} onChange={(v) => setM({ ...m, enabled: v })} />
+        <TextField label="Group claim" value={m.group_claim} onChange={(e) => setM({ ...m, group_claim: e.target.value })} required />
+        <p className="field-hint">The token claim listing the person&apos;s groups, e.g. groups or realm_access.roles.</p>
+        <ol className="card-list" aria-label="Group mappings">
+          {m.group_roles.map((g, i) => (
+            <li key={i} className="form">
+              <TextField label={`Group ${i + 1}`} value={g.group} onChange={(e) => setRow(i, { group: e.target.value })} />
+              <SelectField label={`Role for group ${i + 1}`} value={g.role} onChange={(e) => setRow(i, { role: e.target.value as SsoRole })}>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABEL[r]}
+                  </option>
+                ))}
+              </SelectField>
+              <div>
+                <Button onClick={() => setM({ ...m, group_roles: m.group_roles.filter((_, j) => j !== i) })}>Remove group {i + 1}</Button>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div>
+          <Button onClick={() => setM({ ...m, group_roles: [...m.group_roles, { group: "", role: "researcher" }] })}>Add a group</Button>
+        </div>
+        <TextField label="Email domains (comma-separated)" value={domains} onChange={(e) => setDomains(e.target.value)} />
+        <SelectField
+          label="Role for these domains"
+          value={m.domain_role ?? ""}
+          onChange={(e) => setM({ ...m, domain_role: (e.target.value || null) as SsoRole | null })}
+        >
+          <option value="">None</option>
+          {ROLES.filter((r) => r !== "tenant_admin").map((r) => (
+            <option key={r} value={r}>
+              {ROLE_LABEL[r]}
+            </option>
+          ))}
+        </SelectField>
+        <Check label="Remove people who no longer match (only those this mapping added)" checked={m.deprovision} onChange={(v) => setM({ ...m, deprovision: v })} />
+        <div>
+          <Button type="submit" variant="primary" disabled={save.isPending}>
+            Save sign-on mapping
+          </Button>
+        </div>
+        <Saved when={save.isSuccess} />
+        {save.isError && <Alert>{message(save.error, "Could not save. Try again.")}</Alert>}
+      </form>
+    </Card>
+  );
+}
+
+/** Workspace settings for tenant admins (US-10.3, US-10.4, M4 policy). */
+export function SettingsPage() {
+  const api = useApi();
+  const { tenantId } = useTenant();
+  const ai = useQuery({ queryKey: ["ai-policy", tenantId], queryFn: () => api.getAiPolicy(tenantId) });
+  const quotas = useQuery({ queryKey: ["quotas", tenantId], queryFn: () => api.getQuotas(tenantId) });
+  const sso = useQuery({ queryKey: ["sso", tenantId], queryFn: () => api.getSso(tenantId), retry: false });
+  const forbidden = sso.error instanceof ApiError && sso.error.status === 403;
+  return (
+    <div className="stack">
+      <PageHeader title="Workspace settings" description="Policies for everyone in this workspace. Changes are recorded in the audit log." />
+      {forbidden && <Alert>Only workspace admins can view and change these settings.</Alert>}
+      {!forbidden && (ai.isPending || quotas.isPending || sso.isPending) && <Loading label="Loading settings…" />}
+      {!forbidden && (ai.isError || quotas.isError || (sso.isError && !forbidden)) && <Alert>Could not load the settings.</Alert>}
+      {!forbidden && ai.data && quotas.data && sso.data && (
+        <>
+          <AiSection initial={ai.data} />
+          <DataSection initial={quotas.data} />
+          <SsoSection initial={sso.data} />
+        </>
+      )}
+    </div>
+  );
+}

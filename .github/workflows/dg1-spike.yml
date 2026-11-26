@@ -107,10 +107,9 @@ jobs:
           DG1_S3_ACCESS_KEY: ci-access-key
           DG1_S3_SECRET_KEY: ci-secret-key-0123456789
         run: cargo test --locked -- --nocapture
-      # Known gap (KI-021): RustFS rejects session tokens from root-key AssumeRole
-      # ("invalid token2"). Needs an IAM user with a bound policy (DG-6 IAM row).
-      - name: REST catalog (Lakekeeper) + S3, vended credentials only (expected to fail)
-        continue-on-error: true
+      # The client holds no storage keys: every object read/write must use
+      # STS credentials vended by Lakekeeper (RustFS AssumeRole).
+      - name: REST catalog (Lakekeeper) + S3, vended credentials only
         env:
           DG1_REST_URI: http://127.0.0.1:8181/catalog
           DG1_REST_WAREHOUSE: dg1-sts
@@ -119,6 +118,26 @@ jobs:
           DG1_S3_ACCESS_KEY: unused
           DG1_S3_SECRET_KEY: unused
         run: cargo test --locked -- --nocapture
+      - name: Vended loadTable config (key names only)
+        run: |
+          set -euo pipefail
+          B=http://127.0.0.1:8181/catalog/v1
+          P=$(curl -fsS "$B/config?warehouse=dg1-sts" | jq -r '.overrides.prefix // .defaults.prefix')
+          NS=$(curl -fsS "$B/$P/namespaces" | jq -r '.namespaces[0][0]')
+          T=$(curl -fsS "$B/$P/namespaces/$NS/tables" | jq -r '.identifiers[0].name')
+          curl -fsS -H 'X-Iceberg-Access-Delegation: vended-credentials' "$B/$P/namespaces/$NS/tables/$T" \
+            | jq -c '{config_keys: (.config // {} | keys), storage_credentials: [(."storage-credentials" // [])[] | {prefix, keys: (.config | keys)}]}'
+      # Documents the first-run failure: an STS warehouse, a client holding its own
+      # static keys and not asking for delegation.
+      - name: REST catalog (Lakekeeper) STS warehouse + client-held keys (expected to fail)
+        continue-on-error: true
+        env:
+          DG1_REST_URI: http://127.0.0.1:8181/catalog
+          DG1_REST_WAREHOUSE: dg1-sts
+          DG1_S3_ENDPOINT: http://127.0.0.1:9000
+          DG1_S3_ACCESS_KEY: ci-access-key
+          DG1_S3_SECRET_KEY: ci-secret-key-0123456789
+        run: cargo test --locked --test capabilities -- --nocapture
       - name: Lakekeeper logs
         if: always()
         run: docker logs lakekeeper --tail 150 2>&1 || true

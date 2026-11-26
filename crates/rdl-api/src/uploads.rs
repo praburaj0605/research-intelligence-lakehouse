@@ -78,6 +78,14 @@ pub fn router() -> Router<AppState> {
             "/v1/tenants/{tenant_id}/tables/{table_id}/versions",
             get(list_table_versions),
         )
+        .route(
+            "/v1/tenants/{tenant_id}/tables/{table_id}",
+            axum::routing::patch(update_table),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/datasets/search",
+            get(search_datasets),
+        )
 }
 
 fn staging_key(scope: &TenantScope, s: &UploadSession, n: i32) -> ApiResult<ObjectKey> {
@@ -390,4 +398,58 @@ pub async fn list_table_versions(
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
     s.db.get_dataset_table(&scope, table_id).await?;
     Ok(Json(s.db.list_table_versions(&scope, table_id).await?))
+}
+
+#[utoipa::path(patch, path = "/v1/tenants/{tenant_id}/tables/{table_id}", tag = "tables",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("table_id" = Uuid, Path, description = "Dataset table id")),
+    request_body = rdl_db::TableMetadataUpdate,
+    responses((status = 200, body = rdl_db::DatasetTable), (status = 403, body = crate::error::ErrorBody),
+              (status = 404, body = crate::error::ErrorBody), (status = 409, description = "SQL name already used in the project", body = crate::error::ErrorBody),
+              (status = 422, body = crate::error::ErrorBody)))]
+pub async fn update_table(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, table_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<rdl_db::TableMetadataUpdate>,
+) -> ApiResult<Json<rdl_db::DatasetTable>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    Ok(Json(
+        s.db.update_table_metadata(&scope, table_id, &b).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+pub struct SearchParams {
+    /// Words to find in titles, SQL names, descriptions, tags and column names (prefix match).
+    pub q: String,
+    /// Only this project.
+    pub project_id: Option<Uuid>,
+    /// At most this many (default 20, max 100).
+    pub limit: Option<i64>,
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/datasets/search", tag = "tables",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), SearchParams),
+    responses((status = 200, description = "Best matches first", body = [rdl_db::DatasetSearchHit]), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn search_datasets(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+    axum::extract::Query(p): axum::extract::Query<SearchParams>,
+) -> ApiResult<Json<Vec<rdl_db::DatasetSearchHit>>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    if p.q.chars().count() > 200 {
+        return Err(ApiError::Invalid(
+            "the search is longer than 200 characters".into(),
+        ));
+    }
+    Ok(Json(
+        s.db.search_datasets(
+            &scope,
+            &p.q,
+            p.project_id.map(ProjectId),
+            p.limit.unwrap_or(20),
+        )
+        .await?,
+    ))
 }

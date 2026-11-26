@@ -19,6 +19,12 @@ pub struct DatasetTable {
     pub table_name: String,
     /// Name to use in SQL (`SELECT * FROM <alias>`), unique in the project.
     pub alias: String,
+    /// Human title (defaults to the file name).
+    pub title: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    #[serde(skip)]
+    pub column_names: String,
     /// Storage location; internal (clients reach data through the API).
     #[serde(skip)]
     pub location: String,
@@ -69,6 +75,7 @@ impl Db {
         .fetch_optional(&mut *tx)
         .await?;
         let (project, original_name) = file.ok_or(DbError::NotFound)?;
+        let column_names = column_names(t.schema);
         // Keep an existing alias; otherwise the first free one from the file name.
         let existing: Option<String> = sqlx::query_scalar(
             "SELECT alias FROM dataset_tables WHERE tenant_id = $1 AND dataset_file_id = $2",
@@ -95,13 +102,15 @@ impl Db {
         };
         let (row, created) = sqlx::query_as::<_, (Uuid, bool)>(
             "INSERT INTO dataset_tables (id, tenant_id, project_id, dataset_file_id, catalog_namespace, table_name,
-                                         location, snapshot_id, row_count, column_count, schema, job_id, alias)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                                         location, snapshot_id, row_count, column_count, schema, job_id, alias,
+                                         title, column_names)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
              ON CONFLICT (tenant_id, dataset_file_id) DO UPDATE SET
                  catalog_namespace = EXCLUDED.catalog_namespace, table_name = EXCLUDED.table_name,
                  location = EXCLUDED.location, snapshot_id = EXCLUDED.snapshot_id,
                  row_count = EXCLUDED.row_count, column_count = EXCLUDED.column_count,
-                 schema = EXCLUDED.schema, job_id = EXCLUDED.job_id, updated_at = now()
+                 schema = EXCLUDED.schema, job_id = EXCLUDED.job_id, column_names = EXCLUDED.column_names,
+                 updated_at = now()
              RETURNING id, (xmax = 0)",
         )
         .bind(Uuid::now_v7())
@@ -117,6 +126,8 @@ impl Db {
         .bind(t.schema)
         .bind(t.job_id)
         .bind(&alias)
+        .bind(original_name.chars().take(300).collect::<String>())
+        .bind(&column_names)
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -311,7 +322,8 @@ impl Db {
         .await
         .map_err(DbError::from_sqlx)?;
         sqlx::query(
-            "UPDATE dataset_tables SET snapshot_id = $3, row_count = $4, column_count = $5, schema = $6, updated_at = now()
+            "UPDATE dataset_tables SET snapshot_id = $3, row_count = $4, column_count = $5, schema = $6,
+                    column_names = $7, updated_at = now()
              WHERE tenant_id = $1 AND id = $2",
         )
         .bind(scope.tenant_id.as_uuid())
@@ -320,6 +332,7 @@ impl Db {
         .bind(v.total_rows)
         .bind(v.cols)
         .bind(v.schema)
+        .bind(column_names(v.schema))
         .execute(&mut *tx)
         .await?;
         let ev = AuditEvent::success("dataset_table.append", "dataset_table", v.table_id).with_metadata(
@@ -374,6 +387,178 @@ impl Db {
         .await?;
         tx.commit().await?;
         Ok(v)
+    }
+}
+
+/// Column names of an Iceberg schema JSON, space-separated (search text).
+fn column_names(schema: &serde_json::Value) -> String {
+    schema["fields"]
+        .as_array()
+        .map(|f| {
+            f.iter()
+                .filter_map(|c| c["name"].as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default()
+}
+
+/// Editable metadata of a table (US-5.6). `None` keeps the current value.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TableMetadataUpdate {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub tags: Option<Vec<String>>,
+    /// New SQL name: lowercase letters, digits and `_`, starting with a letter or `_`.
+    pub alias: Option<String>,
+}
+
+/// One search hit.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DatasetSearchHit {
+    pub table_id: Uuid,
+    pub project_id: Uuid,
+    pub project_title: String,
+    pub dataset_file_id: Uuid,
+    pub alias: String,
+    pub title: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub row_count: i64,
+    pub column_count: i32,
+    /// Columns whose names match the query.
+    pub matched_columns: Vec<String>,
+    pub rank: f32,
+}
+
+/// `"Student visits 20"` → `student:* & visits:* & 20:*` (letters/digits only).
+pub fn search_query(q: &str) -> Option<String> {
+    let terms: Vec<String> = q
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .take(8)
+        .map(|t| format!("{}:*", t.to_lowercase()))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" & "))
+}
+
+impl Db {
+    /// Update a table's metadata (title, description, tags, SQL name).
+    pub async fn update_table_metadata(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+        u: &TableMetadataUpdate,
+    ) -> DbResult<DatasetTable> {
+        if let Some(t) = &u.title
+            && (t.trim().is_empty() || t.chars().count() > 300)
+        {
+            return Err(DbError::Invalid("title must be 1-300 characters".into()));
+        }
+        if let Some(d) = &u.description
+            && d.chars().count() > 4000
+        {
+            return Err(DbError::Invalid(
+                "description is longer than 4000 characters".into(),
+            ));
+        }
+        let tags = u.tags.as_ref().map(|tags| {
+            let mut v: Vec<String> = tags
+                .iter()
+                .map(|t| t.trim().to_lowercase())
+                .filter(|t| !t.is_empty())
+                .collect();
+            v.sort();
+            v.dedup();
+            v
+        });
+        if let Some(t) = &tags
+            && (t.len() > 20 || t.iter().any(|x| x.chars().count() > 50))
+        {
+            return Err(DbError::Invalid(
+                "at most 20 tags of up to 50 characters".into(),
+            ));
+        }
+        if let Some(a) = &u.alias {
+            let ok = a.len() <= 63
+                && a.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+                && a.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                && !RESERVED.contains(&a.as_str());
+            if !ok {
+                return Err(DbError::Invalid(
+                    "SQL name: lowercase letters, digits and _, starting with a letter, not a SQL keyword".into(),
+                ));
+            }
+        }
+        let mut tx = self.tenant_tx(scope).await?;
+        let t = sqlx::query_as::<_, DatasetTable>(
+            "UPDATE dataset_tables SET title = coalesce($3, title), description = coalesce($4, description),
+                    tags = coalesce($5, tags), alias = coalesce($6, alias), updated_at = now()
+             WHERE tenant_id = $1 AND id = $2 RETURNING *",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id)
+        .bind(u.title.as_ref().map(|t| t.trim().to_string()))
+        .bind(&u.description)
+        .bind(&tags)
+        .bind(&u.alias)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?
+        .ok_or(DbError::NotFound)?;
+        let ev = AuditEvent::success("dataset_table.update_metadata", "dataset_table", id).with_metadata(
+            serde_json::json!({ "title": u.title.is_some(), "description": u.description.is_some(), "tags": tags, "alias": u.alias }),
+        );
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(t)
+    }
+
+    /// Full-text search over the tenant's tables (US-5.6), best first.
+    pub async fn search_datasets(
+        &self,
+        scope: &TenantScope,
+        q: &str,
+        project: Option<ProjectId>,
+        limit: i64,
+    ) -> DbResult<Vec<DatasetSearchHit>> {
+        let Some(tsq) = search_query(q) else {
+            return Ok(Vec::new());
+        };
+        let words: Vec<String> = q
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|t| !t.is_empty())
+            .map(|t| t.to_lowercase())
+            .collect();
+        let mut tx = self.tenant_tx(scope).await?;
+        let hits = sqlx::query_as::<_, DatasetSearchHit>(
+            "SELECT t.id AS table_id, t.project_id, p.title AS project_title, t.dataset_file_id, t.alias, t.title,
+                    t.description, t.tags, t.row_count, t.column_count,
+                    coalesce((SELECT array_agg(c) FROM unnest(string_to_array(t.column_names, ' ')) c
+                              WHERE EXISTS (SELECT 1 FROM unnest($4::text[]) w WHERE lower(c) LIKE '%' || w || '%')), '{}') AS matched_columns,
+                    ts_rank(t.search, to_tsquery('simple', $2))::real AS rank
+             FROM dataset_tables t JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+             WHERE t.tenant_id = $1 AND t.search @@ to_tsquery('simple', $2) AND ($3::uuid IS NULL OR t.project_id = $3)
+             ORDER BY rank DESC, t.updated_at DESC LIMIT $5",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(&tsq)
+        .bind(project.map(|p| p.as_uuid()))
+        .bind(&words)
+        .bind(limit.clamp(1, 100))
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(hits)
     }
 }
 
@@ -475,6 +660,26 @@ fn free_alias(base: &str, taken: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_queries_keep_only_words() {
+        assert_eq!(
+            search_query("Student visits 20").as_deref(),
+            Some("student:* & visits:* & 20:*")
+        );
+        assert_eq!(
+            search_query("'); DROP TABLE x; --"),
+            Some("drop:* & table:* & x:*".into())
+        );
+        assert_eq!(search_query("&|!:*()"), None);
+        assert_eq!(
+            search_query("a b c d e f g h i j")
+                .unwrap()
+                .matches(":*")
+                .count(),
+            8
+        );
+    }
 
     #[test]
     fn aliases_are_valid_sql_names() {

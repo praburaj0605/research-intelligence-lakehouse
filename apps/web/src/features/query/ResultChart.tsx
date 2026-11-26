@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { SelectField } from "../../design-system/components";
+import { ticks } from "./ticks";
 
 type Cell = string | number | boolean | null;
 type Column = { name: string; data_type: string };
@@ -15,18 +16,6 @@ const isTemporalType = (t: string) => /^(Date|Timestamp)/.test(t);
 const toNumber = (v: Cell) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
-/** "Nice" axis ticks covering [min, max]. */
-export function ticks(min: number, max: number, count = 5): number[] {
-  if (min === max) return [min];
-  const step0 = (max - min) / count;
-  const mag = 10 ** Math.floor(Math.log10(step0));
-  const step = [1, 2, 5, 10].map((f) => f * mag).find((s) => s >= step0) ?? step0;
-  // Round outward so the axis always covers every value.
-  const out: number[] = [];
-  const end = Math.ceil(max / step - 1e-9) * step;
-  for (let v = Math.floor(min / step + 1e-9) * step; v <= end + step * 1e-9; v += step) out.push(Number(v.toPrecision(12)));
-  return out;
-}
 
 /** A bar or line chart of one numeric result column against another column. */
 export function ResultChart({ columns, rows }: { columns: Column[]; rows: Cell[][] }) {

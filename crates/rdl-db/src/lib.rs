@@ -23,7 +23,10 @@ pub use models::*;
 pub use profiles::{DatasetProfile, NewProfile};
 pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use quotas::TenantQuotas;
-pub use tables::{DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion};
+pub use tables::{
+    DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,
+    TableMetadataUpdate,
+};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 
 use rdl_core::{TenantScope, UserId};

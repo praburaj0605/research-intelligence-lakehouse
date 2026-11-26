@@ -34,6 +34,7 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
       <span className="shell-brand">Research Lakehouse</span>
       <nav className="shell-nav" aria-label="Main">
         <NavLink to="/projects">Projects</NavLink>
+        <NavLink to="/search">Find datasets</NavLink>
         <NavLink to="/audit">Audit log</NavLink>
       </nav>
       <div className="shell-actions">

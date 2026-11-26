@@ -152,3 +152,25 @@ Accepted.
 - **Version history.** `dataset_table_versions` (migration 0011) records version, snapshot, rows added, total rows and added columns, and is listed at `GET /v1/tenants/{t}/tables/{id}/versions`.
 - **Reproducibility.** A query can pin `snapshots: {alias: id}`, validated against the recorded versions. Every response and every `query.run` audit entry names the exact snapshot of each table, so any result can be re-run.
 Accepted.
+
+**TD-024: Background query runs, history and result artifacts (US-6.4, 6.6).**
+- **History.** `query_runs` (migration 0012, RLS) records every query, interactive or background: SQL, its SHA-256, the snapshots read, status, rows, timing and columns.
+- **Background runs.** A run and its `query.run` job are created in one transaction. The job runs on a worker with `RDL_QUERY__JOB_*` limits (defaults 1 GB, 900 s, 1 M rows), which resolves KI-026. It writes the result as Parquet to `tenants/{t}/projects/{p}/artifacts/query-runs/{id}/result.parquet`, then pages it back (`results?offset&limit`, at most 5,000 rows a page) or exports it (`results.csv`, audited as `query.export`).
+- **Where results are read from.** The storage key is rebuilt from the caller's scope and must equal the stored one, so a run row can never point at another tenant's object.
+- **Cancellation.** Cancelling reuses job cancellation: the worker aborts the task, which drops the DataFusion stream. A run whose job was cancelled or failed for good reports that status, derived from the job.
+- **Validation.** Forbidden SQL is refused at submission; it is never queued.
+- **Also added:** `query/explain` (logical and physical plans), `tables/{id}/preview` (audited) and a `rdl.query.duration` histogram whose only attributes are mode and outcome.
+Accepted.
+
+**TD-025: Tenant query policy and quotas (US-6.5).**
+- **What a tenant can set.** `tenant_quotas` (migration 0013): queries per UTC day, concurrency, interactive and background row caps, memory, and whether CSV export is allowed. Members can read them (`GET /v1/tenants/{t}/quotas`); only tenant admins can change them (`PUT`, new `Action::TenantManageSettings`, audited).
+- **Enforcement.** The API and the worker apply the stricter of the platform's and the tenant's limits through one shared function, `rdl_lake::runs::apply_quotas`. Errors: `quota_exceeded` (429) and `export_disabled` (403, audited as a failed export).
+- **Audit size.** Audit metadata is capped at 4 KB, so a large snapshot map is recorded as a count plus hash; the full map stays in the query history. Without this, every query in a project with about 80 or more tables failed closed (mutation-checked).
+Accepted.
+
+**TD-026: Dataset search and metadata (US-5.6).**
+- **What's searchable.** Migration 0014 adds `title` (defaults to the file name), `description`, `tags` and `column_names` to `dataset_tables`. A generated, weighted `tsvector` (GIN index) covers them: title, SQL name and tags weigh most, then the description, then column names. It uses the `simple` configuration, because the data is multilingual and has no stemming assumptions. `array_to_string` is wrapped as `rdl_tags_text`, because Postgres treats it as stable and a generated column needs an immutable function.
+- **The query.** `GET /v1/tenants/{t}/datasets/search?q=` builds a prefix query (`word:*` joined with `&`) from letters and digits only, so operators and quotes can never reach `to_tsquery`. Results are ranked, scoped by RLS to the tenant, can be filtered to one project, and report which columns matched.
+- **Editing.** `PATCH /v1/tenants/{t}/tables/{id}` (ProjectUpdate, audited) edits title, description, tags (normalized and deduplicated, at most 20) and the SQL name (validated; a duplicate returns 409).
+- **Semantic search** waits for M4's embedding model.
+Accepted.

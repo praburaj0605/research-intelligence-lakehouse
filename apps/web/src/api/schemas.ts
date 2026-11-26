@@ -137,6 +137,9 @@ export const DatasetTable = z.object({
   catalog_namespace: z.string(),
   table_name: z.string(),
   alias: z.string(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   /** 64-bit Iceberg id, kept as a string (exceeds JS number precision). */
   snapshot_id: z.string().regex(/^-?\d+$/),
   row_count: z.number(),
@@ -190,3 +193,19 @@ export type ResultPage = z.infer<typeof ResultPage>;
 
 export const ExplainResponse = z.object({ plan: z.string() });
 export type ExplainResponse = z.infer<typeof ExplainResponse>;
+
+export const DatasetSearchHit = z.object({
+  table_id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  project_title: z.string(),
+  dataset_file_id: z.string().uuid(),
+  alias: z.string(),
+  title: z.string(),
+  description: z.string(),
+  tags: z.array(z.string()),
+  row_count: z.number(),
+  column_count: z.number(),
+  matched_columns: z.array(z.string()),
+  rank: z.number(),
+});
+export type DatasetSearchHit = z.infer<typeof DatasetSearchHit>;

@@ -28,7 +28,7 @@ describe("ResultChart", () => {
   });
 });
 
-import { ticks } from "./ResultChart";
+import { ticks } from "./ticks";
 describe("ticks", () => {
   it("always cover the data range", () => {
     for (const [lo, hi] of [[0, 63.5], [79, 142], [-12, 7], [0.001, 0.0093], [1e9, 1.7e9]] as const) {

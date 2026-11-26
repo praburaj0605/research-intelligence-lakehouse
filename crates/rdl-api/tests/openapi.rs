@@ -45,6 +45,8 @@ fn every_api_route_is_documented_and_secured() {
         "/v1/tenants/{tenant_id}/projects/{project_id}/query-runs",
         "/v1/tenants/{tenant_id}/query-runs/{run_id}/results",
         "/v1/tenants/{tenant_id}/tables/{table_id}/preview",
+        "/v1/tenants/{tenant_id}/datasets/search",
+        "/v1/tenants/{tenant_id}/tables/{table_id}",
     ] {
         assert!(
             paths.iter().any(|x| x.as_str() == p),

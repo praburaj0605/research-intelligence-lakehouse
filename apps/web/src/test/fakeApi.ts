@@ -155,6 +155,14 @@ export function fakeApi(
       return { ...page, offset };
     },
     downloadRunCsv: async () => new Blob(["a\n1\n"], { type: "text/csv" }),
+    searchDatasets: async (_t: string, q: string) =>
+      [...extras.tables.values()]
+        .filter((t) => q.trim() !== "" && t.alias.includes(q.trim().toLowerCase().split(/\s+/)[0]!))
+        .map((t) => ({
+          table_id: t.id, project_id: t.project_id, project_title: "Attendance study", dataset_file_id: t.dataset_file_id,
+          alias: t.alias, title: t.title ?? t.alias, description: "", tags: [], row_count: t.row_count, column_count: t.column_count,
+          matched_columns: [], rank: 1,
+        })),
     listTables: async (_t: string, p: string) => [...extras.tables.values()].filter((t) => t.project_id === p),
     runQuery: async (_t: string, _p: string, sql: string) => {
       const r = extras.queryResults.get(sql.trim());

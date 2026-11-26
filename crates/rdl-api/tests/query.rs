@@ -1013,3 +1013,121 @@ async fn many_tables_do_not_overflow_the_audit_record() {
         .unwrap();
     assert_eq!(run["metadata"]["snapshots"]["count"], 120);
 }
+
+#[tokio::test]
+async fn datasets_are_searchable_and_metadata_is_editable() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qs").await;
+    upload(&e, &tok, &tid, &pid, "Student Visits 2024.csv", VISITS).await;
+    upload(
+        &e,
+        &tok,
+        &tid,
+        &pid,
+        "budget.csv",
+        b"department,amount\nmaths,100\n",
+    )
+    .await;
+    let search = |q: &str| {
+        format!(
+            "/v1/tenants/{tid}/datasets/search?q={}",
+            q.replace(' ', "%20")
+        )
+    };
+    // By title words (prefix), by column name, nothing for unrelated words.
+    let (st, hits) = call(&e.s, "GET", &search("stud vis"), Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK, "{hits}");
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    assert_eq!(hits[0]["title"], "Student Visits 2024.csv");
+    assert_eq!(hits[0]["alias"], "student_visits_2024");
+    let (_, hits) = call(&e.s, "GET", &search("score"), Some(&tok), None).await;
+    assert_eq!(
+        (
+            hits.as_array().unwrap().len(),
+            hits[0]["matched_columns"].clone()
+        ),
+        (1, json!(["score"]))
+    );
+    let (_, hits) = call(&e.s, "GET", &search("department"), Some(&tok), None).await;
+    assert_eq!(hits[0]["alias"], "budget");
+    assert_eq!(
+        call(&e.s, "GET", &search("zebra"), Some(&tok), None)
+            .await
+            .1,
+        json!([])
+    );
+    assert_eq!(
+        call(&e.s, "GET", &search("'); DROP --"), Some(&tok), None)
+            .await
+            .1,
+        json!([]),
+        "operators are stripped"
+    );
+
+    // Edit title, description, tags and SQL name; the search follows.
+    let tid_budget = hits[0]["table_id"].as_str().unwrap().to_string();
+    let (st, t) = call(&e.s, "PATCH", &format!("/v1/tenants/{tid}/tables/{tid_budget}"), Some(&tok),
+        Some(json!({"title": "School budgets", "description": "Per-department spending", "tags": ["Finance", "finance", " 2024 "], "alias": "budgets"}))).await;
+    assert_eq!(st, StatusCode::OK, "{t}");
+    assert_eq!(
+        (t["alias"].as_str(), t["tags"].clone()),
+        (Some("budgets"), json!(["2024", "finance"]))
+    );
+    let (_, hits) = call(&e.s, "GET", &search("finance spending"), Some(&tok), None).await;
+    assert_eq!(hits[0]["title"], "School budgets");
+    assert_eq!(
+        query(&e, &tok, &tid, &pid, "SELECT count(*) FROM budgets")
+            .await
+            .0,
+        StatusCode::OK,
+        "the new SQL name works"
+    );
+    // Bad and duplicate SQL names are refused.
+    for (alias, code) in [
+        ("Bad-Name", StatusCode::UNPROCESSABLE_ENTITY),
+        ("select", StatusCode::UNPROCESSABLE_ENTITY),
+        ("student_visits_2024", StatusCode::CONFLICT),
+    ] {
+        let (st, _) = call(
+            &e.s,
+            "PATCH",
+            &format!("/v1/tenants/{tid}/tables/{tid_budget}"),
+            Some(&tok),
+            Some(json!({"alias": alias})),
+        )
+        .await;
+        assert_eq!(st, code, "{alias}");
+    }
+    // Other tenants find nothing and cannot edit.
+    let (tb, tidb, _) = project(&e.s, "qs-bob").await;
+    assert_eq!(
+        call(
+            &e.s,
+            "GET",
+            &format!("/v1/tenants/{tidb}/datasets/search?q=budgets"),
+            Some(&tb),
+            None
+        )
+        .await
+        .1,
+        json!([])
+    );
+    assert_eq!(
+        call(&e.s, "GET", &search("budgets"), Some(&tb), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &e.s,
+            "PATCH",
+            &format!("/v1/tenants/{tidb}/tables/{tid_budget}"),
+            Some(&tb),
+            Some(json!({"title": "x"}))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}

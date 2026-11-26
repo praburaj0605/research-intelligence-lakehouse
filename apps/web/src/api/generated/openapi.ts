@@ -485,6 +485,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/tables/{table_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update_table"];
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/datasets/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search_datasets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -616,6 +648,28 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @description One search hit. */
+        DatasetSearchHit: {
+            /** Format: uuid */
+            table_id: string;
+            /** Format: uuid */
+            project_id: string;
+            project_title: string;
+            /** Format: uuid */
+            dataset_file_id: string;
+            alias: string;
+            title: string;
+            description: string;
+            tags: string[];
+            /** Format: int64 */
+            row_count: number;
+            /** Format: int32 */
+            column_count: number;
+            /** @description Columns whose names match the query. */
+            matched_columns: string[];
+            /** Format: float */
+            rank: number;
+        };
         DatasetTable: {
             /** Format: uuid */
             id: string;
@@ -630,6 +684,10 @@ export interface components {
             table_name: string;
             /** @description Name to use in SQL (`SELECT * FROM <alias>`), unique in the project. */
             alias: string;
+            /** @description Human title (defaults to the file name). */
+            title: string;
+            description: string;
+            tags: string[];
             /**
              * @description Current Iceberg snapshot id, as a decimal string: Iceberg ids use the
              *     full 64-bit range, beyond what JSON numbers keep exactly in browsers.
@@ -846,6 +904,14 @@ export interface components {
             offset: number;
             /** Format: int64 */
             total_rows: number;
+        };
+        /** @description Editable metadata of a table (US-5.6). `None` keeps the current value. */
+        TableMetadataUpdate: {
+            title?: string | null;
+            description?: string | null;
+            tags?: string[] | null;
+            /** @description New SQL name: lowercase letters, digits and `_`, starting with a letter or `_`. */
+            alias?: string | null;
         };
         Tenant: {
             /** Format: uuid */
@@ -2536,6 +2602,105 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_table: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Dataset table id */
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableMetadataUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetTable"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description SQL name already used in the project */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search_datasets: {
+        parameters: {
+            query: {
+                /** @description Words to find in titles, SQL names, descriptions, tags and column names (prefix match). */
+                q: string;
+                /** @description Only this project. */
+                project_id?: string | null;
+                /** @description At most this many (default 20, max 100). */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Best matches first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetSearchHit"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

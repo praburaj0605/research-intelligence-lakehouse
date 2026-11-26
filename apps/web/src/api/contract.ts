@@ -12,6 +12,7 @@ import type {
   DatasetTable,
   QueryResponse,
   QueryRun,
+  DatasetSearchHit,
   ResultPage,
   ExplainResponse,
   Job,
@@ -45,6 +46,7 @@ export type ContractChecks = [
   Assert<Satisfies<Omit<S["QueryResponse"], "rows">, Omit<QueryResponse, "rows">>>,
   Assert<Satisfies<Omit<S["ResultPage"], "rows">, Omit<ResultPage, "rows">>>,
   Assert<Satisfies<S["ExplainResponse"], ExplainResponse>>,
+  Assert<Satisfies<S["DatasetSearchHit"], DatasetSearchHit>>,
   // mode/status are documented as strings; the client narrows them to their CHECK-constrained values.
   Assert<Satisfies<Omit<S["QueryRun"], "mode" | "status" | "columns" | "snapshots">, Omit<QueryRun, "mode" | "status" | "snapshots">>>,
   // Request bodies the client sends must be accepted by the server.

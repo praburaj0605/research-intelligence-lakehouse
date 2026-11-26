@@ -2290,6 +2290,173 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/tables/{table_id}": {
+      "patch": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "update_table",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "table_id",
+            "in": "path",
+            "description": "Dataset table id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableMetadataUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetTable"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SQL name already used in the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/datasets/search": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "search_datasets",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to find in titles, SQL names, descriptions, tags and column names (prefix match).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "Only this project.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default 20, max 100).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Best matches first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetSearchHit"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2686,6 +2853,75 @@
           }
         }
       },
+      "DatasetSearchHit": {
+        "type": "object",
+        "description": "One search hit.",
+        "required": [
+          "table_id",
+          "project_id",
+          "project_title",
+          "dataset_file_id",
+          "alias",
+          "title",
+          "description",
+          "tags",
+          "row_count",
+          "column_count",
+          "matched_columns",
+          "rank"
+        ],
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_title": {
+            "type": "string"
+          },
+          "dataset_file_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "row_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "column_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matched_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns whose names match the query."
+          },
+          "rank": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
       "DatasetTable": {
         "type": "object",
         "required": [
@@ -2696,6 +2932,9 @@
           "catalog_namespace",
           "table_name",
           "alias",
+          "title",
+          "description",
+          "tags",
           "snapshot_id",
           "row_count",
           "column_count",
@@ -2731,6 +2970,19 @@
           "alias": {
             "type": "string",
             "description": "Name to use in SQL (`SELECT * FROM <alias>`), unique in the project."
+          },
+          "title": {
+            "type": "string",
+            "description": "Human title (defaults to the file name)."
+          },
+          "description": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "snapshot_id": {
             "type": "string",
@@ -3355,6 +3607,40 @@
           "total_rows": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "TableMetadataUpdate": {
+        "type": "object",
+        "description": "Editable metadata of a table (US-5.6). `None` keeps the current value.",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New SQL name: lowercase letters, digits and `_`, starting with a letter or `_`."
           }
         }
       },

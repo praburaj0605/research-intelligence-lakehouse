@@ -8,9 +8,9 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M | Goal | Exit criteria | Status |
 |---|------|---------------|--------|
 | M0 | Foundation: repo, CI/CD, design system, auth, tenancy, observability | Secure skeleton deployed; tenant isolation tests pass | DONE-V (exit criteria met in CI run 45629627704; leftovers: US-1.2 staging/prod, US-1.5 flags, US-2.2 invites) |
-| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | IN_PROGRESS (profiled and queryable DONE-V; remaining US-5.6 search) |
+| M1 | Data upload: quarantine, parsing, profiling, catalog | CSV/XLSX/JSON/Parquet profiled and queryable | DONE-V (US-5.6 keyword search added; semantic search follows with M4) |
 | M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | DONE-V (DG-1/4/5, US-6.2/6.3/6.7; CI-verified incl. Lakekeeper smoke) |
-| M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | TODO |
+| M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | DONE-V (US-6.4/6.5/6.6, SQL studio with background runs, cancel, paging, CSV, explain, history, charts) |
 | M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | TODO |
 | M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | TODO |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | TODO |
@@ -75,7 +75,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-5.3 | Detect identifiers, dates, units, semantic meaning | TODO | US-5.2 |
 | US-5.4 | Suggest joins with confidence and evidence | TODO | US-5.3 |
 | US-5.5 | Accept, reject or edit AI suggestions | TODO | US-5.4 |
-| US-5.6 | Dataset search: name, tags, description, semantic | TODO | US-5.1 |
+| US-5.6 | Dataset search: name, tags, description, semantic | DONE-V (keyword): Postgres full-text over title, SQL name, description, tags, column names; editable metadata; Find datasets page (TD-026). Semantic search deferred to M4 (needs an embedding model) | US-5.1 |
 
 ## Epic 6: Lakehouse and query (M2–M3)
 | ID | Item | Status | Depends |
@@ -83,9 +83,9 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-6.1 | Raw files in tenant-scoped RustFS paths | DONE-V | — | Via `rdl-storage` `ObjectKey` (tenant/project/zone prefixes) |
 | US-6.2 | Iceberg tables and catalog entries | DONE-V: `rdl-lake`, `lake.table` job, `dataset_tables`, API + web; verified through Lakekeeper in CI (TD-021) | DG-1, DG-4 |
 | US-6.3 | SQL via DataFusion with controlled table access | DONE-V: `POST …/projects/{p}/query`, web Query page (TD-022) | US-6.2, DG-5 |
-| US-6.4 | Preview, pagination, cancellation, explain, job status | TODO | US-6.3 |
-| US-6.5 | Tenant/project policies and resource quotas | TODO | US-6.3 |
-| US-6.6 | Query metadata, result artifacts, metrics | TODO | US-6.3 |
+| US-6.4 | Preview, pagination, cancellation, explain, job status | DONE-V: background `query.run` jobs, paged Parquet results, cancel, explain, table preview, SQL studio UI (TD-024) | US-6.3 |
+| US-6.5 | Tenant/project policies and resource quotas | DONE-V: `tenant_quotas` (queries/day, concurrency, row caps, memory, export switch), enforced in API and worker (TD-025) | US-6.3 |
+| US-6.6 | Query metadata, result artifacts, metrics | DONE-V: `query_runs` history, result artifacts in the artifacts zone, CSV export (audited), `rdl.query.duration` (TD-024) | US-6.3 |
 | US-6.7 | Schema evolution and snapshot reproducibility | DONE-V: append versions with schema evolution, version history, snapshot-pinned queries, snapshots in every query audit (TD-023). Web UI for appending/pinning follows in M3 SQL studio | US-6.2 |
 
 ## Epic 7: AI research copilot (M4)

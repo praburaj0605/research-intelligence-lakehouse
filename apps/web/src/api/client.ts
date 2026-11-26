@@ -8,6 +8,7 @@ import {
   DatasetTable,
   QueryResponse,
   QueryRun,
+  DatasetSearchHit,
   ResultPage,
   ExplainResponse,
   Me,
@@ -40,6 +41,7 @@ export interface ApiClient {
   getProfile(tenantId: string, fileId: string): Promise<DatasetProfile>;
   getFileTable(tenantId: string, fileId: string): Promise<DatasetTable>;
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
+  searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   runQuery(tenantId: string, projectId: string, sql: string): Promise<QueryResponse>;
   explainQuery(tenantId: string, projectId: string, sql: string): Promise<ExplainResponse>;
   createQueryRun(tenantId: string, projectId: string, sql: string): Promise<QueryRun>;
@@ -102,6 +104,7 @@ export function createApiClient(
     getFile: (t, f) => request(DatasetFile, `/v1/tenants/${t}/files/${f}`),
     getProfile: (t, f) => request(DatasetProfile, `/v1/tenants/${t}/files/${f}/profile`),
     getFileTable: (t, f) => request(DatasetTable, `/v1/tenants/${t}/files/${f}/table`),
+    searchDatasets: (t, q) => request(z.array(DatasetSearchHit), `/v1/tenants/${t}/datasets/search?q=${encodeURIComponent(q)}`),
     listTables: (t, p) => request(z.array(DatasetTable), `/v1/tenants/${t}/projects/${p}/tables`),
     explainQuery: (t, p, sql) =>
       request(ExplainResponse, `/v1/tenants/${t}/projects/${p}/query/explain`, { method: "POST", body: JSON.stringify({ sql }) }),

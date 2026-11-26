@@ -13,6 +13,9 @@ import type {
   QueryResponse,
   QueryRun,
   DatasetSearchHit,
+  AiPolicy,
+  AiRun,
+  AiStep,
   ResultPage,
   ExplainResponse,
   Job,
@@ -49,6 +52,11 @@ export type ContractChecks = [
   Assert<Satisfies<S["DatasetSearchHit"], DatasetSearchHit>>,
   // mode/status are documented as strings; the client narrows them to their CHECK-constrained values.
   Assert<Satisfies<Omit<S["QueryRun"], "mode" | "status" | "columns" | "snapshots">, Omit<QueryRun, "mode" | "status" | "snapshots">>>,
+  Assert<Satisfies<S["AiPolicy"], AiPolicy>>,
+  // plan/answer are model-shaped JSON objects; the client parses them leniently at runtime.
+  Assert<Satisfies<Omit<S["AiRun"], "status" | "plan" | "answer">, Omit<AiRun, "status" | "plan" | "answer">>>,
+  Assert<Satisfies<S["AiStep"], AiStep>>,
+  Assert<Satisfies<AiPolicy, S["AiPolicy"]>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

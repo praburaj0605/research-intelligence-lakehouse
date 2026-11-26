@@ -4807,6 +4807,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdl-ai"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "hex",
+ "rdl-core",
+ "rdl-db",
+ "rdl-ingest",
+ "rdl-jobs",
+ "rdl-lake",
+ "rdl-storage",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "rdl-api"
 version = "0.1.0"
 dependencies = [
@@ -4823,6 +4847,7 @@ dependencies = [
  "opentelemetry-http",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
+ "rdl-ai",
  "rdl-core",
  "rdl-db",
  "rdl-ingest",

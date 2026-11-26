@@ -46,6 +46,9 @@ fn every_api_route_is_documented_and_secured() {
         "/v1/tenants/{tenant_id}/query-runs/{run_id}/results",
         "/v1/tenants/{tenant_id}/tables/{table_id}/preview",
         "/v1/tenants/{tenant_id}/datasets/search",
+        "/v1/tenants/{tenant_id}/projects/{project_id}/copilot",
+        "/v1/tenants/{tenant_id}/copilot/{run_id}/approve",
+        "/v1/tenants/{tenant_id}/ai/policy",
         "/v1/tenants/{tenant_id}/tables/{table_id}",
     ] {
         assert!(

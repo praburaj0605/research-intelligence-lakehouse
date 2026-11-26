@@ -32,7 +32,11 @@ export function ProjectDetailPage() {
       <PageHeader
         title={p.title}
         description={p.description || undefined}
-        actions={<Link to={`/projects/${p.id}/query`}>Query data</Link>}
+        actions={
+          <>
+            <Link to={`/projects/${p.id}/query`}>Query data</Link> · <Link to={`/projects/${p.id}/copilot`}>Ask the copilot</Link>
+          </>
+        }
       />
       <Card title="Details">
         <dl className="details">

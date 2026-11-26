@@ -1,0 +1,32 @@
+[package]
+name = "rdl-ai"
+description = "AI copilot (M4): model providers, research planning, SQL validation, evidence-linked interpretation."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rdl-core.workspace = true
+rdl-db.workspace = true
+rdl-jobs.workspace = true
+rdl-lake.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+sha2 = "0.11.1"
+hex = "0.4.3"
+
+[dev-dependencies]
+rdl-db = { path = "../rdl-db", features = ["testing"] }
+rdl-ingest = { path = "../rdl-ingest" }
+rdl-storage = { path = "../rdl-storage" }
+bytes = "1.12.2"
+tempfile = "3.27.0"
+axum.workspace = true
+
+[lints]
+workspace = true

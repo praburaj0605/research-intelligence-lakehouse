@@ -209,3 +209,84 @@ export const DatasetSearchHit = z.object({
   rank: z.number(),
 });
 export type DatasetSearchHit = z.infer<typeof DatasetSearchHit>;
+
+export const AiPolicy = z.object({
+  enabled: z.boolean(),
+  allow_sample_values: z.boolean(),
+  runs_per_day: z.number().nullable(),
+});
+export type AiPolicy = z.infer<typeof AiPolicy>;
+
+const texts = z.array(z.string()).catch([]);
+/** The proposed analysis plan. Model-shaped JSON: every field tolerates absence. */
+export const AiPlan = z.object({
+  understanding: z.string().catch(""),
+  datasets: texts,
+  steps: texts,
+  assumptions: texts,
+  expected_output: z.string().catch(""),
+  limitations: texts,
+});
+export type AiPlan = z.infer<typeof AiPlan>;
+
+export const AiClaim = z.object({
+  text: z.string(),
+  kind: z.enum(["result", "inference", "hypothesis"]).catch("inference"),
+  evidence: texts,
+  verified: z.boolean(),
+  problems: texts,
+});
+export type AiClaim = z.infer<typeof AiClaim>;
+
+export const AiEvidence = z.object({
+  id: z.string(),
+  query_run_id: z.string().nullable().catch(null),
+  sql_sha256: z.string().catch(""),
+  output_sha256: z.string().catch(""),
+  rows: z.number().catch(0),
+  truncated: z.boolean().catch(false),
+});
+
+export const AiAnswer = z.object({
+  summary: z.string().catch(""),
+  claims: z.array(AiClaim).catch([]),
+  limitations: texts,
+  next_steps: texts,
+  verified: z.boolean().catch(false),
+  unverified_claims: z.number().catch(0),
+  evidence: z.array(AiEvidence).catch([]),
+});
+export type AiAnswer = z.infer<typeof AiAnswer>;
+
+export const AiRun = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  actor_id: z.string().uuid(),
+  question: z.string(),
+  status: z.enum(["planning", "awaiting_approval", "executing", "succeeded", "failed", "rejected", "cancelled"]),
+  category: z.string().nullable(),
+  plan: AiPlan.nullable(),
+  sql_text: z.string().nullable(),
+  query_run_id: z.string().uuid().nullable(),
+  answer: AiAnswer.nullable(),
+  error_message: z.string().nullable(),
+  job_id: z.string().uuid().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type AiRun = z.infer<typeof AiRun>;
+
+export const AiStep = z.object({
+  seq: z.number(),
+  kind: z.string(),
+  name: z.string(),
+  ok: z.boolean(),
+  model: z.string().nullable(),
+  input_tokens: z.number().nullable(),
+  output_tokens: z.number().nullable(),
+  latency_ms: z.number().nullable(),
+  prompt_sha256: z.string().nullable(),
+  detail: z.record(z.string(), z.unknown()),
+  created_at: z.string(),
+});
+export type AiStep = z.infer<typeof AiStep>;

@@ -156,6 +156,8 @@ pub struct Settings {
     pub lake: rdl_lake::LakeSettings,
     /// Read-only SQL limits (US-6.3, TD-020).
     pub query: QuerySettings,
+    /// AI copilot model provider (M4). `RDL_AI__PROVIDER=disabled|anthropic|openai_compatible`.
+    pub ai: rdl_ai::AiSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
@@ -269,6 +271,7 @@ struct Raw {
     scanner: ScannerSettings,
     lake: rdl_lake::LakeSettings,
     query: QuerySettings,
+    ai: rdl_ai::AiSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -300,6 +303,7 @@ impl Settings {
             .set_default("scanner.mode", "disabled")?
             .set_default("scanner.timeout_secs", 300)?
             .set_default("lake.catalog", "disabled")?
+            .set_default("ai.provider", "disabled")?
             .set_default("query.max_memory_mb", 256)?
             .set_default("query.timeout_secs", 20)?
             .set_default("query.max_rows", 10_000)?
@@ -330,6 +334,7 @@ impl Settings {
             scanner: r.scanner,
             lake: r.lake,
             query: r.query,
+            ai: r.ai,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -456,6 +461,7 @@ mod tests {
                 timeout_secs: 5,
             },
             lake: Default::default(),
+            ai: Default::default(),
             query: Default::default(),
             log_json: false,
             otel_enabled: false,

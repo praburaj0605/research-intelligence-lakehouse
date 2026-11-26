@@ -1,5 +1,6 @@
 //! Research Intelligence Lakehouse API (modular monolith entry point).
 
+pub mod ai;
 pub mod auth;
 pub mod config;
 pub mod error;
@@ -72,6 +73,7 @@ pub fn app(state: AppState) -> Router {
     let api = routes::router()
         .merge(uploads::router())
         .merge(query::router())
+        .merge(ai::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,

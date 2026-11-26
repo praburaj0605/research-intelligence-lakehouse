@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
@@ -14,13 +14,17 @@ export interface FakeExtras {
   tables: Map<string, DatasetTable>;
   queryResults: Map<string, QueryResponse>;
   queryRuns: QueryRun[];
+  aiPolicy: AiPolicy;
+  aiRuns: AiRun[];
+  aiSteps: Map<string, AiStep[]>;
+  approvals: { id: string; sql?: string }[];
   runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
   putCalls: number;
 }
 
 export function fakeApi(
-  opts: { auditForbidden?: boolean; auditEvents?: number; failPartTimes?: number } = {},
+  opts: { auditForbidden?: boolean; auditEvents?: number; failPartTimes?: number; aiAdmin?: boolean } = {},
 ): ApiClient & FakeExtras {
   const me: Me = {
     user_id: T1,
@@ -54,6 +58,10 @@ export function fakeApi(
     tables: new Map<string, DatasetTable>(),
     queryResults: new Map<string, QueryResponse>(),
     queryRuns: [] as QueryRun[],
+    aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null } as AiPolicy,
+    aiRuns: [] as AiRun[],
+    aiSteps: new Map<string, AiStep[]>(),
+    approvals: [] as { id: string; sql?: string }[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
     putCalls: 0,
@@ -153,6 +161,42 @@ export function fakeApi(
       const page = extras.runPages.get(id);
       if (!page) throw new ApiError(409, "conflict", "Resource has no result.");
       return { ...page, offset };
+    },
+    getAiPolicy: async () => ({ ...extras.aiPolicy }),
+    setAiPolicy: async (_t: string, policy: AiPolicy) => {
+      if (opts.aiAdmin === false) throw new ApiError(403, "forbidden", "You do not have permission to do this.");
+      extras.aiPolicy = { ...policy };
+      return { ...policy };
+    },
+    askCopilot: async (_t: string, p: string, question: string) => {
+      if (!extras.aiPolicy.enabled) throw new ApiError(403, "ai_disabled", "The AI copilot is turned off for this workspace. A workspace admin can turn it on.");
+      const now = new Date().toISOString();
+      const run: AiRun = {
+        id: crypto.randomUUID(), project_id: p, actor_id: "u1", question, status: "planning", category: null, plan: null, sql_text: null,
+        query_run_id: null, answer: null, error_message: null, job_id: crypto.randomUUID(), created_at: now, updated_at: now,
+      };
+      extras.aiRuns.unshift(run);
+      return { ...run };
+    },
+    listCopilotRuns: async (_t: string, p: string) => extras.aiRuns.filter((r) => r.project_id === p).map((r) => ({ ...r })),
+    getCopilotRun: async (_t: string, id: string) => {
+      const r = extras.aiRuns.find((x) => x.id === id);
+      if (!r) throw new ApiError(404, "not_found", "Resource not found.");
+      return { ...r };
+    },
+    listCopilotSteps: async (_t: string, id: string) => extras.aiSteps.get(id) ?? [],
+    approveCopilotRun: async (_t: string, id: string, sql?: string) => {
+      const r = extras.aiRuns.find((x) => x.id === id)!;
+      if (sql?.trim().toUpperCase().startsWith("DELETE")) throw new ApiError(403, "query_forbidden", "Only SELECT queries are allowed.");
+      extras.approvals.push({ id, sql });
+      r.status = "executing";
+      if (sql) r.sql_text = sql;
+      return { ...r };
+    },
+    rejectCopilotRun: async (_t: string, id: string) => {
+      const r = extras.aiRuns.find((x) => x.id === id)!;
+      r.status = "rejected";
+      return { ...r };
     },
     downloadRunCsv: async () => new Blob(["a\n1\n"], { type: "text/csv" }),
     searchDatasets: async (_t: string, q: string) =>

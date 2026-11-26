@@ -1,0 +1,86 @@
+import { QueryClient } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "../../App";
+import { fakeApi, T1, W1 } from "../../test/fakeApi";
+
+afterEach(() => window.history.replaceState(null, "", "/"));
+
+const SQL = "SELECT school, avg(score) AS mean_score FROM visits GROUP BY school";
+
+async function setup(opts: { aiAdmin?: boolean } = {}) {
+  const api = fakeApi(opts);
+  const p = await api.createProject(T1, W1, { title: "Attendance study" });
+  window.history.replaceState(null, "", `/projects/${p.id}/copilot`);
+  render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+  return { api, p };
+}
+
+describe("CopilotPage", () => {
+  it("asks, shows the plan for review, runs only after approval and shows checked claims", async () => {
+    const { api } = await setup();
+    // Off by default; an admin turns it on from the page.
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on the copilot" }));
+    expect(api.aiPolicy.enabled).toBe(true);
+
+    await userEvent.type(screen.getByLabelText("Question"), "Which school scores higher?");
+    await userEvent.click(screen.getByRole("button", { name: "Propose an analysis" }));
+    const region = await screen.findByRole("region", { name: "Which school scores higher?" });
+    expect(within(region).getByText("Planning")).toBeInTheDocument();
+
+    // The worker proposes a plan.
+    const run = api.aiRuns[0]!;
+    Object.assign(run, {
+      status: "awaiting_approval",
+      sql_text: SQL,
+      plan: { understanding: "Mean score per school", datasets: ["visits"], steps: ["Group by school"], assumptions: [], expected_output: "", limitations: [] },
+    });
+    expect(await screen.findByText("Mean score per school", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(api.approvals).toHaveLength(0);
+    const sql = screen.getByLabelText("SQL to run");
+    expect(sql).toHaveValue(SQL);
+
+    // An edit that the server refuses is shown, and nothing runs.
+    await userEvent.clear(sql);
+    await userEvent.type(sql, "DELETE FROM visits");
+    await userEvent.click(screen.getByRole("button", { name: "Approve and run" }));
+    expect(await screen.findByText("Only SELECT queries are allowed.")).toBeInTheDocument();
+    expect(run.status).toBe("awaiting_approval");
+
+    await userEvent.clear(sql);
+    await userEvent.type(sql, SQL);
+    await userEvent.click(screen.getByRole("button", { name: "Approve and run" }));
+    expect(api.approvals).toEqual([{ id: run.id, sql: undefined }]);
+
+    Object.assign(run, {
+      status: "succeeded",
+      answer: {
+        summary: "North scores higher.",
+        claims: [
+          { text: "North averages 80.", kind: "result", evidence: ["E1"], verified: true, problems: [] },
+          { text: "South averages 99.", kind: "result", evidence: ["E1"], verified: false, problems: ["number 99 is not in the result"] },
+        ],
+        limitations: ["3 rows only"],
+        next_steps: [],
+        verified: false,
+        unverified_claims: 1,
+        evidence: [{ id: "E1", query_run_id: null, sql_sha256: "a".repeat(64), output_sha256: "b".repeat(64), rows: 2, truncated: false }],
+      },
+    });
+    const claims = await screen.findByRole("list", { name: "Claims" }, { timeout: 3000 });
+    expect(within(claims).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(claims).getByText("number 99 is not in the result")).toBeInTheDocument();
+    expect(screen.getByText("1 claim could not be checked")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Limitations" })).toHaveTextContent("3 rows only");
+  });
+
+  it("shows why a question cannot be asked while the copilot is off", async () => {
+    await setup({ aiAdmin: false });
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on the copilot" }));
+    expect(await screen.findByText(/You do not have permission/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Question"), "Anything?");
+    await userEvent.click(screen.getByRole("button", { name: "Propose an analysis" }));
+    expect(await screen.findByText(/turned off for this workspace/)).toBeInTheDocument();
+  });
+});

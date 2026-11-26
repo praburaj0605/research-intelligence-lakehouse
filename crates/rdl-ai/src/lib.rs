@@ -1,0 +1,9 @@
+//! AI copilot (M4; doc 03). AI proposes and interprets; deterministic tools
+//! execute; validators check; the researcher approves.
+
+pub mod copilot;
+pub mod provider;
+pub mod verify;
+
+pub use copilot::{Copilot, CopilotLimits};
+pub use provider::{AiSettings, LlmProvider, Scripted};

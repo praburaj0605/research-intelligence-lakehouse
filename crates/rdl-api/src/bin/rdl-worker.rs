@@ -53,7 +53,27 @@ async fn main() -> anyhow::Result<()> {
     if let Some(lake) = lake {
         rdl_lake::job::register(&mut worker, storage.clone(), lake.clone());
         // US-6.4: background query runs.
-        rdl_lake::runs::register(&mut worker, storage, lake, settings.query.job_limits());
+        rdl_lake::runs::register(
+            &mut worker,
+            storage,
+            lake.clone(),
+            settings.query.job_limits(),
+        );
+        // M4: AI copilot (needs a model provider and the lake).
+        match settings.ai.build()? {
+            Some(llm) => {
+                tracing::info!(provider = %llm.name(), "AI copilot enabled");
+                rdl_ai::copilot::register(
+                    &mut worker,
+                    rdl_ai::Copilot {
+                        llm,
+                        lake,
+                        limits: rdl_ai::CopilotLimits::default(),
+                    },
+                );
+            }
+            None => tracing::info!("AI copilot disabled (no provider configured)"),
+        }
     }
     tracing::info!(worker = %id, "rdl-worker started");
     let (tx, rx) = tokio::sync::watch::channel(false);

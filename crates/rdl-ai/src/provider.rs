@@ -1,0 +1,356 @@
+//! Model providers (doc 03 §9). The copilot needs one capability: a
+//! completion that returns JSON. Providers are configured per deployment
+//! (`RDL_AI__*`); tenants opt in through their AI policy (US-10.6).
+
+use serde::Deserialize;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Debug, Clone)]
+pub struct LlmRequest {
+    /// Instructions (trusted, ours).
+    pub system: String,
+    /// The user turn: question plus data context (untrusted parts are fenced).
+    pub user: String,
+    pub max_tokens: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LlmResponse {
+    pub text: String,
+    pub model: String,
+    pub input_tokens: u32,
+    pub output_tokens: u32,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LlmError {
+    #[error("the AI provider is not configured")]
+    Disabled,
+    #[error("the AI provider failed: {0}")]
+    Provider(String),
+    #[error("the AI provider did not answer in time")]
+    Timeout,
+}
+
+pub type LlmFuture<'a> = Pin<Box<dyn Future<Output = Result<LlmResponse, LlmError>> + Send + 'a>>;
+
+pub trait LlmProvider: Send + Sync {
+    fn complete(&self, req: LlmRequest) -> LlmFuture<'_>;
+    /// For the trace and the UI ("anthropic:…", "openai-compatible:…").
+    fn name(&self) -> String;
+}
+
+/// Which provider the deployment uses.
+#[derive(Clone, Default, Deserialize, PartialEq)]
+#[serde(tag = "provider", rename_all = "snake_case")]
+pub enum AiSettings {
+    #[default]
+    Disabled,
+    /// Anthropic Messages API.
+    Anthropic {
+        api_key: String,
+        /// e.g. `claude-sonnet-5-5`.
+        model: String,
+        #[serde(default = "anthropic_base")]
+        base_url: String,
+        #[serde(default = "default_timeout")]
+        timeout_secs: u64,
+    },
+    /// Any OpenAI-compatible chat-completions endpoint (vLLM, Ollama, a
+    /// private deployment) — the option for institutions that keep data
+    /// in-house (doc 03 §9, sensitive institutional data).
+    OpenaiCompatible {
+        base_url: String,
+        model: String,
+        #[serde(default)]
+        api_key: Option<String>,
+        #[serde(default = "default_timeout")]
+        timeout_secs: u64,
+    },
+}
+
+fn anthropic_base() -> String {
+    "https://api.anthropic.com".into()
+}
+fn default_timeout() -> u64 {
+    120
+}
+
+impl std::fmt::Debug for AiSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Disabled => f.write_str("Disabled"),
+            Self::Anthropic {
+                model, base_url, ..
+            } => f
+                .debug_struct("Anthropic")
+                .field("model", model)
+                .field("base_url", base_url)
+                .field("api_key", &"<redacted>")
+                .finish(),
+            Self::OpenaiCompatible {
+                base_url,
+                model,
+                api_key,
+                ..
+            } => f
+                .debug_struct("OpenaiCompatible")
+                .field("base_url", base_url)
+                .field("model", model)
+                .field("api_key", &api_key.as_ref().map(|_| "<redacted>"))
+                .finish(),
+        }
+    }
+}
+
+impl AiSettings {
+    pub fn build(&self) -> Result<Option<Arc<dyn LlmProvider>>, LlmError> {
+        let client = |secs: u64| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(secs))
+                .build()
+                .map_err(|e| LlmError::Provider(e.to_string()))
+        };
+        Ok(match self {
+            Self::Disabled => None,
+            Self::Anthropic {
+                api_key,
+                model,
+                base_url,
+                timeout_secs,
+            } => Some(Arc::new(Anthropic {
+                http: client(*timeout_secs)?,
+                api_key: api_key.clone(),
+                model: model.clone(),
+                base_url: base_url.trim_end_matches('/').to_string(),
+            })),
+            Self::OpenaiCompatible {
+                base_url,
+                model,
+                api_key,
+                timeout_secs,
+            } => Some(Arc::new(OpenAiCompatible {
+                http: client(*timeout_secs)?,
+                api_key: api_key.clone(),
+                model: model.clone(),
+                base_url: base_url.trim_end_matches('/').to_string(),
+            })),
+        })
+    }
+}
+
+fn http_error(e: reqwest::Error) -> LlmError {
+    if e.is_timeout() {
+        LlmError::Timeout
+    } else {
+        LlmError::Provider(e.without_url().to_string())
+    }
+}
+
+struct Anthropic {
+    http: reqwest::Client,
+    api_key: String,
+    model: String,
+    base_url: String,
+}
+
+impl LlmProvider for Anthropic {
+    fn name(&self) -> String {
+        format!("anthropic:{}", self.model)
+    }
+
+    fn complete(&self, req: LlmRequest) -> LlmFuture<'_> {
+        Box::pin(async move {
+            let body = serde_json::json!({
+                "model": self.model,
+                "max_tokens": req.max_tokens,
+                "system": req.system,
+                "messages": [{ "role": "user", "content": req.user }],
+            });
+            let res = self
+                .http
+                .post(format!("{}/v1/messages", self.base_url))
+                .header("x-api-key", &self.api_key)
+                .header("anthropic-version", "2023-06-01")
+                .json(&body)
+                .send()
+                .await
+                .map_err(http_error)?;
+            let status = res.status();
+            let v: serde_json::Value = res.json().await.map_err(http_error)?;
+            if !status.is_success() {
+                let msg = v["error"]["message"].as_str().unwrap_or("request failed");
+                return Err(LlmError::Provider(format!("{status}: {msg}")));
+            }
+            let text = v["content"]
+                .as_array()
+                .map(|c| {
+                    c.iter()
+                        .filter_map(|b| b["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join("")
+                })
+                .unwrap_or_default();
+            Ok(LlmResponse {
+                text,
+                model: v["model"].as_str().unwrap_or(&self.model).to_string(),
+                input_tokens: v["usage"]["input_tokens"].as_u64().unwrap_or(0) as u32,
+                output_tokens: v["usage"]["output_tokens"].as_u64().unwrap_or(0) as u32,
+            })
+        })
+    }
+}
+
+struct OpenAiCompatible {
+    http: reqwest::Client,
+    api_key: Option<String>,
+    model: String,
+    base_url: String,
+}
+
+impl LlmProvider for OpenAiCompatible {
+    fn name(&self) -> String {
+        format!("openai-compatible:{}", self.model)
+    }
+
+    fn complete(&self, req: LlmRequest) -> LlmFuture<'_> {
+        Box::pin(async move {
+            let body = serde_json::json!({
+                "model": self.model,
+                "max_tokens": req.max_tokens,
+                "response_format": { "type": "json_object" },
+                "messages": [
+                    { "role": "system", "content": req.system },
+                    { "role": "user", "content": req.user },
+                ],
+            });
+            let mut r = self
+                .http
+                .post(format!("{}/v1/chat/completions", self.base_url))
+                .json(&body);
+            if let Some(k) = &self.api_key {
+                r = r.bearer_auth(k);
+            }
+            let res = r.send().await.map_err(http_error)?;
+            let status = res.status();
+            let v: serde_json::Value = res.json().await.map_err(http_error)?;
+            if !status.is_success() {
+                let msg = v["error"]["message"].as_str().unwrap_or("request failed");
+                return Err(LlmError::Provider(format!("{status}: {msg}")));
+            }
+            Ok(LlmResponse {
+                text: v["choices"][0]["message"]["content"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+                model: v["model"].as_str().unwrap_or(&self.model).to_string(),
+                input_tokens: v["usage"]["prompt_tokens"].as_u64().unwrap_or(0) as u32,
+                output_tokens: v["usage"]["completion_tokens"].as_u64().unwrap_or(0) as u32,
+            })
+        })
+    }
+}
+
+/// Deterministic provider for tests and evaluations: answers from a script,
+/// keeping every request it saw.
+#[derive(Default)]
+pub struct Scripted {
+    replies: Mutex<std::collections::VecDeque<String>>,
+    pub seen: Mutex<Vec<LlmRequest>>,
+}
+
+impl Scripted {
+    pub fn new(replies: impl IntoIterator<Item = String>) -> Arc<Self> {
+        Arc::new(Self {
+            replies: Mutex::new(replies.into_iter().collect()),
+            seen: Mutex::default(),
+        })
+    }
+}
+
+impl LlmProvider for Scripted {
+    fn name(&self) -> String {
+        "scripted".into()
+    }
+
+    fn complete(&self, req: LlmRequest) -> LlmFuture<'_> {
+        let reply = self
+            .replies
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .pop_front();
+        self.seen
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(req.clone());
+        Box::pin(async move {
+            let text = reply.ok_or_else(|| LlmError::Provider("script exhausted".into()))?;
+            Ok(LlmResponse {
+                input_tokens: (req.system.len() + req.user.len()) as u32 / 4,
+                output_tokens: text.len() as u32 / 4,
+                text,
+                model: "scripted".into(),
+            })
+        })
+    }
+}
+
+/// The first JSON object in a model reply (tolerates code fences and prose).
+pub fn extract_json(text: &str) -> Option<serde_json::Value> {
+    let start = text.find('{')?;
+    let mut depth = 0i32;
+    let (mut in_str, mut esc) = (false, false);
+    for (i, c) in text[start..].char_indices() {
+        if in_str {
+            match c {
+                _ if esc => esc = false,
+                '\\' => esc = true,
+                '"' => in_str = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return serde_json::from_str(&text[start..start + i + 1]).ok();
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_is_found_in_fenced_or_chatty_replies() {
+        assert_eq!(extract_json("```json\n{\"a\": 1}\n```").unwrap()["a"], 1);
+        assert_eq!(
+            extract_json("Sure! {\"s\": \"a } b {\", \"n\": {\"x\": 2}} trailing").unwrap()["n"]["x"],
+            2
+        );
+        assert!(extract_json("no json here").is_none());
+        assert!(extract_json("{\"unterminated\": ").is_none());
+    }
+
+    #[test]
+    fn keys_never_appear_in_debug_output() {
+        let s = AiSettings::Anthropic {
+            api_key: "sk-secret-value".into(),
+            model: "m".into(),
+            base_url: anthropic_base(),
+            timeout_secs: 5,
+        };
+        assert!(!format!("{s:?}").contains("sk-secret-value"));
+    }
+}

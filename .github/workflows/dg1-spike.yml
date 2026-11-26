@@ -68,6 +68,51 @@ jobs:
           DG1_S3_ACCESS_KEY: ci-access-key
           DG1_S3_SECRET_KEY: ci-secret-key-0123456789
         run: cargo test --locked -- --nocapture
+      # DG-4: the same matrix through an Iceberg REST catalog (Lakekeeper), first
+      # with client-held keys, then with STS credentials vended by the catalog.
+      - name: Start Lakekeeper
+        run: |
+          set -euo pipefail
+          PGPASSWORD=dg1 psql -h 127.0.0.1 -U dg1 -d dg1 -v ON_ERROR_STOP=1 -c "CREATE DATABASE lakekeeper"
+          IMG=quay.io/lakekeeper/catalog:latest
+          docker pull -q $IMG
+          docker image inspect $IMG --format 'LAKEKEEPER_IMAGE {{index .RepoDigests 0}}'
+          LK="-e LAKEKEEPER__PG_DATABASE_URL_WRITE=postgres://dg1:dg1@127.0.0.1:5432/lakekeeper \
+              -e LAKEKEEPER__PG_ENCRYPTION_KEY=ci-only-not-secret-0123456789 \
+              -e LAKEKEEPER__METRICS__PORT=9100 -e LAKEKEEPER__LISTEN_PORT=8181"
+          docker run --rm --network host $LK $IMG migrate
+          docker run -d --name lakekeeper --network host $LK $IMG serve
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8181/health >/dev/null && break; sleep 1; done
+          docker run --rm --network host $IMG --version || true
+          curl -fsS -X POST http://127.0.0.1:8181/management/v1/bootstrap \
+            -H 'Content-Type: application/json' -d '{"accept-terms-of-use": true}'
+          curl -sS -X POST http://127.0.0.1:8181/management/v1/warehouse -H 'Content-Type: application/json' -d '{
+            "warehouse-name": "dg1",
+            "storage-credential": {"type": "s3", "credential-type": "access-key",
+              "aws-access-key-id": "ci-access-key", "aws-secret-access-key": "ci-secret-key-0123456789"},
+            "storage-profile": {"type": "s3", "bucket": "rdl-test", "region": "us-east-1",
+              "endpoint": "http://127.0.0.1:9000", "flavor": "s3-compat", "path-style-access": true,
+              "sts-enabled": true, "key-prefix": "lakekeeper"},
+            "delete-profile": {"type": "hard"}}' | tee /tmp/wh.json
+          grep -q '"warehouse-id"\|"id"' /tmp/wh.json
+      - name: REST catalog (Lakekeeper) + S3, client-held keys
+        env:
+          DG1_REST_URI: http://127.0.0.1:8181/catalog
+          DG1_S3_ENDPOINT: http://127.0.0.1:9000
+          DG1_S3_ACCESS_KEY: ci-access-key
+          DG1_S3_SECRET_KEY: ci-secret-key-0123456789
+        run: cargo test --locked -- --nocapture
+      - name: REST catalog (Lakekeeper) + S3, vended credentials only
+        env:
+          DG1_REST_URI: http://127.0.0.1:8181/catalog
+          DG1_REST_VENDED: "1"
+          DG1_S3_ENDPOINT: http://127.0.0.1:9000
+          DG1_S3_ACCESS_KEY: unused
+          DG1_S3_SECRET_KEY: unused
+        run: cargo test --locked -- --nocapture
+      - name: Lakekeeper logs
+        if: always()
+        run: docker logs lakekeeper --tail 150 2>&1 || true
       - name: RustFS logs
         if: failure()
         run: docker logs rustfs --tail 100

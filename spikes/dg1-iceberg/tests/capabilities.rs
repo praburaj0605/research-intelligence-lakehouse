@@ -3,6 +3,9 @@
 //!
 //! Backends (env):
 //! * catalog: in-memory by default; `DG1_SQL_URL=postgres://…` → SQL catalog on Postgres.
+//! * `DG1_REST_URI=http://…/catalog` (+ `DG1_REST_WAREHOUSE`) → Iceberg REST catalog
+//!   (Lakekeeper in CI). With `DG1_REST_VENDED=1` the client gets no storage keys
+//!   and must use credentials vended by the catalog.
 //! * storage: local filesystem by default; `DG1_S3_ENDPOINT` (+ `DG1_S3_BUCKET`,
 //!   `DG1_S3_ACCESS_KEY`, `DG1_S3_SECRET_KEY`) → S3 (RustFS in CI).
 
@@ -25,6 +28,7 @@ struct Lake {
     _dir: Option<tempfile::TempDir>,
     props: HashMap<String, String>,
     sql: bool,
+    rest: bool,
     name: String,
 }
 
@@ -62,6 +66,32 @@ async fn lake() -> Lake {
         }
     };
     props.insert("warehouse".into(), warehouse);
+    if let Ok(uri) = std::env::var("DG1_REST_URI") {
+        let mut rp = HashMap::from([
+            ("uri".to_string(), uri),
+            (
+                "warehouse".to_string(),
+                std::env::var("DG1_REST_WAREHOUSE").unwrap_or_else(|_| "dg1".into()),
+            ),
+        ]);
+        if std::env::var("DG1_REST_VENDED").is_ok() {
+            rp.insert(
+                "header.X-Iceberg-Access-Delegation".into(),
+                "vended-credentials".into(),
+            );
+        } else {
+            rp.extend(props.into_iter().filter(|(k, _)| k.starts_with("s3.")));
+        }
+        let c = rest_catalog(&rp).await;
+        return Lake {
+            catalog: Arc::new(c),
+            _dir: dir,
+            props: rp,
+            sql: false,
+            rest: true,
+            name: String::new(),
+        };
+    }
     let name = format!("c{}", uuid::Uuid::now_v7().simple());
     let (catalog, sql): (Arc<dyn Catalog>, bool) = match std::env::var("DG1_SQL_URL") {
         Ok(url) => {
@@ -91,8 +121,19 @@ async fn lake() -> Lake {
         _dir: dir,
         props,
         sql,
+        rest: false,
         name,
     }
+}
+
+async fn rest_catalog(props: &HashMap<String, String>) -> iceberg_catalog_rest::RestCatalog {
+    iceberg_catalog_rest::RestCatalogBuilder::default()
+        .with_storage_factory(Arc::new(OpenDalStorageFactory::S3 {
+            customized_credential_load: None,
+        }))
+        .load("rest", props.clone())
+        .await
+        .unwrap()
 }
 
 fn schema() -> Schema {
@@ -161,6 +202,22 @@ async fn scalar(ctx: &SessionContext, sql: &str) -> i64 {
 
 fn q(t: &TableIdent) -> String {
     format!("lake.{}.{}", t.namespace().to_url_string(), t.name())
+}
+
+async fn rows_at_with(c: &dyn Catalog, t: &TableIdent) -> usize {
+    let tbl = c.load_table(t).await.unwrap();
+    let batches: Vec<_> = tbl
+        .scan()
+        .select_all()
+        .build()
+        .unwrap()
+        .to_arrow()
+        .await
+        .unwrap()
+        .try_collect()
+        .await
+        .unwrap();
+    batches.iter().map(|b| b.num_rows()).sum()
 }
 
 async fn rows_at(l: &Lake, t: &TableIdent, snapshot: Option<i64>) -> usize {
@@ -449,8 +506,8 @@ async fn c07_concurrent_appends_both_land() {
 #[tokio::test]
 async fn c08_catalog_persistence_across_restarts() {
     let l = lake().await;
-    if !l.sql {
-        eprintln!("DG1 c08: skipped (in-memory catalog); runs with DG1_SQL_URL");
+    if !l.sql && !l.rest {
+        eprintln!("DG1 c08: skipped (in-memory catalog); runs with DG1_SQL_URL or DG1_REST_URI");
         return;
     }
     let t = table(&l, &ns("a"), "scores", None).await;
@@ -463,6 +520,17 @@ async fn c08_catalog_persistence_across_restarts() {
         .await
         .unwrap();
     // A brand-new catalog instance over the same database sees the table.
+    if l.rest {
+        let fresh = rest_catalog(&l.props).await;
+        let tbl = fresh.load_table(&t).await.unwrap();
+        assert_eq!(tbl.metadata().snapshots().count(), 1);
+        assert_eq!(
+            rows_at_with(&fresh, &t).await,
+            1,
+            "data readable through a fresh client"
+        );
+        return;
+    }
     let fresh = iceberg_catalog_sql::SqlCatalogBuilder::default()
         .with_storage_factory(Arc::new(if l.props.contains_key("s3.endpoint") {
             OpenDalStorageFactory::S3 {

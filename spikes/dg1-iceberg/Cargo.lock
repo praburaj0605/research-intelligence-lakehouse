@@ -1805,6 +1805,7 @@ dependencies = [
  "datafusion",
  "futures",
  "iceberg",
+ "iceberg-catalog-rest",
  "iceberg-catalog-sql",
  "iceberg-datafusion",
  "iceberg-storage-opendal",
@@ -2550,6 +2551,27 @@ dependencies = [
  "uuid",
  "zeroize",
  "zstd 0.13.6",
+]
+
+[[package]]
+name = "iceberg-catalog-rest"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6adef6989310849467f1d8fdccf4bdb78c736db7c06d302a3b1663a32236373b"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "http",
+ "iceberg",
+ "itertools 0.13.0",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "typed-builder",
+ "uuid",
 ]
 
 [[package]]

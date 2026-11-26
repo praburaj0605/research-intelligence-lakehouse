@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 iceberg = "=0.11.0"
 iceberg-catalog-sql = "=0.11.0"
+iceberg-catalog-rest = "=0.11.0"
 iceberg-datafusion = "=0.11.0"
 iceberg-storage-opendal = { version = "=0.11.0", features = ["opendal-s3"] }
 datafusion = { version = "54", default-features = false, features = ["parquet", "sql", "nested_expressions"] }

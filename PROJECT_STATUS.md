@@ -1,10 +1,10 @@
 # Project Status: Research Intelligence Lakehouse
 _Last updated: 2026-11-26 (Session 5)_
 
-**Phase:** M0–M3 done and CI-verified; M4 AI copilot built (local tests green, CI pending); M5 statistics next.
-**Last verified implementation:** silver Iceberg tables via Lakekeeper, read-only SQL (interactive and background runs, quotas, cancel, paging, CSV, explain, history, charts), dataset search, AI copilot (plan → approve → execute → verified answer, full trace). 145 Rust + 36 web tests passing locally; CI run 45753992432 green at b8e8f4b.
-**Next task:** confirm CI for 825fc03, then M5 (DG-2 statistical worker). See CURRENT_TASK.md.
-**Blockers:** none for building. Real copilot use needs a model provider key from the user; M7 pilot needs users.
+**Phase:** M0–M4 done and CI-verified (M4 run 45761195183); M5 statistics built (local tests green, CI pending at 624f1e4); M6 reports next.
+**Last verified implementation:** silver Iceberg tables, read-only SQL studio, dataset search, AI copilot (plan → approve → execute → verified answer), reproducible statistics (six analyses with diagnostics; pinned reruns reproduce the output hash). 151 Rust + 18 Python + 39 web tests passing locally.
+**Next task:** confirm CI for 624f1e4; then the copilot uses the statistics tools, then M6 reports. See CURRENT_TASK.md.
+**Blockers:** none for building. Real copilot use needs a model provider key from the user; M7 pilot needs users. Open: KI-027 (engine sandbox), KI-028 (hash-pinned Python lock).
 **Repository:** https://github.com/praburaj0605/research-intelligence-lakehouse (private); local copy `D:\researchDataLake\platform`.
 
 ## State files
@@ -13,7 +13,7 @@ _Last updated: 2026-11-26 (Session 5)_
 ## Session log
 | # | Date | Outcome |
 |---|------|---------|
-| 5 | 2026-11-26 | M3 CI-verified (US-6.4/6.5/6.6, US-5.6 search). M4 AI copilot: `rdl-ai` (provider adapters, plan/execute jobs, SQL validation + repair, claim verification, trace), migration 0015, API (policy, ask, approve with re-validation, reject, steps), web page. 145 Rust + 36 web tests |
+| 5 | 2026-11-26 | M5: `services/stats` engine (6 analyses, diagnostics, R-matched tests), `rdl-stats` (sandboxed child, pinned input, output hash), migration 0016, stats API (rerun pinned/latest, code, input CSV), statistics worker image, Analyze page. M4 CI green. M3 CI-verified (US-6.4/6.5/6.6, US-5.6 search). M4 AI copilot: `rdl-ai` (provider adapters, plan/execute jobs, SQL validation + repair, claim verification, trace), migration 0015, API (policy, ask, approve with re-validation, reject, steps), web page. 145 Rust + 36 web tests |
 | 4b | 2026-11-26 | US-6.2: `rdl-lake` crate, `lake.table` job, `dataset_tables` (0009), table API and web card, Lakekeeper in compose and CI; KI-022 proven (cross-tenant vended credentials denied); fixed a snapshot-id precision bug and an audit regression (KI-024) |
 | 4 | 2026-11-25/26 | DG-4 passed: Lakekeeper 0.15.1, full matrix through REST incl. vended-credentials-only on RustFS STS. DG-5 passed: scoped read-only DataFusion context with memory, deadline and cancellation (6 tests, 3 mutation checks). DG-1 passed: Iceberg-Rust 0.11 capability matrix (9 tests × memory/SQL catalog × FS/S3, spike CI workflow); TD-018 adopts it with an isolated `rdl-lake` crate; found the SQL-catalog bootstrap race (KI-020) |
 | 3 | 2026-11-25 | US-4.4 web upload/files/profile UI, US-5.1/5.2 profiling done (verified in CI). Fixed all 9 open known issues (KI-006/008/009/012/013/014/016/017/018); US-2.2 and US-4.2 done; real ClamAV and Keycloak checks in CI; fixed an email-squatting lockout |

@@ -1,6 +1,16 @@
 # Completed Work
 
 ## Session 5, 2026-11-26
+### M5: reproducible statistics (TD-028, DG-2)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Engine | `services/stats` (`rdl_stats.analyses`: describe, correlation, ttest, chisquare, anova, regression; `__main__`: contract, limits, canonical JSON); `requirements.lock` | `tests/test_analyses.py` (R/Anscombe/Fisher references), `tests/test_cli.py` |
+| Runner and job | `crates/rdl-stats`: `input_columns`, `input_sql` (quoted identifiers), `run_engine` (clean env, empty cwd, deadline, output cap), `stats.run` job, `output_hash`, `reproduction_script` | `crates/rdl-stats/tests/stats.rs`, unit tests, 2 mutation checks |
+| Data model | `migrations/0016_stats_runs.sql`, `rdl-db/src/stats_runs.rs` (audited `stats.run`) | through the crate and API tests |
+| API | `crates/rdl-api/src/stats.rs`: create, list, get, rerun (pinned/latest), code, input.csv (export policy, audited `stats.export`); OpenAPI | `rdl-api/tests/stats.rs` |
+| Deployment | `api.Dockerfile` targets `api` and `stats`; compose `stats-worker` (statistics-only, read-only root, mem/cpu limits); smoke test (correlation + pinned rerun hash); CI engine tests + pip-audit | CI pending |
+| Web | `features/analyze/AnalyzePage.tsx`, `FigureChart.tsx`; project page link | `analyze.test.tsx` 3 tests |
+
 ### M4: AI research copilot (TD-027)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

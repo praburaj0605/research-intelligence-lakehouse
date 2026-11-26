@@ -12,7 +12,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M2 | Lakehouse: RustFS, Iceberg, Parquet, catalog, DataFusion | Versioned tables; query and snapshot tests | DONE-V (DG-1/4/5, US-6.2/6.3/6.7; CI-verified incl. Lakekeeper smoke) |
 | M3 | Research query: SQL studio, query jobs, artifacts, viz | Query large datasets with quotas and cancel | DONE-V (US-6.4/6.5/6.6, SQL studio with background runs, cancel, paging, CSV, explain, history, charts) |
 | M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | DONE (local; CI pending): plan → approve → execute → verified answer with scripted model (TD-027). Real-model evaluation needs a provider key |
-| M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | TODO |
+| M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE (local; CI pending at 624f1e4): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). Copilot use of the statistics tools is next |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | TODO |
 | M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
 | M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | TODO |
@@ -92,10 +92,10 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 US-7.1 NL question in project context · US-7.2 dataset/field discovery · US-7.3 analysis plan + assumptions · US-7.4 SQL plan + explanation · US-7.5 SQL policy validation · US-7.6 evidence-linked interpretation · US-7.7 limitations/missingness/uncertainty · US-7.8 inspect tool runs and rerun. **US-7.1–7.7 DONE** (TD-027: question per project; registry/profile discovery; plan with assumptions and limitations; SQL plan validated by the read-only policy with one repair; researcher approval with editable, re-validated SQL; evidence-linked claims with numeric verification; deterministic missingness limitations). **US-7.8 PARTIAL**: full trace (`/copilot/{run}/steps`) and the query run recorded in history; one-click rerun TODO. Skill registry beyond SQL is M5 (DG-2).
 
 ## Epic 8: Statistics and visualization (M5)
-US-8.1 descriptive stats · US-8.2 correlation · US-8.3 hypothesis tests + diagnostics · US-8.4 regression · US-8.5 interactive charts with source links · US-8.6 export figures/tables · US-8.7 save code and parameters. **All TODO.** Depend on DG-2.
+US-8.1 descriptive stats · US-8.2 correlation · US-8.3 hypothesis tests + diagnostics · US-8.4 regression · US-8.5 interactive charts with source links · US-8.6 export figures/tables · US-8.7 save code and parameters. **US-8.1–8.4 DONE** (describe; correlation with method choice and caveats; t-tests, chi-square/Fisher, ANOVA with Welch/Kruskal-Wallis/Tukey, all with assumption checks and effect sizes; OLS with VIF, heteroskedasticity, normality, independence, influence and HC3). **US-8.5 PARTIAL** (histogram, bar and scatter charts with hover, keyboard focus and a source line naming the table version; box summaries as tables; no click-through to rows yet). **US-8.6 PARTIAL** (input CSV and every result table on screen; figure image export TODO). **US-8.7 DONE** (parameters, seed and engine versions stored; downloadable reproduction script). TD-028.
 
 ## Epic 9: Reproducibility and reports (M5–M6)
-US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.3 rerun on newer data and compare · US-9.4 report with methodology and evidence · US-9.5 reproducibility bundle export. **All TODO.**
+US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.3 rerun on newer data and compare · US-9.4 report with methodology and evidence · US-9.5 reproducibility bundle export. **US-9.1 DONE** (stats run: snapshots, SQL, params, seed, engine versions, output hash, stored input). **US-9.2 DONE** (pinned rerun; tests and smoke test assert an identical output hash). **US-9.3 DONE** (rerun on the latest version; side-by-side comparison in the UI). **US-9.5 PARTIAL** (input CSV + reproduction script per run; a single bundle file TODO). US-9.4 is M6.
 
 ## Epic 10: Governance and institutional readiness (M6–M8)
 | ID | Item | Status | Depends |
@@ -111,7 +111,7 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | ID | Gate | Status |
 |----|------|--------|
 | DG-1 | Iceberg Rust capability matrix (write, commit, schema evolution, maintenance, catalog), version pin | DONE: passed, Iceberg-Rust 0.11 adopted (TD-018) |
-| DG-2 | Python/R statistical worker contract (Arrow/Parquet) | TODO |
+| DG-2 | Python/R statistical worker contract (Arrow/Parquet) | PASSED (TD-028): Parquet in, canonical JSON out; allow-listed analyses only; child process with clean env, empty cwd, rlimits and a deadline; separate statistics-only worker image. R deferred (no R-only analysis needed yet) |
 | DG-3 | RisingWave excluded from MVP unless a pilot needs it | DONE-V (decision recorded, TD-013) |
 | DG-4 | Iceberg REST catalog selection | DONE: Lakekeeper 0.15.1, vended credentials proven on RustFS (TD-019) |
 | DG-5 | DataFusion: Iceberg scans, tenant filters, cancellation, memory limits | DONE: per-request scoped context, read-only, memory/deadline/cancel (TD-020) |

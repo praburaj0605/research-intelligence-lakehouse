@@ -1,5 +1,16 @@
 # Test Results
 
+## Session 5, 2026-11-26: M5 statistics
+| Suite | Command | Result |
+|---|---|---|
+| Engine | `python -m pytest -q` in `services/stats` (pinned venv) | **18 passed**: Welch and paired t-tests match R `t.test(sleep)` (t, df, p, CI); ANOVA matches R `aov(PlantGrowth)` (F, p, SS) and `TukeyHSD`; Anscombe I r/slope/intercept/R²; Fisher tea tasting p = 0.4857; chi-square by hand; describe; bad params; the CLI is byte-identical across runs; errors are structured; a 16 MB memory limit stops the engine |
+| rdl-stats | `RDL_TEST_STATS_PYTHON=… cargo test -p rdl-stats` | 3 unit + 2 integration: real engine end to end (Welch result, input stored, script); pinned rerun **identical output hash**; latest rerun after a new version differs (11 rows); regression; invalid params; input over the limit refused; cross-tenant NotFound; clean env, empty cwd, deadline kill, junk output |
+| Mutations | `.env_clear()` removed; pins ignored | both FAILED their tests, as expected; restored |
+| API | `cargo test -p rdl-api --test stats` | 503 when off; 4 validation cases (422); queued SQL quoted; cross-tenant 404; pinned rerun before data read → 409; with the engine: result, pinned rerun same hash, list, input CSV (7 lines), code contains the hash |
+| Workspace | `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -D warnings`, `cargo test --workspace --locked` | clean; **151 passed / 0 failed** |
+| Web | typecheck, lint, test | pass; **39 tests** (3 new Analyze tests: params by design, numeric-only measures, diagnostics, caveats, chart with source, code download, pinned rerun identical, latest rerun comparison, failure message) |
+| CI | run 45761195183 (M4) | **green** (rust, web, containers). 624f1e4 (M5): pending |
+
 ## Session 5, 2026-11-26: M4 copilot
 | Suite | Command | Result |
 |---|---|---|

@@ -184,3 +184,21 @@ _2026-11-26_
 - **Trace.** Every model call (model, tokens, latency, prompt hash) and validation/tool step is an `ai_steps` row, readable at `/copilot/{run}/steps`.
 - **Not yet.** Semantic search (embeddings), per-tenant provider choice, rerun button, evaluation against a real model.
 Accepted.
+
+## TD-028: Statistics engine contract (DG-2, M5)
+_2026-11-26_
+- **Python, pinned.** Statistics use NumPy 2.5.5, SciPy 1.18.1, statsmodels 0.15.0, pandas 3.1.1 and pyarrow 26.0.1 (`services/stats/requirements.lock`), wrapped as the package `rdl_stats` with `ENGINE_VERSION`. Rust has no mature equivalent for diagnostics like Breusch-Pagan, Tukey HSD or HC3 (blueprint §13). R is deferred until an analysis needs it.
+- **No code execution.** A request names one of six allow-listed analyses (`describe`, `correlation`, `ttest`, `chisquare`, `anova`, `regression`) plus JSON parameters. The engine never evaluates code, formulas or expressions from a request, a user or a model. Design matrices are built in code, so no formula strings are involved. Future copilot use passes parameters to these tools (doc 03 §7).
+- **Contract.** stdin: `{analysis, params, input, seed}`. stdout: canonical JSON (`sort_keys`, no NaN), either `{ok: true, result, engine}` or `{ok: false, error: {code, message}, engine}`. Error codes are `unknown_analysis`, `invalid_params`, `insufficient_data` and `analysis_failed`; tracebacks go to stderr only. Floats are rounded to 12 significant digits. `output_sha256` is SHA-256 of the canonical result.
+- **Result shape** (doc 03 "Statistical result"): method, n, statistic (name, value, df), p-value, effect size (value, CI, conventional magnitude), CI of the estimate, assumption checks (test, statistic, p, met or not, note), alternative methods, caveats, tables, figures (histogram, bar, scatter, box), and a one-line summary.
+- **Input.** The `stats.run` job builds the input with the read-only, snapshot-pinned query path (TD-020), using a generated `SELECT "col", … FROM "table"` with quoted identifiers. Inputs over `max_input_rows` (default 1M) are refused, never truncated. The input Parquet is kept in the artifacts zone (`stats-runs/{id}/input.parquet`) for CSV export (export policy applies, audited `stats.export`).
+- **Isolation.** The engine is a child process (`python -I -m rdl_stats`) with:
+  - an empty environment except thread counts (1, for determinism), `PYTHONHASHSEED=0` and its limits;
+  - an empty temporary working directory;
+  - `RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_NOFILE` and no core dumps, applied by the engine before any library loads;
+  - a wall-clock kill (`kill_on_drop`);
+  - a 32 MB output cap.
+
+  It runs in a dedicated statistics-only worker container (`RDL_STATS__DEDICATED`; compose: read-only root filesystem, tmpfs `/tmp`, 2 GB, 2 CPUs). See KI-027 for what is not isolated yet.
+- **Reproducibility.** A run stores the analysis, parameters, table, SQL and hash, requested pins, snapshots read, seed, engine versions, input rows and output hash. A rerun is either `pinned` (same snapshots; tests and the smoke test require an identical output hash) or `latest` (current version; the UI compares n, statistic, p and effect size). `GET …/code` returns a script that reproduces the run from its input.
+Accepted.

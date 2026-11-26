@@ -14,7 +14,8 @@ _Last updated: 2026-11-25 (Session 1)_
 | Lakehouse / query | 🔴 Not started | M2–M3 (Iceberg, DataFusion) |
 | Background jobs | 🟢 | Durable queue, leases, fencing, retries, cancellation, scope re-validation |
 | AI copilot | 🟡 Built and tested with a scripted model; off by default; needs a provider key and an evaluation against a real model before use | M4 |
-| Statistics / reports | 🔴 Not started | M5–M6 |
+| Statistics | 🟡 Built and tested against published reference results; reproducible reruns. Engine sandbox hardening (KI-027) and hash-pinned Python deps (KI-028) are open | M5 |
+| Reports | 🔴 Not started | M6 |
 | Frontend | 🟡 Foundation | Design system, routing, OIDC login, projects + audit pages; bundle size (KI-014) |
 | CI/CD | 🟡 CI green; no CD | CI on GitHub Actions (fmt, clippy, tests vs Postgres, audits). No deploy pipeline yet |
 | Deployment | 🟡 Dev only | Compose stack verified in CI; no staging/prod, no image publishing |

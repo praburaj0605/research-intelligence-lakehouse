@@ -65,6 +65,8 @@ pub enum Action {
     JobRead,
     /// Cancel any job in the tenant (owners can always cancel their own).
     JobCancelAny,
+    /// Run read-only SQL over a project's tables (US-6.3).
+    QueryRun,
 }
 
 impl Action {
@@ -81,6 +83,7 @@ impl Action {
             Action::AuditRead => "audit.read",
             Action::JobRead => "job.read",
             Action::JobCancelAny => "job.cancel_any",
+            Action::QueryRun => "query.run",
         }
     }
 }
@@ -110,6 +113,7 @@ fn allows(role: Role, action: Action) -> bool {
                 | AuditRead
                 | JobRead
                 | JobCancelAny
+                | QueryRun
         ),
         WorkspaceOwner => matches!(
             action,
@@ -121,18 +125,31 @@ fn allows(role: Role, action: Action) -> bool {
                 | ProjectUpdate
                 | JobRead
                 | JobCancelAny
+                | QueryRun
         ),
         ProjectOwner | Researcher => matches!(
             action,
-            TenantRead | WorkspaceRead | ProjectCreate | ProjectRead | ProjectUpdate | JobRead
+            TenantRead
+                | WorkspaceRead
+                | ProjectCreate
+                | ProjectRead
+                | ProjectUpdate
+                | JobRead
+                | QueryRun
         ),
         Collaborator => matches!(
             action,
-            TenantRead | WorkspaceRead | ProjectRead | ProjectUpdate | JobRead
+            TenantRead | WorkspaceRead | ProjectRead | ProjectUpdate | JobRead | QueryRun
         ),
-        DataSteward => matches!(action, TenantRead | WorkspaceRead | ProjectRead | JobRead),
+        DataSteward => matches!(
+            action,
+            TenantRead | WorkspaceRead | ProjectRead | JobRead | QueryRun
+        ),
         Auditor => matches!(action, TenantRead | AuditRead),
-        ReadOnly => matches!(action, TenantRead | WorkspaceRead | ProjectRead | JobRead),
+        ReadOnly => matches!(
+            action,
+            TenantRead | WorkspaceRead | ProjectRead | JobRead | QueryRun
+        ),
     }
 }
 
@@ -206,6 +223,18 @@ mod tests {
             );
         }
         assert!(authorize(Role::Auditor, Action::JobRead).is_err());
+    }
+
+    #[test]
+    fn queries_need_data_access() {
+        for r in ALL_ROLES {
+            let ok = authorize(r, Action::QueryRun).is_ok();
+            assert_eq!(
+                ok,
+                !matches!(r, Role::PlatformAdmin | Role::Auditor),
+                "{r:?}"
+            );
+        }
     }
 
     #[test]

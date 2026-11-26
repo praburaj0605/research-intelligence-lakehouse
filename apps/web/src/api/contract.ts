@@ -10,6 +10,7 @@ import type {
   DatasetFile,
   DatasetProfile,
   DatasetTable,
+  QueryResponse,
   Job,
   Me,
   Project,
@@ -37,6 +38,8 @@ export type ContractChecks = [
   Assert<Satisfies<S["CompletedUpload"], CompletedUpload>>,
   Assert<Satisfies<Omit<S["DatasetProfile"], "columns">, Omit<DatasetProfile, "columns">>>,
   Assert<Satisfies<S["DatasetTable"], DatasetTable>>,
+  // Server rows are `unknown[][]`; the client narrows cell values at runtime.
+  Assert<Satisfies<Omit<S["QueryResponse"], "rows">, Omit<QueryResponse, "rows">>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

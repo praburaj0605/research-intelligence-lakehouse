@@ -12,9 +12,11 @@
 
 pub mod config;
 pub mod job;
+pub mod query;
 pub mod types;
 
 pub use config::LakeSettings;
+pub use iceberg::{NamespaceIdent, TableIdent};
 
 use futures::StreamExt;
 use iceberg::spec::DataFileFormat;
@@ -27,7 +29,7 @@ use iceberg::writer::file_writer::location_generator::{
 };
 use iceberg::writer::file_writer::rolling_writer::RollingFileWriterBuilder;
 use iceberg::writer::{IcebergWriter, IcebergWriterBuilder};
-use iceberg::{Catalog, NamespaceIdent, TableCreation, TableIdent};
+use iceberg::{Catalog, TableCreation};
 use rdl_core::{ProjectId, TenantId, TenantScope};
 use std::collections::HashMap;
 use std::path::Path;

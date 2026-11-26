@@ -29,7 +29,11 @@ export function ProjectDetailPage() {
   return (
     <div className="stack">
       <Link to="/projects">← Projects</Link>
-      <PageHeader title={p.title} description={p.description || undefined} />
+      <PageHeader
+        title={p.title}
+        description={p.description || undefined}
+        actions={<Link to={`/projects/${p.id}/query`}>Query data</Link>}
+      />
       <Card title="Details">
         <dl className="details">
           <dt>Domain</dt>

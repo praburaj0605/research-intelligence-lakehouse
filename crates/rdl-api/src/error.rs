@@ -21,6 +21,9 @@ pub enum ApiError {
     Conflict(String),
     #[error("invalid request: {0}")]
     Invalid(String),
+    /// A specific status, stable code and safe message (query errors, limits).
+    #[error("{1}: {2}")]
+    Status(StatusCode, &'static str, String),
     #[error("internal error")]
     Internal(#[source] anyhow::Error),
 }
@@ -72,6 +75,7 @@ impl IntoResponse for ApiError {
                 "invalid",
                 format!("Invalid request: {m}."),
             ),
+            ApiError::Status(st, code, m) => (*st, *code, m.clone()),
             ApiError::Internal(e) => {
                 tracing::error!(error = ?e, "internal error");
                 (

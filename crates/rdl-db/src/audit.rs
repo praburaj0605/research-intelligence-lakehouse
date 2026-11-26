@@ -63,6 +63,13 @@ impl AuditEvent {
         }
     }
 
+    pub fn failure(action: &'static str, resource_type: &'static str, resource_id: Uuid) -> Self {
+        Self {
+            outcome: Outcome::Failure,
+            ..Self::success(action, resource_type, resource_id)
+        }
+    }
+
     pub fn with_metadata(mut self, metadata: serde_json::Value) -> Self {
         self.metadata = metadata;
         self

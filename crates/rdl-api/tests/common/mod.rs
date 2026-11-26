@@ -26,6 +26,10 @@ pub fn settings(auth: AuthSettings) -> Settings {
             timeout_secs: 5,
         },
         lake: Default::default(),
+        query: rdl_api::config::QuerySettings {
+            timeout_secs: 5,
+            ..Default::default()
+        },
         log_json: false,
         otel_enabled: false,
         request_timeout_secs: 10,

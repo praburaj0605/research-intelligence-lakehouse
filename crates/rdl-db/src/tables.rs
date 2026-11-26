@@ -17,6 +17,8 @@ pub struct DatasetTable {
     /// Iceberg namespace in the catalog.
     pub catalog_namespace: String,
     pub table_name: String,
+    /// Name to use in SQL (`SELECT * FROM <alias>`), unique in the project.
+    pub alias: String,
     /// Storage location; internal (clients reach data through the API).
     #[serde(skip)]
     pub location: String,
@@ -59,18 +61,42 @@ impl Db {
         t: &NewDatasetTable<'_>,
     ) -> DbResult<DatasetTable> {
         let mut tx = self.tenant_tx(scope).await?;
-        let project: Option<Uuid> = sqlx::query_scalar(
-            "SELECT project_id FROM dataset_files WHERE tenant_id = $1 AND id = $2 AND status = 'ready'",
+        let file: Option<(Uuid, String)> = sqlx::query_as(
+            "SELECT project_id, original_name FROM dataset_files WHERE tenant_id = $1 AND id = $2 AND status = 'ready'",
         )
         .bind(scope.tenant_id.as_uuid())
         .bind(t.file_id)
         .fetch_optional(&mut *tx)
         .await?;
-        let project = project.ok_or(DbError::NotFound)?;
+        let (project, original_name) = file.ok_or(DbError::NotFound)?;
+        // Keep an existing alias; otherwise the first free one from the file name.
+        let existing: Option<String> = sqlx::query_scalar(
+            "SELECT alias FROM dataset_tables WHERE tenant_id = $1 AND dataset_file_id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(t.file_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let alias = match existing {
+            Some(a) => a,
+            None => {
+                let base = alias_base(&original_name);
+                let taken: Vec<String> = sqlx::query_scalar(
+                    "SELECT alias FROM dataset_tables WHERE tenant_id = $1 AND project_id = $2 AND left(alias, $4) = $3",
+                )
+                .bind(scope.tenant_id.as_uuid())
+                .bind(project)
+                .bind(&base)
+                .bind(base.len() as i32)
+                .fetch_all(&mut *tx)
+                .await?;
+                free_alias(&base, &taken)
+            }
+        };
         let (row, created) = sqlx::query_as::<_, (Uuid, bool)>(
             "INSERT INTO dataset_tables (id, tenant_id, project_id, dataset_file_id, catalog_namespace, table_name,
-                                         location, snapshot_id, row_count, column_count, schema, job_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                         location, snapshot_id, row_count, column_count, schema, job_id, alias)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
              ON CONFLICT (tenant_id, dataset_file_id) DO UPDATE SET
                  catalog_namespace = EXCLUDED.catalog_namespace, table_name = EXCLUDED.table_name,
                  location = EXCLUDED.location, snapshot_id = EXCLUDED.snapshot_id,
@@ -90,6 +116,7 @@ impl Db {
         .bind(t.cols)
         .bind(t.schema)
         .bind(t.job_id)
+        .bind(&alias)
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -156,4 +183,130 @@ impl Db {
 
 fn as_string<S: serde::Serializer>(v: &i64, s: S) -> Result<S::Ok, S::Error> {
     s.collect_str(v)
+}
+
+/// SQL words a bare table name must not be (users would need quotes).
+const RESERVED: &[&str] = &[
+    "all",
+    "and",
+    "as",
+    "by",
+    "case",
+    "cast",
+    "create",
+    "cross",
+    "delete",
+    "desc",
+    "distinct",
+    "drop",
+    "else",
+    "end",
+    "except",
+    "exists",
+    "false",
+    "from",
+    "full",
+    "group",
+    "having",
+    "in",
+    "inner",
+    "insert",
+    "intersect",
+    "into",
+    "is",
+    "join",
+    "left",
+    "like",
+    "limit",
+    "not",
+    "null",
+    "offset",
+    "on",
+    "or",
+    "order",
+    "outer",
+    "right",
+    "select",
+    "set",
+    "table",
+    "then",
+    "true",
+    "union",
+    "update",
+    "using",
+    "values",
+    "when",
+    "where",
+    "window",
+    "with",
+];
+
+/// `Student Visits (2024).csv` → `student_visits_2024`.
+pub fn alias_base(file_name: &str) -> String {
+    let stem = match file_name.rsplit_once('.') {
+        Some((s, ext)) if !s.is_empty() && ext.len() <= 8 => s,
+        _ => file_name,
+    };
+    let mut out = String::new();
+    for c in stem.chars().flat_map(char::to_lowercase) {
+        let c = if c.is_ascii_alphanumeric() { c } else { '_' };
+        if c == '_' && (out.is_empty() || out.ends_with('_')) {
+            continue;
+        }
+        out.push(c);
+    }
+    let mut out = out.trim_end_matches('_').to_string();
+    if out.is_empty() {
+        out = "data".into();
+    }
+    if out.starts_with(|c: char| c.is_ascii_digit()) {
+        out.insert_str(0, "t_");
+    }
+    out.truncate(48);
+    let mut out = out.trim_end_matches('_').to_string();
+    if RESERVED.contains(&out.as_str()) {
+        out.push_str("_data");
+    }
+    out
+}
+
+fn free_alias(base: &str, taken: &[String]) -> String {
+    if !taken.iter().any(|t| t == base) {
+        return base.to_string();
+    }
+    (2..)
+        .map(|n| format!("{base}_{n}"))
+        .find(|c| !taken.iter().any(|t| t == c))
+        .unwrap_or_else(|| base.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aliases_are_valid_sql_names() {
+        assert_eq!(
+            alias_base("Student Visits (2024).csv"),
+            "student_visits_2024"
+        );
+        assert_eq!(alias_base("2024-results.xlsx"), "t_2024_results");
+        assert_eq!(alias_base("select.csv"), "select_data");
+        assert_eq!(alias_base("données.json"), "donn_es");
+        assert_eq!(alias_base("....csv"), "data");
+        assert_eq!(alias_base("noext"), "noext");
+        assert!(alias_base(&"x".repeat(300)).len() <= 48);
+        let re = |a: &str| {
+            a.chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+                && a.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        };
+        for n in ["A.csv", "__x__.csv", "数据.csv", "a b c.tsv", "9.csv"] {
+            assert!(re(&alias_base(n)), "{n} -> {}", alias_base(n));
+        }
+        assert_eq!(free_alias("v", &["v".into(), "v_2".into()]), "v_3");
+        assert_eq!(free_alias("v", &["v_2".into()]), "v");
+    }
 }

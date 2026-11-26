@@ -325,6 +325,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/projects/{project_id}/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["run_query"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -456,6 +472,8 @@ export interface components {
             /** @description Iceberg namespace in the catalog. */
             catalog_namespace: string;
             table_name: string;
+            /** @description Name to use in SQL (`SELECT * FROM <alias>`), unique in the project. */
+            alias: string;
             /**
              * @description Current Iceberg snapshot id, as a decimal string: Iceberg ids use the
              *     full 64-bit range, beyond what JSON numbers keep exactly in browsers.
@@ -550,6 +568,32 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        QueryColumn: {
+            name: string;
+            data_type: string;
+        };
+        QueryRequest: {
+            /**
+             * @description One read-only statement (`SELECT`, `WITH`, `VALUES`). Tables are the
+             *     project's, by alias: `SELECT * FROM visits`.
+             */
+            sql: string;
+        };
+        QueryResponse: {
+            columns: components["schemas"]["QueryColumn"][];
+            /**
+             * @description Row-major values. 64-bit integers, decimals, dates and timestamps are
+             *     strings; other numbers are JSON numbers; SQL NULL is null.
+             */
+            rows: unknown[][];
+            row_count: number;
+            /** @description More rows existed than the row limit. */
+            truncated: boolean;
+            /** Format: int64 */
+            elapsed_ms: number;
+            /** @description The tables the query could use (aliases). */
+            tables: string[];
         };
         Tenant: {
             /** Format: uuid */
@@ -1658,6 +1702,87 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    run_query: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Project id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryResponse"];
+                };
+            };
+            /** @description Invalid SQL or unknown table/column (`query_rejected`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a read-only single statement (`query_forbidden`), or role lacks query access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Memory or time limit reached (`query_memory_limit`, `query_timeout`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many concurrent queries in this tenant */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Querying is not enabled */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

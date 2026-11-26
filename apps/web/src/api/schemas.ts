@@ -136,6 +136,7 @@ export const DatasetTable = z.object({
   dataset_file_id: z.string().uuid(),
   catalog_namespace: z.string(),
   table_name: z.string(),
+  alias: z.string(),
   /** 64-bit Iceberg id, kept as a string (exceeds JS number precision). */
   snapshot_id: z.string().regex(/^-?\d+$/),
   row_count: z.number(),
@@ -144,3 +145,13 @@ export const DatasetTable = z.object({
   updated_at: z.string(),
 });
 export type DatasetTable = z.infer<typeof DatasetTable>;
+
+export const QueryResponse = z.object({
+  columns: z.array(z.object({ name: z.string(), data_type: z.string() })),
+  rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+  row_count: z.number(),
+  truncated: z.boolean(),
+  elapsed_ms: z.number(),
+  tables: z.array(z.string()),
+});
+export type QueryResponse = z.infer<typeof QueryResponse>;

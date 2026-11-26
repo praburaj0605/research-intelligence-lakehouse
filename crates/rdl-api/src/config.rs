@@ -154,11 +154,42 @@ pub struct Settings {
     pub scanner: ScannerSettings,
     /// Iceberg lake (US-6.2, TD-019). `RDL_LAKE__CATALOG=rest|memory|disabled`.
     pub lake: rdl_lake::LakeSettings,
+    /// Read-only SQL limits (US-6.3, TD-020).
+    pub query: QuerySettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
     pub request_timeout_secs: u64,
     pub max_body_bytes: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct QuerySettings {
+    pub max_memory_mb: u64,
+    pub timeout_secs: u64,
+    pub max_rows: usize,
+    pub max_concurrent_per_tenant: u32,
+}
+
+impl Default for QuerySettings {
+    fn default() -> Self {
+        Self {
+            max_memory_mb: 256,
+            timeout_secs: 20,
+            max_rows: 10_000,
+            max_concurrent_per_tenant: 4,
+        }
+    }
+}
+
+impl QuerySettings {
+    pub fn limits(&self) -> rdl_lake::query::QueryLimits {
+        rdl_lake::query::QueryLimits {
+            max_memory_bytes: (self.max_memory_mb as usize) << 20,
+            timeout: std::time::Duration::from_secs(self.timeout_secs),
+            max_rows: self.max_rows,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -222,6 +253,7 @@ struct Raw {
     storage: StorageSettings,
     scanner: ScannerSettings,
     lake: rdl_lake::LakeSettings,
+    query: QuerySettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -253,6 +285,10 @@ impl Settings {
             .set_default("scanner.mode", "disabled")?
             .set_default("scanner.timeout_secs", 300)?
             .set_default("lake.catalog", "disabled")?
+            .set_default("query.max_memory_mb", 256)?
+            .set_default("query.timeout_secs", 20)?
+            .set_default("query.max_rows", 10_000)?
+            .set_default("query.max_concurrent_per_tenant", 4)?
             .add_source(config::File::with_name("config/api").required(false))
             .add_source(
                 config::Environment::with_prefix("RDL")
@@ -275,6 +311,7 @@ impl Settings {
             storage: r.storage,
             scanner: r.scanner,
             lake: r.lake,
+            query: r.query,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -286,6 +323,17 @@ impl Settings {
 
     /// Fail closed on unsafe combinations.
     pub fn validate(&self) -> anyhow::Result<()> {
+        let q = &self.query;
+        if q.timeout_secs == 0 || q.timeout_secs >= self.request_timeout_secs {
+            anyhow::bail!("query.timeout_secs must be between 1 and request_timeout_secs - 1");
+        }
+        if q.max_rows == 0
+            || q.max_rows > 100_000
+            || q.max_memory_mb == 0
+            || q.max_concurrent_per_tenant == 0
+        {
+            anyhow::bail!("query limits must be positive (max_rows <= 100000)");
+        }
         let a = &self.auth;
         match a.mode {
             AuthMode::DevHs256 => {
@@ -386,9 +434,10 @@ mod tests {
                 timeout_secs: 5,
             },
             lake: Default::default(),
+            query: Default::default(),
             log_json: false,
             otel_enabled: false,
-            request_timeout_secs: 1,
+            request_timeout_secs: 30,
             max_body_bytes: 1,
         }
     }
@@ -435,6 +484,22 @@ mod tests {
 
         unsafe { std::env::set_var("RDL_AUTH__HS256_SECRET", "short") };
         assert!(Settings::load().is_err());
+    }
+
+    #[test]
+    fn query_limits_must_fit_the_request_timeout() {
+        let mut s = base();
+        s.validate().expect("defaults are valid");
+        s.query.timeout_secs = s.request_timeout_secs;
+        assert!(
+            s.validate().is_err(),
+            "query deadline must be shorter than the request timeout"
+        );
+        s.query.timeout_secs = 5;
+        s.query.max_rows = 0;
+        assert!(s.validate().is_err());
+        s.query.max_rows = 1_000_000;
+        assert!(s.validate().is_err());
     }
 
     #[test]

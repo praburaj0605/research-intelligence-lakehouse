@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod query;
 mod routes;
 pub mod uploads;
 pub use routes::ApiDoc;
@@ -22,6 +23,10 @@ pub struct AppState {
     pub auth: Arc<auth::Authenticator>,
     pub storage: rdl_storage::Storage,
     pub users: Arc<auth::user_cache::UserCache>,
+    /// Iceberg lake for queries; `None` when `lake.catalog = disabled`.
+    pub lake: Option<rdl_lake::Lake>,
+    /// Per-tenant query concurrency (US-6.3).
+    pub query_slots: Arc<query::QuerySlots>,
 }
 
 impl AppState {
@@ -35,7 +40,15 @@ impl AppState {
             auth,
             storage,
             users: Arc::default(),
+            lake: None,
+            query_slots: Arc::default(),
         })
+    }
+
+    /// Attach a connected lake (see `LakeSettings::connect`).
+    pub fn with_lake(mut self, lake: Option<rdl_lake::Lake>) -> Self {
+        self.lake = lake;
+        self
     }
 }
 
@@ -58,6 +71,7 @@ pub fn app(state: AppState) -> Router {
     let max_body = state.settings.max_body_bytes;
     let api = routes::router()
         .merge(uploads::router())
+        .merge(query::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,

@@ -104,6 +104,7 @@ describe("files UI", () => {
       dataset_file_id: f.id,
       catalog_namespace: "t_1__p_2",
       table_name: "ds_3",
+      alias: "a",
       snapshot_id: "9007199254740993123",
       row_count: 1234,
       column_count: 1,

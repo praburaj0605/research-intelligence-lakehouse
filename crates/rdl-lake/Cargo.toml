@@ -16,6 +16,10 @@ tempfile = "3.27.0"
 iceberg = "=0.11.0"
 iceberg-catalog-rest = "=0.11.0"
 iceberg-storage-opendal = { version = "=0.11.0", features = ["opendal-s3"] }
+iceberg-datafusion = "=0.11.0"
+# Query engine for the read-only SQL path (TD-020). `recursive_protection`
+# guards the planner against deeply nested untrusted SQL.
+datafusion = { version = "54.2.0", default-features = false, features = ["parquet", "sql", "nested_expressions", "datetime_expressions", "math_expressions", "regex_expressions", "string_expressions", "unicode_expressions", "recursive_protection"] }
 arrow = { version = "58.4.2", default-features = false, features = ["prettyprint"] }
 parquet = { version = "58.4.2", default-features = false, features = ["arrow", "async", "zstd"] }
 futures = "0.3.34"

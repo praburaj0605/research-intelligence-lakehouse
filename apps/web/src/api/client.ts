@@ -6,6 +6,7 @@ import {
   DatasetFile,
   DatasetProfile,
   DatasetTable,
+  QueryResponse,
   Me,
   Project,
   UploadSessionResponse,
@@ -35,6 +36,8 @@ export interface ApiClient {
   getFile(tenantId: string, fileId: string): Promise<DatasetFile>;
   getProfile(tenantId: string, fileId: string): Promise<DatasetProfile>;
   getFileTable(tenantId: string, fileId: string): Promise<DatasetTable>;
+  listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
+  runQuery(tenantId: string, projectId: string, sql: string): Promise<QueryResponse>;
   createProject(
     tenantId: string,
     workspaceId: string,
@@ -88,6 +91,9 @@ export function createApiClient(
     getFile: (t, f) => request(DatasetFile, `/v1/tenants/${t}/files/${f}`),
     getProfile: (t, f) => request(DatasetProfile, `/v1/tenants/${t}/files/${f}/profile`),
     getFileTable: (t, f) => request(DatasetTable, `/v1/tenants/${t}/files/${f}/table`),
+    listTables: (t, p) => request(z.array(DatasetTable), `/v1/tenants/${t}/projects/${p}/tables`),
+    runQuery: (t, p, sql) =>
+      request(QueryResponse, `/v1/tenants/${t}/projects/${p}/query`, { method: "POST", body: JSON.stringify({ sql }) }),
     createProject: (t, w, body) =>
       request(Project, `/v1/tenants/${t}/workspaces/${w}/projects`, {
         method: "POST",

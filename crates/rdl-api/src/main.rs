@@ -19,7 +19,8 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&settings.bind_addr).await?;
     tracing::info!(addr = %settings.bind_addr, "rdl-api listening");
     tracing::info!(env = ?settings.env, auth_mode = ?settings.auth.mode, "configuration loaded");
-    let state = AppState::new(db, settings)?;
+    let lake = settings.lake.connect().await?;
+    let state = AppState::new(db, settings)?.with_lake(lake);
     axum::serve(listener, app(state))
         .with_graceful_shutdown(shutdown())
         .await?;

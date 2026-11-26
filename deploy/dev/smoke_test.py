@@ -149,6 +149,13 @@ def main():
     check(loc.startswith(f"s3://rdl-dev/tenants/{tid}/projects/{p['id']}/silver/tables/"),
           f"table stored under the tenant's silver prefix ({loc})")
 
+    # US-6.3: read-only SQL over the project's tables, by alias.
+    st, r = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/query", tok,
+                 {"sql": f"SELECT count(*) AS n, max(score) AS top FROM {tbl['alias']}"})
+    check(st == 200 and r.get("rows") == [["3", 91.5]], f"SQL over the Iceberg table (status={st}, rows={r.get('rows')})")
+    st, r = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/query", tok, {"sql": f"DELETE FROM {tbl['alias']}"})
+    check(st == 403, f"write statements refused (status={st})")
+
     # KI-016: the EICAR test file must be rejected by the malware scan. Built
     # reversed at run time so this script never trips antivirus on its own.
     eicar = r"*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP\4[PA@%P!O5X"[::-1].encode()

@@ -1,0 +1,394 @@
+//! US-6.3: read-only SQL over a project's tables through the API.
+
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use common::{call, dev_auth};
+use jsonwebtoken::{EncodingKey, Header, encode};
+use rdl_api::AppState;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+fn token(sub: &str) -> String {
+    let c = json!({ "sub": sub, "iss": "rdl-test", "aud": "rdl-api", "exp": common::now() + 3600, "email": format!("{sub}@example.org") });
+    encode(
+        &Header::default(),
+        &c,
+        &EncodingKey::from_secret(common::SECRET.as_bytes()).unwrap(),
+    )
+    .unwrap()
+}
+
+struct Env {
+    s: AppState,
+    t: rdl_db::testing::TestDb,
+    lake: rdl_lake::Lake,
+    _dir: tempfile::TempDir,
+}
+
+async fn env() -> Env {
+    let (s, t) = common::state_and_db(dev_auth()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let lake = rdl_lake::LakeSettings::Memory {
+        root: dir.path().to_path_buf(),
+    }
+    .connect()
+    .await
+    .unwrap()
+    .unwrap();
+    let s = s.with_lake(Some(lake.clone()));
+    Env {
+        s,
+        t,
+        lake,
+        _dir: dir,
+    }
+}
+
+/// Personal tenant + project for `sub`: (token, tenant, project).
+async fn project(s: &AppState, sub: &str) -> (String, String, String) {
+    let tok = token(sub);
+    let (_, me) = call(s, "GET", "/v1/me", Some(&tok), None).await;
+    let tid = me["personal_tenant_id"].as_str().unwrap().to_string();
+    let (_, ws) = call(
+        s,
+        "GET",
+        &format!("/v1/tenants/{tid}/workspaces"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let wid = ws[0]["id"].as_str().unwrap();
+    let (_, p) = call(
+        s,
+        "POST",
+        &format!("/v1/tenants/{tid}/workspaces/{wid}/projects"),
+        Some(&tok),
+        Some(json!({"title":"Study"})),
+    )
+    .await;
+    (tok, tid, p["id"].as_str().unwrap().to_string())
+}
+
+/// Upload a file over HTTP and run all jobs (ingest, profile, table).
+async fn upload(e: &Env, tok: &str, tid: &str, pid: &str, name: &str, content: &[u8]) {
+    let (_, sess) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/uploads"),
+        Some(tok),
+        Some(json!({"file_name": name, "size": content.len()})),
+    )
+    .await;
+    let uid = sess["session"]["id"].as_str().unwrap().to_string();
+    let req = Request::builder()
+        .method("PUT")
+        .uri(format!("/v1/tenants/{tid}/uploads/{uid}/parts/1"))
+        .header("authorization", format!("Bearer {tok}"))
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(content.to_vec()))
+        .unwrap();
+    assert!(
+        rdl_api::app(e.s.clone())
+            .oneshot(req)
+            .await
+            .unwrap()
+            .status()
+            .is_success()
+    );
+    let (st, _) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/uploads/{uid}/complete"),
+        Some(tok),
+        None,
+    )
+    .await;
+    assert!(st.is_success());
+    let mut w = rdl_jobs::Worker::new(e.t.worker.clone(), rdl_jobs::WorkerConfig::new("q"));
+    rdl_ingest::register_with(
+        &mut w,
+        e.s.storage.clone(),
+        std::sync::Arc::new(rdl_ingest::scan::DisabledScanner),
+        rdl_ingest::IngestOptions { tables: true },
+    );
+    rdl_lake::job::register(&mut w, e.s.storage.clone(), e.lake.clone());
+    while w.run_once().await.unwrap().is_some() {}
+}
+
+async fn query(e: &Env, tok: &str, tid: &str, pid: &str, sql: &str) -> (StatusCode, Value) {
+    call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query"),
+        Some(tok),
+        Some(json!({ "sql": sql })),
+    )
+    .await
+}
+
+const VISITS: &[u8] = b"student,school,score\ns1,North,71.5\ns2,North,88\ns3,South,64.25\n";
+
+#[tokio::test]
+async fn members_query_their_projects_tables_by_alias() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qa").await;
+    upload(&e, &tok, &tid, &pid, "Student Visits.csv", VISITS).await;
+    upload(
+        &e,
+        &tok,
+        &tid,
+        &pid,
+        "student-visits.csv",
+        b"student,flag\ns1,true\n",
+    )
+    .await;
+    let (_, tables) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/projects/{pid}/tables"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let mut aliases: Vec<&str> = tables
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["alias"].as_str().unwrap())
+        .collect();
+    aliases.sort();
+    assert_eq!(
+        aliases,
+        ["student_visits", "student_visits_2"],
+        "aliases unique per project"
+    );
+
+    let (st, r) = query(&e, &tok, &tid, &pid, "SELECT school, count(*) AS n, avg(score) AS mean FROM student_visits GROUP BY school ORDER BY school").await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(r["columns"][0]["name"], "school");
+    assert_eq!(
+        r["rows"],
+        json!([["North", "2", 79.75], ["South", "1", 64.25]])
+    );
+    assert_eq!(r["row_count"], 2);
+    assert_eq!(r["truncated"], false);
+    let (st, r) = query(
+        &e,
+        &tok,
+        &tid,
+        &pid,
+        "SELECT v.student FROM student_visits v JOIN student_visits_2 f ON v.student = f.student",
+    )
+    .await;
+    assert_eq!((st, r["rows"].clone()), (StatusCode::OK, json!([["s1"]])));
+
+    // Audited with the SQL hash, never the result data.
+    let (_, audit) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let runs: Vec<&Value> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["action"] == "query.run")
+        .collect();
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0]["outcome"], "success");
+    assert_eq!(
+        runs[0]["metadata"]["sql_sha256"].as_str().unwrap().len(),
+        64
+    );
+    assert!(
+        !audit.to_string().contains("North"),
+        "no result data in the audit log"
+    );
+}
+
+#[tokio::test]
+async fn another_tenant_cannot_reach_the_tables() {
+    let e = env().await;
+    let (ta, tida, pida) = project(&e.s, "qb-alice").await;
+    upload(&e, &ta, &tida, &pida, "visits.csv", VISITS).await;
+    let (tb, tidb, pidb) = project(&e.s, "qb-bob").await;
+    // Bob can't even address Alice's project.
+    assert_eq!(
+        query(&e, &tb, &tida, &pida, "SELECT * FROM visits").await.0,
+        StatusCode::NOT_FOUND
+    );
+    // In his own project the name means nothing, and the catalog name is unknown.
+    let (_, t) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tida}/projects/{pida}/tables"),
+        Some(&ta),
+        None,
+    )
+    .await;
+    let catalog_name = format!(
+        "{}.{}",
+        t[0]["catalog_namespace"].as_str().unwrap(),
+        t[0]["table_name"].as_str().unwrap()
+    );
+    for sql in [
+        "SELECT * FROM visits".to_string(),
+        format!("SELECT * FROM {catalog_name}"),
+    ] {
+        let (st, r) = query(&e, &tb, &tidb, &pidb, &sql).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{sql}: {r}");
+        assert_eq!(r["error"]["code"], "query_rejected");
+        assert!(!r.to_string().contains("North"));
+    }
+}
+
+#[tokio::test]
+async fn writes_are_forbidden_and_recorded_as_security_events() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qc").await;
+    upload(&e, &tok, &tid, &pid, "visits.csv", VISITS).await;
+    for sql in [
+        "DELETE FROM visits",
+        "SELECT 1; DROP TABLE visits",
+        "CREATE TABLE x AS SELECT 1",
+    ] {
+        let (st, r) = query(&e, &tok, &tid, &pid, sql).await;
+        assert_eq!(
+            (st, r["error"]["code"].as_str()),
+            (StatusCode::FORBIDDEN, Some("query_forbidden")),
+            "{sql}"
+        );
+    }
+    let (st, r) = query(&e, &tok, &tid, &pid, "SELEC 1").await;
+    assert_eq!(
+        (st, r["error"]["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("query_rejected"))
+    );
+    let kinds: Vec<(String,)> =
+        sqlx::query_as("SELECT kind FROM security_events WHERE action = 'query.run'")
+            .fetch_all(e.t.security.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        kinds.len(),
+        3,
+        "one per forbidden statement, none for a typo"
+    );
+    assert!(kinds.iter().all(|k| k.0 == "query.policy_violation"));
+    let (_, audit) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let failed = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["action"] == "query.run" && a["outcome"] == "failure")
+        .count();
+    assert_eq!(failed, 4);
+    // The table is unchanged.
+    let (_, r) = query(&e, &tok, &tid, &pid, "SELECT count(*) FROM visits").await;
+    assert_eq!(r["rows"], json!([["3"]]));
+}
+
+#[tokio::test]
+async fn auditors_cannot_query_and_disabled_lakes_say_so() {
+    let e = env().await;
+    let (ta, tid, pid) = project(&e.s, "qd-admin").await;
+    let tr = token("qd-auditor");
+    call(&e.s, "GET", "/v1/me", Some(&tr), None).await;
+    let (st, _) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&ta),
+        Some(json!({"email":"qd-auditor@example.org","role":"auditor"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED);
+    call(&e.s, "GET", "/v1/me", Some(&tr), None).await; // accepts the invitation
+    assert_eq!(
+        query(&e, &tr, &tid, &pid, "SELECT 1").await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        query(&e, &ta, &tid, &pid, "SELECT 1").await.0,
+        StatusCode::OK
+    );
+
+    let no_lake = e.s.clone().with_lake(None);
+    let (st, r) = call(
+        &no_lake,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query"),
+        Some(&ta),
+        Some(json!({"sql":"SELECT 1"})),
+    )
+    .await;
+    assert_eq!(
+        (st, r["error"]["code"].as_str()),
+        (StatusCode::SERVICE_UNAVAILABLE, Some("query_unavailable"))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn limits_apply_per_query_and_per_tenant() {
+    let (s, t) = common::state_and_db(dev_auth()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let lake = rdl_lake::LakeSettings::Memory {
+        root: dir.path().to_path_buf(),
+    }
+    .connect()
+    .await
+    .unwrap()
+    .unwrap();
+    let mut settings = (*s.settings).clone();
+    settings.query.max_rows = 2;
+    settings.query.timeout_secs = 1;
+    settings.query.max_concurrent_per_tenant = 1;
+    let s = AppState::new(t.db.clone(), settings)
+        .unwrap()
+        .with_lake(Some(lake.clone()));
+    let e = Env {
+        s,
+        t,
+        lake,
+        _dir: dir,
+    };
+    let (tok, tid, pid) = project(&e.s, "qe").await;
+    let (st, r) = query(&e, &tok, &tid, &pid, "SELECT * FROM generate_series(1, 10)").await;
+    assert_eq!(
+        (st, r["row_count"].clone(), r["truncated"].clone()),
+        (StatusCode::OK, json!(2), json!(true))
+    );
+    // Two at once with a limit of one: the second is refused while the first runs.
+    let heavy = "SELECT sum(v) FROM generate_series(1, 5000000000) AS t(v)";
+    let (a, b) = tokio::join!(query(&e, &tok, &tid, &pid, heavy), async {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        query(&e, &tok, &tid, &pid, "SELECT 1").await
+    });
+    assert_eq!(
+        (a.0, a.1["error"]["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("query_timeout"))
+    );
+    assert_eq!(
+        (b.0, b.1["error"]["code"].as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, Some("query_concurrency"))
+    );
+    assert_eq!(
+        query(&e, &tok, &tid, &pid, "SELECT 1").await.0,
+        StatusCode::OK,
+        "slot released"
+    );
+}

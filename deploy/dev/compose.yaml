@@ -109,6 +109,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       rustfs-init: { condition: service_completed_successfully }
+      lakekeeper-init: { condition: service_completed_successfully }
     environment: &rdl-env
       RDL_ENV: dev
       RDL_AUTH__MODE: dev_hs256
@@ -124,6 +125,11 @@ services:
       RDL_STORAGE__S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
       RDL_STORAGE__S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
       RDL_STORAGE__S3_ALLOW_HTTP: "true"
+      # US-6.2/6.3: Iceberg tables through Lakekeeper, vended credentials only.
+      RDL_LAKE__CATALOG: rest
+      RDL_LAKE__URI: http://lakekeeper:8181/catalog
+      RDL_LAKE__WAREHOUSE: rdl
+      RDL_LAKE__TABLE_ROOT: s3://rdl-dev
     ports: ["8080:8080"]
 
   worker:
@@ -141,11 +147,6 @@ services:
       RDL_RUN_MIGRATIONS: "false"
       RDL_SCANNER__MODE: clamd
       RDL_SCANNER__CLAMD_ADDR: clamav:3310
-      # US-6.2: silver Iceberg tables through Lakekeeper, vended credentials only.
-      RDL_LAKE__CATALOG: rest
-      RDL_LAKE__URI: http://lakekeeper:8181/catalog
-      RDL_LAKE__WAREHOUSE: rdl
-      RDL_LAKE__TABLE_ROOT: s3://rdl-dev
 
 volumes:
   pgdata:

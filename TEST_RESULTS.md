@@ -8,6 +8,11 @@
 | SQL catalog (Postgres) + local FS, bootstrapped | same, 3 runs | 8 passed / 0 failed each run (before C9 was added), then C9 passed on both catalogs |
 | Mutation: snapshot pin removed (C3), expiry removed (C6) | `cargo test` | C3 and C6 FAILED, as expected. Restored: 9/9 |
 | fmt / clippy | `cargo fmt`, `cargo clippy --tests` | clean |
+| DG-5 query controls | `cargo test --test dg5_query_controls` (3 runs) | 6 passed / 0 failed each run. First run: d03 FAILED because reservations were read immediately after the error (sibling partitions release asynchronously); with a ≤1 s wait it reached 0 in 20 ms |
+| DG-5 mutations | whole catalog registered / SQL options off / unbounded pool | d01 FAILED (returned tenant B's row) / d02 FAILED / d03 FAILED, as expected. Restored: 6/6 |
+| CI run 45726584969 (first Lakekeeper run) | REST + STS warehouse, client-held keys | 2 passed / 7 failed: RustFS `InvalidRequest: invalid token2` (mixed static keys and vended credentials) |
+| CI run 45727035654 | REST client keys (STS off) / REST vended only | 9/9 and 9/9 (+ DG-5 6/6 each) |
+| CI run 45727396689 | All 7 configurations; vended loadTable config printed (key names only); mixed-credentials step | All required steps green; mixed step fails as expected (continue-on-error) |
 | CI run 45671708240 (`dg1-spike.yml`) | memory+FS, SQL+FS, memory+S3 (RustFS 1.0.6), SQL+S3 | 9 passed / 0 failed in each of the four configurations (C8 skips itself on the memory catalog). Main `ci` run 45671708225: green |
 
 ## Session 1, 2026-11-25 (cloud workspace: Rust 1.97.0, PostgreSQL 16.15, Node 22.23.5, pnpm 10.28.0)

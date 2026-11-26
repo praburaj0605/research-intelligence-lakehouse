@@ -113,8 +113,8 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | DG-1 | Iceberg Rust capability matrix (write, commit, schema evolution, maintenance, catalog), version pin | DONE: passed, Iceberg-Rust 0.11 adopted (TD-018) |
 | DG-2 | Python/R statistical worker contract (Arrow/Parquet) | TODO |
 | DG-3 | RisingWave excluded from MVP unless a pilot needs it | DONE-V (decision recorded, TD-013) |
-| DG-4 | Iceberg REST catalog selection | TODO |
-| DG-5 | DataFusion: Iceberg scans, tenant filters, cancellation, memory limits | TODO |
+| DG-4 | Iceberg REST catalog selection | DONE: Lakekeeper 0.15.1, vended credentials proven on RustFS (TD-019) |
+| DG-5 | DataFusion: Iceberg scans, tenant filters, cancellation, memory limits | DONE: per-request scoped context, read-only, memory/deadline/cancel (TD-020) |
 | DG-6 | RustFS S3 compatibility: multipart, lifecycle, IAM, consistency, backup | PARTIAL PASS: data path verified (see TD-017). **Open:** lifecycle rules, scoped IAM credentials per tenant tier, backup/restore drill |
 | DG-7 | Multi-tenant threat model and penetration test | TODO |
 | DG-8 | AI execution safety: allow-listed tools, sandbox, SQL policy, budgets | TODO |

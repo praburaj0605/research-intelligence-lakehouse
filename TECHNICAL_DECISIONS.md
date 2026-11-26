@@ -83,3 +83,29 @@ Findings that shape the design:
 4. **The catalog isn't a tenant boundary.** The SQL catalog has no RLS and no per-namespace auth. Tenant isolation stays in the API: namespaces are derived from `TenantScope` only, and the query layer registers only the caller's tables (DG-5). DG-4 decides whether a REST catalog with credential vending replaces this.
 
 Fallback (versioned Parquet with our own snapshot manifest) is **not needed**. Accepted.
+
+**TD-019: Iceberg catalog is Lakekeeper (DG-4 passed).** Lakekeeper 0.15.1 (`quay.io/lakekeeper/catalog@sha256:22dcb604…`), the Iceberg REST catalog, runs as a platform service with its own Postgres database. The API and the worker reach it through `iceberg-catalog-rest` 0.11.
+Why: architecture §8 rules out an embedded catalog that blocks interoperability, and asks for catalog-mediated, scoped storage credentials and future external engines. The SQL catalog (TD-018) meets none of these.
+
+| Option | Evidence | Result |
+|---|---|---|
+| iceberg-rust SQL catalog (in-process, product Postgres) | DG-1 matrix 9/9 | Works, but has no authz and no credential vending, can't serve external engines, and its bootstrap races (KI-020). **Kept for tests and as the fallback** |
+| **Lakekeeper 0.15.1** (Rust, Apache-2.0, built on iceberg-rust) | CI run 45727396689: full matrix through REST with client-held keys **9/9**, and with **vended credentials only (client holds no storage keys) 9/9**, on RustFS 1.0.6 STS | **Chosen.** OpenFGA authz; projects/warehouses; per-table STS credentials (scoped to the table's location prefix, with expiry); single binary |
+| Apache Polaris (Java; ASF top-level project since Feb 2026, monthly releases) | Docs only, not run | Strong alternative; heavier JVM footprint, nothing gained for a Rust stack |
+| Apache Gravitino (Java; broad metadata platform with an Iceberg REST server) | Docs only, not run | Scope much wider than needed |
+
+Rules that came out of the tests:
+1. **Clients must request vending and hold no static lake keys.** Send `X-Iceberg-Access-Delegation: vended-credentials` and pass no `s3.*` keys. An STS warehouse used by a client holding its own static keys fails with RustFS `InvalidRequest: invalid token2`. Reproduced in CI as an expected-failure step.
+2. **No credential refresh in iceberg-rust 0.11.** Vended credentials are fixed when the table is loaded. Jobs reload the table per unit of work, and the STS lifetime (`sts-token-validity-seconds`, default 3600) must exceed the longest job step (KI-023).
+3. **Commit conflicts are retried server-side**: Lakekeeper logged a retried `CatalogCommitConflicts` during C7, and both appends landed.
+4. **Tenancy layout:** one warehouse per tenant (storage prefix `tenants/{t}/lake/`) and one namespace per project. The API calls Lakekeeper with a service identity and never exposes it to browsers. External-engine access (user tokens and OpenFGA grants mirrored from our RBAC) is a later story.
+
+Risks: Lakekeeper is pre-1.0 and vendor-led (KI-021). Mitigated by pinning by digest and keeping all access behind iceberg-rust's `Catalog` trait: the SQL catalog is a proven, configuration-only fallback. Accepted.
+
+**TD-020: Query path design (DG-5 passed).** Spike tests: `spikes/dg1-iceberg/tests/dg5_query_controls.rs`, 6/6 locally and in CI.
+- **Isolation.** The query path never registers `IcebergCatalogProvider`. That provider exposes every namespace: with it registered, d01 read the other tenant's row (mutation check). Each request builds a fresh `SessionContext` holding only the caller's authorized tables, as `IcebergStaticTableProvider` (read-only, snapshot-pinned), with information_schema off.
+- **Read-only.** `SQLOptions` with DDL, DML and statements disabled rejects INSERT, UPDATE, DELETE, CTAS, DROP, `CREATE EXTERNAL TABLE` over local files, `COPY TO`, `SET`, `read_csv(...)` and bare file paths. The static provider also refuses writes on its own (defence in depth).
+- **Memory.** Each request gets a `GreedyMemoryPool` and the disk manager is disabled (no spill files). Over budget, the query fails with `Resources exhausted` and reservations return to 0 within about 20 ms. Without the limit, the test fails (mutation check).
+- **Deadline and cancellation.** `tokio::time::timeout`, or aborting the request task, stops execution within 1 s and frees memory.
+- **Consistency.** Reads are pinned to the snapshot current at request start; concurrent commits are not visible mid-request.
+Accepted. Production limits (pool size, deadline, row cap) go into configuration in US-6.3.

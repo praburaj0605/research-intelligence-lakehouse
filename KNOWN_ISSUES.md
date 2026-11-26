@@ -21,5 +21,8 @@ _Last updated: 2026-11-25 (Session 3)_
 | KI-017 | — | Abandoned upload parts | RESOLVED: worker maintenance every 15 min (worker-only RLS policies) deletes parts, aborts sessions, audits `upload.expire` |
 | KI-018 | — | Quarantine copy kept after promotion | RESOLVED: deleted after successful promotion; rejected/infected files stay quarantined for review until retention (US-10.3) |
 | KI-019 | Low | Two Arrow majors in the build: product Arrow/Parquet 60, and iceberg 0.11 needs 58 (with DataFusion 54 and sqlx 0.8). Contained in `rdl-lake` (TD-018); costs build time and binary size. Converge when iceberg-rust releases on Arrow 60. | ACCEPTED |
-| KI-020 | Med | The iceberg SQL catalog creates its tables at load, and that races on a fresh database. Must be created by a migration before US-6.2 ships. | OPEN (US-6.2) |
+| KI-020 | Low | The iceberg SQL catalog creates its tables at load, and that races on a fresh database. Production uses Lakekeeper (TD-019); the SQL catalog is test/fallback only, and tests bootstrap it serially. | ACCEPTED |
+| KI-021 | Low | Lakekeeper is pre-1.0 (0.15.1) and vendor-led. Pinned by digest; all access goes through the iceberg `Catalog` trait, with the SQL catalog as a proven fallback. | ACCEPTED |
+| KI-022 | Med | Vended credentials are reported scoped to the table prefix, but no test yet proves that table A's credentials are denied on table B's objects in RustFS. Must pass before external-engine access or the pilot. | OPEN (US-6.2) |
+| KI-023 | Low | iceberg-rust 0.11 doesn't refresh vended credentials. Jobs must reload tables per unit of work; STS lifetime must exceed the longest step. | OPEN (US-6.2) |
 | KI-012 | — | CI Node 20 deprecation | RESOLVED: pnpm via Corepack, `packageManager` pinned; no annotations in run 45649353532 |

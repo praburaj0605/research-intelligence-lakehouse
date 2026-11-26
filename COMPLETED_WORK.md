@@ -5,6 +5,9 @@
 | Item | Implementation | Verified by |
 |------|----------------|-------------|
 | DG-1 | `spikes/dg1-iceberg` (standalone workspace, pinned iceberg 0.11.0 crates): C1 namespaces, C2 DataFusion INSERT/SELECT, C3 time travel, C4 schema evolution, C5 partitioning + pruning, C6 snapshot expiry, C7 concurrent appends, C8 catalog persistence, C9 stale-base rebase | 9/9 locally on the memory catalog and on the SQL catalog (Postgres 16); 2 mutation checks fail as expected; `.github/workflows/dg1-spike.yml` adds S3 (RustFS) |
+| DG-4 | REST mode in `tests/capabilities.rs` (`DG1_REST_URI`, `DG1_REST_VENDED`); Lakekeeper 0.15.1 in `dg1-spike.yml` with two warehouses (static keys / STS) | CI run 45727396689: 9/9 with client keys, 9/9 with vended credentials only; mixed-credentials failure reproduced; vended config keys recorded |
+| DG-5 | `tests/dg5_query_controls.rs`: d01 tenant-scoped context, d02 read-only (10 statements), d03 memory limit, d04 deadline, d05 cancellation, d06 snapshot-pinned reads | 6/6 locally and in CI; mutation checks: whole-catalog registration (d01 read tenant B's row), SQL options off (d02), unbounded pool (d03) |
+| Decisions | TD-019 (Lakekeeper), TD-020 (query path); KI-020 downgraded, KI-021/022/023 added | — |
 | Decision | TD-018 (adopt Iceberg-Rust in an isolated `rdl-lake` crate), KI-019 (two Arrow versions), KI-020 (catalog bootstrap race) | Resolve-only check that iceberg 0.11 and the product's sqlx 0.9 and Arrow 60 coexist |
 
 ## Session 1, 2026-11-25

@@ -67,6 +67,8 @@ pub enum Action {
     JobCancelAny,
     /// Run read-only SQL over a project's tables (US-6.3).
     QueryRun,
+    /// Set tenant policy and quotas (US-6.5).
+    TenantManageSettings,
 }
 
 impl Action {
@@ -84,6 +86,7 @@ impl Action {
             Action::JobRead => "job.read",
             Action::JobCancelAny => "job.cancel_any",
             Action::QueryRun => "query.run",
+            Action::TenantManageSettings => "tenant.manage_settings",
         }
     }
 }
@@ -114,6 +117,7 @@ fn allows(role: Role, action: Action) -> bool {
                 | JobRead
                 | JobCancelAny
                 | QueryRun
+                | TenantManageSettings
         ),
         WorkspaceOwner => matches!(
             action,
@@ -223,6 +227,17 @@ mod tests {
             );
         }
         assert!(authorize(Role::Auditor, Action::JobRead).is_err());
+    }
+
+    #[test]
+    fn only_tenant_admin_sets_quotas() {
+        for r in ALL_ROLES {
+            assert_eq!(
+                authorize(r, Action::TenantManageSettings).is_ok(),
+                r == Role::TenantAdmin,
+                "{r:?}"
+            );
+        }
     }
 
     #[test]

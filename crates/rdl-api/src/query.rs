@@ -23,7 +23,7 @@ use axum::{Json, Router};
 use rdl_core::{Action, ProjectId, TenantScope};
 use rdl_db::{AuditEvent, NewQueryRun, QueryOutcome, QueryRun};
 use rdl_lake::query::QueryError;
-use rdl_lake::runs::{error_code, project_tables, snapshots_of};
+use rdl_lake::runs::{apply_quotas, error_code, project_tables, snapshots_of};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -66,6 +66,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/v1/tenants/{tenant_id}/tables/{table_id}/preview",
             get(preview_table),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/quotas",
+            get(get_quotas).put(set_quotas),
         )
 }
 
@@ -150,6 +154,24 @@ fn to_api(e: QueryError, timeout_secs: u64) -> ApiError {
     }
 }
 
+/// Refuse a query when the tenant's daily quota is used up (US-6.5).
+async fn check_daily_quota(
+    s: &AppState,
+    scope: &TenantScope,
+    q: &rdl_db::TenantQuotas,
+) -> ApiResult<()> {
+    if let Some(max) = q.queries_per_day
+        && s.db.queries_today(scope).await? >= max as i64
+    {
+        return Err(ApiError::Status(
+            StatusCode::TOO_MANY_REQUESTS,
+            "quota_exceeded",
+            format!("This workspace has used its {max} queries for today (UTC)."),
+        ));
+    }
+    Ok(())
+}
+
 /// Audit a run (and record a security event for policy violations). Fails
 /// closed: an unaudited result is not returned.
 async fn audit_run(
@@ -162,8 +184,16 @@ async fn audit_run(
     outcome: Result<serde_json::Value, &QueryError>,
 ) -> ApiResult<()> {
     let sha = hex::encode(Sha256::digest(sql.as_bytes()));
+    // Audit metadata is capped at 4 KB: a large snapshot map is recorded by
+    // hash and count (the full map is in the query history).
+    let snap_json = serde_json::to_string(snapshots).unwrap_or_default();
+    let snaps = if snap_json.len() > 1500 {
+        serde_json::json!({ "count": snapshots.len(), "sha256": hex::encode(Sha256::digest(snap_json.as_bytes())) })
+    } else {
+        serde_json::to_value(snapshots).unwrap_or_default()
+    };
     let mut meta = serde_json::json!({
-        "sql_sha256": sha, "sql_bytes": sql.len(), "snapshots": snapshots, "mode": mode,
+        "sql_sha256": sha, "sql_bytes": sql.len(), "snapshots": snaps, "mode": mode,
     });
     let ev = match &outcome {
         Ok(extra) => {
@@ -216,22 +246,29 @@ pub async fn run_query(
     s.db.get_project(&scope, project).await?;
     let lake = s.lake.as_ref().ok_or_else(unavailable)?;
     let q = s.settings.query;
+    let quotas = s.db.tenant_quotas(&scope).await?;
+    check_daily_quota(&s, &scope, &quotas).await?;
+    let limits = apply_quotas(q.limits(), &quotas, true);
+    let concurrency = quotas
+        .max_concurrent_queries
+        .map_or(q.max_concurrent_per_tenant, |c| {
+            (c.max(1) as u32).min(q.max_concurrent_per_tenant)
+        });
     let _permit = s
         .query_slots
-        .try_acquire(tenant_id, q.max_concurrent_per_tenant)
+        .try_acquire(tenant_id, concurrency)
         .ok_or_else(|| {
             ApiError::Status(
                 StatusCode::TOO_MANY_REQUESTS,
                 "query_concurrency",
                 format!(
-                    "This workspace already runs {} queries. Wait for one to finish.",
-                    q.max_concurrent_per_tenant
+                    "This workspace already runs {concurrency} queries. Wait for one to finish."
                 ),
             )
         })?;
     let started = Instant::now();
     let (used, result) = match project_tables(&s.db, &scope, project, &req.snapshots).await {
-        Ok(t) => (snapshots_of(&t), lake.query(&t, &req.sql, q.limits()).await),
+        Ok(t) => (snapshots_of(&t), lake.query(&t, &req.sql, limits).await),
         Err(e) => (HashMap::new(), Err(e)),
     };
     let sha = hex::encode(Sha256::digest(req.sql.as_bytes()));
@@ -354,6 +391,7 @@ pub async fn create_query_run(
         return Err(unavailable());
     }
     let q = s.settings.query;
+    check_daily_quota(&s, &scope, &s.db.tenant_quotas(&scope).await?).await?;
     // Validate the statement and pins now, so a bad query fails fast.
     if let Err(e) = rdl_lake::query::check_sql(&req.sql) {
         audit_run(
@@ -544,6 +582,19 @@ pub async fn query_run_csv(
 ) -> ApiResult<impl IntoResponse> {
     let scope = scope_for(&s, &u, tenant_id, Action::QueryRun).await?;
     let run = s.db.get_query_run(&scope, run_id).await?;
+    if !s.db.tenant_quotas(&scope).await?.allow_export {
+        s.db.record_audit(
+            &scope,
+            AuditEvent::failure("query.export", "query_run", run_id)
+                .with_metadata(serde_json::json!({ "format": "csv", "reason": "export_disabled" })),
+        )
+        .await?;
+        return Err(ApiError::Status(
+            StatusCode::FORBIDDEN,
+            "export_disabled",
+            "Downloading results is turned off for this workspace.".into(),
+        ));
+    }
     let path = stored_result(&s, &scope, &run).await?;
     let csv = tokio::task::spawn_blocking(move || {
         let mut out = Vec::new();
@@ -633,4 +684,32 @@ pub async fn preview_table(
         tables: vec![table.alias],
         snapshots,
     }))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/quotas", tag = "query",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")),
+    responses((status = 200, description = "Query policy and quotas (null = platform default)", body = rdl_db::TenantQuotas),
+              (status = 404, body = crate::error::ErrorBody)))]
+pub async fn get_quotas(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+) -> ApiResult<Json<rdl_db::TenantQuotas>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantRead).await?;
+    Ok(Json(s.db.tenant_quotas(&scope).await?))
+}
+
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/quotas", tag = "query",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")),
+    request_body = rdl_db::TenantQuotas,
+    responses((status = 200, body = rdl_db::TenantQuotas), (status = 403, body = crate::error::ErrorBody),
+              (status = 404, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn set_quotas(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+    Json(q): Json<rdl_db::TenantQuotas>,
+) -> ApiResult<Json<rdl_db::TenantQuotas>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    Ok(Json(s.db.set_tenant_quotas(&scope, &q).await?))
 }

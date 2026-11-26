@@ -362,7 +362,7 @@ async fn cancel_job(
           crate::uploads::list_table_versions, crate::query::run_query, crate::query::explain_query,
           crate::query::create_query_run, crate::query::list_query_runs, crate::query::get_query_run,
           crate::query::cancel_query_run, crate::query::query_run_results, crate::query::query_run_csv,
-          crate::query::preview_table),
+          crate::query::preview_table, crate::query::get_quotas, crate::query::set_quotas),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

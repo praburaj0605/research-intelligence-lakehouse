@@ -133,6 +133,12 @@ async fn run(
     let project = ProjectId(run.project_id);
     let pins: HashMap<String, String> =
         serde_json::from_value(run.snapshots.clone()).unwrap_or_default();
+    let quotas = ctx
+        .db
+        .tenant_quotas(&ctx.scope)
+        .await
+        .map_err(retry("could not load the tenant quotas"))?;
+    let limits = apply_quotas(limits, &quotas, false);
     let outcome = async {
         let tables = project_tables(&ctx.db, &ctx.scope, project, &pins).await?;
         let dir = tempfile::tempdir().map_err(|e| QueryError::Internal(e.to_string()))?;
@@ -182,4 +188,55 @@ async fn run(
         .await
         .map_err(retry("could not record the query result"))?;
     Ok(serde_json::json!({ "query_run_id": run_id, "status": o.status, "rows": o.row_count }))
+}
+
+/// The stricter of the platform limits and the tenant's quotas (US-6.5).
+pub fn apply_quotas(base: QueryLimits, q: &rdl_db::TenantQuotas, interactive: bool) -> QueryLimits {
+    let rows = if interactive {
+        q.max_interactive_rows.map(|r| r.max(1) as usize)
+    } else {
+        q.max_job_rows.map(|r| r.max(1) as usize)
+    };
+    QueryLimits {
+        max_rows: rows.map_or(base.max_rows, |r| r.min(base.max_rows)),
+        max_memory_bytes: q.query_memory_mb.map_or(base.max_memory_bytes, |m| {
+            ((m.max(1) as usize) << 20).min(base.max_memory_bytes)
+        }),
+        timeout: base.timeout,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotas_only_tighten_limits() {
+        let base = QueryLimits {
+            max_rows: 100,
+            max_memory_bytes: 64 << 20,
+            timeout: std::time::Duration::from_secs(5),
+        };
+        let q = rdl_db::TenantQuotas {
+            max_interactive_rows: Some(10),
+            max_job_rows: Some(1_000),
+            query_memory_mb: Some(1024),
+            ..Default::default()
+        };
+        let i = apply_quotas(base, &q, true);
+        assert_eq!(
+            (i.max_rows, i.max_memory_bytes),
+            (10, 64 << 20),
+            "rows tightened, memory not loosened"
+        );
+        let j = apply_quotas(base, &q, false);
+        assert_eq!(
+            j.max_rows, 100,
+            "a quota above the platform cap does not raise it"
+        );
+        assert_eq!(
+            apply_quotas(base, &rdl_db::TenantQuotas::default(), true).max_rows,
+            100
+        );
+    }
 }

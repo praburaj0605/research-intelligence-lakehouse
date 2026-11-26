@@ -843,3 +843,173 @@ async fn history_failures_cancellation_explain_and_preview() {
         "{pv}"
     );
 }
+
+#[tokio::test]
+async fn tenant_admins_set_quotas_that_are_enforced() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qq").await;
+    upload(&e, &tok, &tid, &pid, "visits.csv", VISITS).await;
+    let (st, q) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/quotas"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (st, q["allow_export"].clone(), q["queries_per_day"].clone()),
+        (StatusCode::OK, json!(true), json!(null))
+    );
+    // Researchers may read but not change quotas.
+    let tr = token("qq-res");
+    call(&e.s, "GET", "/v1/me", Some(&tr), None).await;
+    call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&tok),
+        Some(json!({"email":"qq-res@example.org","role":"researcher"})),
+    )
+    .await;
+    call(&e.s, "GET", "/v1/me", Some(&tr), None).await;
+    let body = json!({"queries_per_day": 3, "max_concurrent_queries": null, "max_interactive_rows": 1, "max_job_rows": null, "query_memory_mb": null, "allow_export": false});
+    assert_eq!(
+        call(
+            &e.s,
+            "PUT",
+            &format!("/v1/tenants/{tid}/quotas"),
+            Some(&tr),
+            Some(body.clone())
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (st, q) = call(
+        &e.s,
+        "PUT",
+        &format!("/v1/tenants/{tid}/quotas"),
+        Some(&tok),
+        Some(body),
+    )
+    .await;
+    assert_eq!(
+        (st, q["queries_per_day"].clone()),
+        (StatusCode::OK, json!(3)),
+        "{q}"
+    );
+
+    // Row cap: the tenant's 1 row is stricter than the platform's.
+    let (_, r) = query(&e, &tok, &tid, &pid, "SELECT * FROM visits").await;
+    assert_eq!(
+        (r["row_count"].clone(), r["truncated"].clone()),
+        (json!(1), json!(true))
+    );
+    // Export disabled.
+    let (_, run) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        Some(json!({"sql":"SELECT 1"})),
+    )
+    .await;
+    work(&e).await;
+    let (st, r) = call(
+        &e.s,
+        "GET",
+        &format!(
+            "/v1/tenants/{tid}/query-runs/{}/results.csv",
+            run["id"].as_str().unwrap()
+        ),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (st, r["error"]["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("export_disabled"))
+    );
+    // Daily quota: 2 runs so far today; the third is allowed, the fourth not.
+    assert_eq!(
+        query(&e, &tok, &tid, &pid, "SELECT 1").await.0,
+        StatusCode::OK
+    );
+    let (st, r) = query(&e, &tok, &tid, &pid, "SELECT 1").await;
+    assert_eq!(
+        (st, r["error"]["code"].as_str()),
+        (StatusCode::TOO_MANY_REQUESTS, Some("quota_exceeded"))
+    );
+    let (st, _) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        Some(json!({"sql":"SELECT 1"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::TOO_MANY_REQUESTS);
+    let (_, audit) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert!(
+        audit["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["action"] == "tenant_quotas.update")
+    );
+}
+
+#[tokio::test]
+async fn many_tables_do_not_overflow_the_audit_record() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qm").await;
+    // 120 tables: the snapshot map alone is several KB.
+    for i in 0..120 {
+        upload(
+            &e,
+            &tok,
+            &tid,
+            &pid,
+            &format!("wave_{i:03}_with_a_long_descriptive_name.csv"),
+            b"a\n1\n",
+        )
+        .await;
+    }
+    let (st, r) = query(
+        &e,
+        &tok,
+        &tid,
+        &pid,
+        "SELECT count(*) FROM wave_000_with_a_long_descriptive_name",
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(
+        r["snapshots"].as_object().unwrap().len(),
+        120,
+        "the response still names every snapshot"
+    );
+    let (_, audit) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let run = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["action"] == "query.run")
+        .unwrap();
+    assert_eq!(run["metadata"]["snapshots"]["count"], 120);
+}

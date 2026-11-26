@@ -7,6 +7,9 @@ import {
   DatasetProfile,
   DatasetTable,
   QueryResponse,
+  QueryRun,
+  ResultPage,
+  ExplainResponse,
   Me,
   Project,
   UploadSessionResponse,
@@ -38,6 +41,14 @@ export interface ApiClient {
   getFileTable(tenantId: string, fileId: string): Promise<DatasetTable>;
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   runQuery(tenantId: string, projectId: string, sql: string): Promise<QueryResponse>;
+  explainQuery(tenantId: string, projectId: string, sql: string): Promise<ExplainResponse>;
+  createQueryRun(tenantId: string, projectId: string, sql: string): Promise<QueryRun>;
+  listQueryRuns(tenantId: string, projectId: string): Promise<QueryRun[]>;
+  getQueryRun(tenantId: string, runId: string): Promise<QueryRun>;
+  cancelQueryRun(tenantId: string, runId: string): Promise<QueryRun>;
+  getRunResults(tenantId: string, runId: string, offset: number, limit: number): Promise<ResultPage>;
+  /** The full result as CSV (the browser saves it). */
+  downloadRunCsv(tenantId: string, runId: string): Promise<Blob>;
   createProject(
     tenantId: string,
     workspaceId: string,
@@ -92,6 +103,23 @@ export function createApiClient(
     getProfile: (t, f) => request(DatasetProfile, `/v1/tenants/${t}/files/${f}/profile`),
     getFileTable: (t, f) => request(DatasetTable, `/v1/tenants/${t}/files/${f}/table`),
     listTables: (t, p) => request(z.array(DatasetTable), `/v1/tenants/${t}/projects/${p}/tables`),
+    explainQuery: (t, p, sql) =>
+      request(ExplainResponse, `/v1/tenants/${t}/projects/${p}/query/explain`, { method: "POST", body: JSON.stringify({ sql }) }),
+    createQueryRun: (t, p, sql) =>
+      request(QueryRun, `/v1/tenants/${t}/projects/${p}/query-runs`, { method: "POST", body: JSON.stringify({ sql }) }),
+    listQueryRuns: (t, p) => request(z.array(QueryRun), `/v1/tenants/${t}/projects/${p}/query-runs?limit=20`),
+    getQueryRun: (t, r) => request(QueryRun, `/v1/tenants/${t}/query-runs/${r}`),
+    cancelQueryRun: (t, r) => request(QueryRun, `/v1/tenants/${t}/query-runs/${r}/cancel`, { method: "POST" }),
+    getRunResults: (t, r, offset, limit) =>
+      request(ResultPage, `/v1/tenants/${t}/query-runs/${r}/results?offset=${offset}&limit=${limit}`),
+    async downloadRunCsv(t, r) {
+      const token = getToken();
+      const res = await fetchImpl(`${baseUrl}/v1/tenants/${t}/query-runs/${r}/results.csv`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new ApiError(res.status, "download_failed", "Could not download the result.");
+      return res.blob();
+    },
     runQuery: (t, p, sql) =>
       request(QueryResponse, `/v1/tenants/${t}/projects/${p}/query`, { method: "POST", body: JSON.stringify({ sql }) }),
     createProject: (t, w, body) =>

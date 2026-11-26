@@ -61,7 +61,7 @@ pub struct QueryTable {
     pub snapshot_id: i64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
 pub struct ResultColumn {
     pub name: String,
     /// Arrow type name, e.g. `Int64`, `Utf8`, `Timestamp(µs, "+00:00")`.
@@ -174,6 +174,106 @@ impl Lake {
         })
     }
 
+    /// Run a query and write every result row (up to `limits.max_rows`) to
+    /// a Parquet file at `out` (background runs, US-6.4).
+    pub async fn query_to_parquet(
+        &self,
+        tables: &[QueryTable],
+        sql: &str,
+        limits: QueryLimits,
+        out: &std::path::Path,
+    ) -> Result<StoredResult, QueryError> {
+        check_sql(sql)?;
+        let started = Instant::now();
+        let run = async {
+            let ctx = self.query_context(tables, limits).await?;
+            let df = ctx
+                .sql_with_options(sql, read_only())
+                .await
+                .map_err(classify)?;
+            let df = df.limit(0, Some(limits.max_rows + 1)).map_err(classify)?;
+            let schema = Arc::new(df.schema().as_arrow().clone());
+            let mut stream = df.execute_stream().await.map_err(classify)?;
+            let file =
+                std::fs::File::create(out).map_err(|e| QueryError::Internal(e.to_string()))?;
+            let props = datafusion::parquet::file::properties::WriterProperties::builder()
+                .set_compression(datafusion::parquet::basic::Compression::ZSTD(
+                    Default::default(),
+                ))
+                .build();
+            let mut w =
+                datafusion::parquet::arrow::ArrowWriter::try_new(file, schema.clone(), Some(props))
+                    .map_err(|e| QueryError::Internal(e.to_string()))?;
+            let mut rows = 0usize;
+            let mut truncated = false;
+            while let Some(batch) = stream.next().await {
+                let batch = batch.map_err(classify)?;
+                let take = (limits.max_rows - rows).min(batch.num_rows());
+                if take < batch.num_rows() {
+                    truncated = true;
+                }
+                if take > 0 {
+                    w.write(&batch.slice(0, take))
+                        .map_err(|e| QueryError::Internal(e.to_string()))?;
+                    rows += take;
+                }
+                if truncated {
+                    break;
+                }
+            }
+            w.close().map_err(|e| QueryError::Internal(e.to_string()))?;
+            let columns = schema
+                .fields()
+                .iter()
+                .map(|f| ResultColumn {
+                    name: f.name().clone(),
+                    data_type: f.data_type().to_string(),
+                })
+                .collect();
+            Ok::<_, QueryError>(StoredResult {
+                columns,
+                rows: rows as u64,
+                truncated,
+                elapsed_ms: 0,
+            })
+        };
+        let mut r = tokio::time::timeout(limits.timeout, run)
+            .await
+            .map_err(|_| QueryError::Timeout)??;
+        r.elapsed_ms = started.elapsed().as_millis() as u64;
+        Ok(r)
+    }
+
+    /// The logical and physical plan of a query, without running it.
+    pub async fn explain(
+        &self,
+        tables: &[QueryTable],
+        sql: &str,
+        limits: QueryLimits,
+    ) -> Result<String, QueryError> {
+        check_sql(sql)?;
+        let ctx = self.query_context(tables, limits).await?;
+        let df = ctx
+            .sql_with_options(sql, read_only())
+            .await
+            .map_err(classify)?;
+        let plan = df
+            .explain(false, false)
+            .map_err(classify)?
+            .collect()
+            .await
+            .map_err(classify)?;
+        let mut out = String::new();
+        for b in &plan {
+            let kinds = b.column(0).as_string::<i32>();
+            let plans = b.column(1).as_string::<i32>();
+            for i in 0..b.num_rows() {
+                out.push_str(&format!("{}:\n{}\n\n", kinds.value(i), plans.value(i)));
+            }
+        }
+        Ok(out.trim_end().to_string())
+    }
+
     async fn query_context(
         &self,
         tables: &[QueryTable],
@@ -214,6 +314,66 @@ impl Lake {
         ctx.register_catalog("lake", catalog);
         Ok(ctx)
     }
+}
+
+/// A result written to Parquet by [`Lake::query_to_parquet`].
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct StoredResult {
+    pub columns: Vec<ResultColumn>,
+    pub rows: u64,
+    pub truncated: bool,
+    pub elapsed_ms: u64,
+}
+
+fn reader(
+    path: &std::path::Path,
+) -> Result<
+    datafusion::parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder<std::fs::File>,
+    QueryError,
+> {
+    let f = std::fs::File::open(path).map_err(|e| QueryError::Internal(e.to_string()))?;
+    datafusion::parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(f)
+        .map_err(|e| QueryError::Internal(e.to_string()))
+}
+
+/// Read rows `offset..offset+limit` of a stored result as JSON values.
+pub fn read_result_page(
+    path: &std::path::Path,
+    offset: usize,
+    limit: usize,
+) -> Result<Vec<Vec<serde_json::Value>>, QueryError> {
+    let r = reader(path)?
+        .with_offset(offset)
+        .with_limit(limit)
+        .with_batch_size(1024)
+        .build()
+        .map_err(|e| QueryError::Internal(e.to_string()))?;
+    let mut rows = Vec::new();
+    for batch in r {
+        let batch = batch.map_err(|e| QueryError::Internal(e.to_string()))?;
+        rows.extend(to_rows(&batch, batch.num_rows())?);
+    }
+    Ok(rows)
+}
+
+/// Write a stored result as CSV (header row first).
+pub fn write_result_csv(
+    path: &std::path::Path,
+    out: impl std::io::Write,
+) -> Result<(), QueryError> {
+    let r = reader(path)?
+        .with_batch_size(8192)
+        .build()
+        .map_err(|e| QueryError::Internal(e.to_string()))?;
+    let mut w = datafusion::arrow::csv::WriterBuilder::new()
+        .with_header(true)
+        .build(out);
+    for batch in r {
+        let batch = batch.map_err(|e| QueryError::Internal(e.to_string()))?;
+        w.write(&batch)
+            .map_err(|e| QueryError::Internal(e.to_string()))?;
+    }
+    Ok(())
 }
 
 fn classify(e: DataFusionError) -> QueryError {

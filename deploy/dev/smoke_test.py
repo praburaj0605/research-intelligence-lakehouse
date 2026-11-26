@@ -156,6 +156,21 @@ def main():
     st, r = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/query", tok, {"sql": f"DELETE FROM {tbl['alias']}"})
     check(st == 403, f"write statements refused (status={st})")
 
+    # US-6.4: a background run on the worker, its stored result paged back.
+    st, run = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/query-runs", tok,
+                   {"sql": f"SELECT * FROM {tbl['alias']} ORDER BY score DESC"})
+    check(st == 202, f"background query queued (status={st})")
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        st, run = call("GET", f"/v1/tenants/{tid}/query-runs/{run['id']}", tok)
+        if run.get("status") in ("succeeded", "failed", "cancelled"):
+            break
+        time.sleep(1)
+    check(run.get("status") == "succeeded" and run.get("row_count") == 3,
+          f"worker ran the query (status={run.get('status')}, error={run.get('error_message')})")
+    st, page = call("GET", f"/v1/tenants/{tid}/query-runs/{run['id']}/results?limit=1", tok)
+    check(st == 200 and page.get("rows") and page["rows"][0][1] == 91.5, f"stored result paged back (status={st})")
+
     # KI-016: the EICAR test file must be rejected by the malware scan. Built
     # reversed at run time so this script never trips antivirus on its own.
     eicar = r"*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP\4[PA@%P!O5X"[::-1].encode()

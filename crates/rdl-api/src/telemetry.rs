@@ -153,3 +153,26 @@ pub async fn record_metrics(req: Request, next: Next) -> Response {
     );
     res
 }
+
+fn query_histogram() -> &'static Histogram<f64> {
+    static H: OnceLock<Histogram<f64>> = OnceLock::new();
+    H.get_or_init(|| {
+        meter()
+            .f64_histogram("rdl.query.duration")
+            .with_unit("s")
+            .with_description("Duration of SQL queries by mode and outcome (US-6.6)")
+            .build()
+    })
+}
+
+/// Records `rdl.query.duration` with `mode` (interactive/job) and `outcome`.
+/// No tenant, user or SQL attributes (bounded cardinality, no leakage).
+pub fn record_query(mode: &'static str, outcome: &'static str, elapsed: std::time::Duration) {
+    query_histogram().record(
+        elapsed.as_secs_f64(),
+        &[
+            KeyValue::new("mode", mode),
+            KeyValue::new("outcome", outcome),
+        ],
+    );
+}

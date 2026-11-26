@@ -146,12 +146,47 @@ export const DatasetTable = z.object({
 });
 export type DatasetTable = z.infer<typeof DatasetTable>;
 
+const Cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const Column = z.object({ name: z.string(), data_type: z.string() });
+
 export const QueryResponse = z.object({
-  columns: z.array(z.object({ name: z.string(), data_type: z.string() })),
-  rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+  run_id: z.string().uuid(),
+  columns: z.array(Column),
+  rows: z.array(z.array(Cell)),
   row_count: z.number(),
   truncated: z.boolean(),
   elapsed_ms: z.number(),
   tables: z.array(z.string()),
 });
 export type QueryResponse = z.infer<typeof QueryResponse>;
+
+export const QueryRun = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  actor_id: z.string().uuid(),
+  mode: z.enum(["interactive", "job"]),
+  sql_text: z.string(),
+  snapshots: z.record(z.string(), z.string()),
+  status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
+  error_code: z.string().nullable(),
+  error_message: z.string().nullable(),
+  row_count: z.number().nullable(),
+  truncated: z.boolean().nullable(),
+  elapsed_ms: z.number().nullable(),
+  result_bytes: z.number().nullable(),
+  job_id: z.string().uuid().nullable(),
+  created_at: z.string(),
+  finished_at: z.string().nullable(),
+});
+export type QueryRun = z.infer<typeof QueryRun>;
+
+export const ResultPage = z.object({
+  columns: z.array(Column),
+  rows: z.array(z.array(Cell)),
+  offset: z.number(),
+  total_rows: z.number(),
+});
+export type ResultPage = z.infer<typeof ResultPage>;
+
+export const ExplainResponse = z.object({ plan: z.string() });
+export type ExplainResponse = z.infer<typeof ExplainResponse>;

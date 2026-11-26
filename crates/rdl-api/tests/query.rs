@@ -559,3 +559,287 @@ async fn versions_are_listed_and_queries_can_be_pinned_to_them() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// Run every queued job, including background query runs.
+async fn work(e: &Env) {
+    let mut w = rdl_jobs::Worker::new(e.t.worker.clone(), rdl_jobs::WorkerConfig::new("runs"));
+    rdl_ingest::register_with(
+        &mut w,
+        e.s.storage.clone(),
+        std::sync::Arc::new(rdl_ingest::scan::DisabledScanner),
+        rdl_ingest::IngestOptions { tables: true },
+    );
+    rdl_lake::job::register(&mut w, e.s.storage.clone(), e.lake.clone());
+    rdl_lake::runs::register(
+        &mut w,
+        e.s.storage.clone(),
+        e.lake.clone(),
+        e.s.settings.query.job_limits(),
+    );
+    while w.run_once().await.unwrap().is_some() {}
+}
+
+#[tokio::test]
+async fn background_runs_store_page_and_export_results() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qr").await;
+    upload(&e, &tok, &tid, &pid, "visits.csv", VISITS).await;
+    let (st, run) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        Some(json!({"sql": "SELECT student, score FROM visits ORDER BY student"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{run}");
+    assert_eq!(run["status"], "queued");
+    let rid = run["id"].as_str().unwrap().to_string();
+    // Results aren't there until the worker ran it.
+    assert_eq!(
+        call(
+            &e.s,
+            "GET",
+            &format!("/v1/tenants/{tid}/query-runs/{rid}/results"),
+            Some(&tok),
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    work(&e).await;
+    let (_, run) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/query-runs/{rid}"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (run["status"].as_str(), run["row_count"].as_i64()),
+        (Some("succeeded"), Some(3)),
+        "{run}"
+    );
+    assert!(run["result_bytes"].as_i64().unwrap() > 0);
+    assert!(
+        run.get("result_key").is_none(),
+        "storage keys stay internal"
+    );
+
+    let (st, page) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/query-runs/{rid}/results?offset=1&limit=1"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{page}");
+    assert_eq!(page["rows"], json!([["s2", 88.0]]));
+    assert_eq!(
+        (
+            page["total_rows"].as_i64(),
+            page["columns"][0]["name"].as_str()
+        ),
+        (Some(3), Some("student"))
+    );
+
+    let req = Request::builder()
+        .uri(format!("/v1/tenants/{tid}/query-runs/{rid}/results.csv"))
+        .header("authorization", format!("Bearer {tok}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = rdl_api::app(e.s.clone()).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(
+        res.headers()["content-disposition"]
+            .to_str()
+            .unwrap()
+            .contains("attachment")
+    );
+    let body = http_body_util::BodyExt::collect(res.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert_eq!(
+        std::str::from_utf8(&body).unwrap(),
+        "student,score\ns1,71.5\ns2,88.0\ns3,64.25\n"
+    );
+    let (_, audit) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert!(
+        audit["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["action"] == "query.export"),
+        "exports are audited"
+    );
+
+    // Another tenant sees none of it.
+    let (tb, tidb, _) = project(&e.s, "qr-bob").await;
+    for uri in [
+        format!("/v1/tenants/{tid}/query-runs/{rid}"),
+        format!("/v1/tenants/{tid}/query-runs/{rid}/results"),
+        format!("/v1/tenants/{tidb}/query-runs/{rid}"),
+    ] {
+        assert_eq!(
+            call(&e.s, "GET", &uri, Some(&tb), None).await.0,
+            StatusCode::NOT_FOUND,
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn history_failures_cancellation_explain_and_preview() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qh").await;
+    upload(&e, &tok, &tid, &pid, "visits.csv", VISITS).await;
+    query(&e, &tok, &tid, &pid, "SELECT 1").await;
+    // A forbidden statement is refused before it is queued.
+    let (st, _) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        Some(json!({"sql": "DROP TABLE visits"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    // A run that fails during execution records why.
+    let (_, bad) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        Some(json!({"sql": "SELECT nope FROM visits"})),
+    )
+    .await;
+    work(&e).await;
+    let (_, bad) = call(
+        &e.s,
+        "GET",
+        &format!(
+            "/v1/tenants/{tid}/query-runs/{}",
+            bad["id"].as_str().unwrap()
+        ),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (bad["status"].as_str(), bad["error_code"].as_str()),
+        (Some("failed"), Some("query_rejected")),
+        "{bad}"
+    );
+    // A queued run can be cancelled; it never runs.
+    let (_, q) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        Some(json!({"sql": "SELECT * FROM visits"})),
+    )
+    .await;
+    let (st, c) = call(
+        &e.s,
+        "POST",
+        &format!(
+            "/v1/tenants/{tid}/query-runs/{}/cancel",
+            q["id"].as_str().unwrap()
+        ),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (st, c["status"].as_str()),
+        (StatusCode::OK, Some("cancelled")),
+        "{c}"
+    );
+    work(&e).await;
+    let (_, c) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/query-runs/{}", q["id"].as_str().unwrap()),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(c["status"], "cancelled");
+
+    let (_, hist) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let modes: Vec<(&str, &str)> = hist
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["mode"].as_str().unwrap(), r["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        modes,
+        [
+            ("job", "cancelled"),
+            ("job", "failed"),
+            ("interactive", "succeeded")
+        ],
+        "{hist}"
+    );
+    assert_eq!(hist[2]["sql_text"], "SELECT 1");
+
+    let (st, ex) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query/explain"),
+        Some(&tok),
+        Some(json!({"sql": "SELECT school, count(*) FROM visits GROUP BY school"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{ex}");
+    let plan = ex["plan"].as_str().unwrap();
+    assert!(
+        plan.contains("logical_plan")
+            && plan.contains("physical_plan")
+            && plan.contains("Aggregate"),
+        "{plan}"
+    );
+    let (_, tables) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/projects/{pid}/tables"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let (st, pv) = call(
+        &e.s,
+        "GET",
+        &format!(
+            "/v1/tenants/{tid}/tables/{}/preview?limit=2",
+            tables[0]["id"].as_str().unwrap()
+        ),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (st, pv["row_count"].as_i64()),
+        (StatusCode::OK, Some(2)),
+        "{pv}"
+    );
+}

@@ -51,7 +51,9 @@ async fn main() -> anyhow::Result<()> {
         },
     );
     if let Some(lake) = lake {
-        rdl_lake::job::register(&mut worker, storage, lake);
+        rdl_lake::job::register(&mut worker, storage.clone(), lake.clone());
+        // US-6.4: background query runs.
+        rdl_lake::runs::register(&mut worker, storage, lake, settings.query.job_limits());
     }
     tracing::info!(worker = %id, "rdl-worker started");
     let (tx, rx) = tokio::sync::watch::channel(false);

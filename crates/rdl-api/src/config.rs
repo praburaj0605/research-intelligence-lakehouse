@@ -169,6 +169,10 @@ pub struct QuerySettings {
     pub timeout_secs: u64,
     pub max_rows: usize,
     pub max_concurrent_per_tenant: u32,
+    /// Background runs (worker): larger limits, result stored as Parquet.
+    pub job_max_memory_mb: u64,
+    pub job_timeout_secs: u64,
+    pub job_max_rows: usize,
 }
 
 impl Default for QuerySettings {
@@ -178,6 +182,9 @@ impl Default for QuerySettings {
             timeout_secs: 20,
             max_rows: 10_000,
             max_concurrent_per_tenant: 4,
+            job_max_memory_mb: 1024,
+            job_timeout_secs: 900,
+            job_max_rows: 1_000_000,
         }
     }
 }
@@ -188,6 +195,14 @@ impl QuerySettings {
             max_memory_bytes: (self.max_memory_mb as usize) << 20,
             timeout: std::time::Duration::from_secs(self.timeout_secs),
             max_rows: self.max_rows,
+        }
+    }
+
+    pub fn job_limits(&self) -> rdl_lake::query::QueryLimits {
+        rdl_lake::query::QueryLimits {
+            max_memory_bytes: (self.job_max_memory_mb as usize) << 20,
+            timeout: std::time::Duration::from_secs(self.job_timeout_secs),
+            max_rows: self.job_max_rows,
         }
     }
 }
@@ -289,6 +304,9 @@ impl Settings {
             .set_default("query.timeout_secs", 20)?
             .set_default("query.max_rows", 10_000)?
             .set_default("query.max_concurrent_per_tenant", 4)?
+            .set_default("query.job_max_memory_mb", 1024)?
+            .set_default("query.job_timeout_secs", 900)?
+            .set_default("query.job_max_rows", 1_000_000)?
             .add_source(config::File::with_name("config/api").required(false))
             .add_source(
                 config::Environment::with_prefix("RDL")
@@ -331,6 +349,10 @@ impl Settings {
             || q.max_rows > 100_000
             || q.max_memory_mb == 0
             || q.max_concurrent_per_tenant == 0
+            || q.job_max_rows == 0
+            || q.job_max_rows > 50_000_000
+            || q.job_max_memory_mb == 0
+            || q.job_timeout_secs == 0
         {
             anyhow::bail!("query limits must be positive (max_rows <= 100000)");
         }

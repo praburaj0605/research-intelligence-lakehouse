@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, Workspace } from "../api/schemas";
+import type { AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
@@ -13,6 +13,8 @@ export interface FakeExtras {
   profiles: Map<string, DatasetProfile>;
   tables: Map<string, DatasetTable>;
   queryResults: Map<string, QueryResponse>;
+  queryRuns: QueryRun[];
+  runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
   putCalls: number;
 }
@@ -51,6 +53,8 @@ export function fakeApi(
     profiles: new Map<string, DatasetProfile>(),
     tables: new Map<string, DatasetTable>(),
     queryResults: new Map<string, QueryResponse>(),
+    queryRuns: [] as QueryRun[],
+    runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
     putCalls: 0,
   };
@@ -124,6 +128,33 @@ export function fakeApi(
       if (!p) throw new ApiError(404, "not_found", "Resource not found.");
       return p;
     },
+    explainQuery: async (_t: string, _p: string, sql: string) => ({ plan: `logical_plan:\nProjection for ${sql}` }),
+    createQueryRun: async (_t: string, p: string, sql: string) => {
+      const run: QueryRun = {
+        id: crypto.randomUUID(), project_id: p, actor_id: "u1", mode: "job", sql_text: sql, snapshots: {}, status: "queued",
+        error_code: null, error_message: null, row_count: null, truncated: null, elapsed_ms: null, result_bytes: null,
+        job_id: crypto.randomUUID(), created_at: new Date().toISOString(), finished_at: null,
+      };
+      extras.queryRuns.unshift(run);
+      return { ...run };
+    },
+    listQueryRuns: async (_t: string, p: string) => extras.queryRuns.filter((r) => r.project_id === p).map((r) => ({ ...r })),
+    getQueryRun: async (_t: string, id: string) => {
+      const r = extras.queryRuns.find((x) => x.id === id);
+      if (!r) throw new ApiError(404, "not_found", "Resource not found.");
+      return { ...r };
+    },
+    cancelQueryRun: async (_t: string, id: string) => {
+      const r = extras.queryRuns.find((x) => x.id === id)!;
+      if (r.status === "queued" || r.status === "running") r.status = "cancelled";
+      return { ...r };
+    },
+    getRunResults: async (_t: string, id: string, offset: number) => {
+      const page = extras.runPages.get(id);
+      if (!page) throw new ApiError(409, "conflict", "Resource has no result.");
+      return { ...page, offset };
+    },
+    downloadRunCsv: async () => new Blob(["a\n1\n"], { type: "text/csv" }),
     listTables: async (_t: string, p: string) => [...extras.tables.values()].filter((t) => t.project_id === p),
     runQuery: async (_t: string, _p: string, sql: string) => {
       const r = extras.queryResults.get(sql.trim());

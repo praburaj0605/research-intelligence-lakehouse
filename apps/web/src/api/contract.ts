@@ -11,6 +11,9 @@ import type {
   DatasetProfile,
   DatasetTable,
   QueryResponse,
+  QueryRun,
+  ResultPage,
+  ExplainResponse,
   Job,
   Me,
   Project,
@@ -40,6 +43,10 @@ export type ContractChecks = [
   Assert<Satisfies<S["DatasetTable"], DatasetTable>>,
   // Server rows are `unknown[][]`; the client narrows cell values at runtime.
   Assert<Satisfies<Omit<S["QueryResponse"], "rows">, Omit<QueryResponse, "rows">>>,
+  Assert<Satisfies<Omit<S["ResultPage"], "rows">, Omit<ResultPage, "rows">>>,
+  Assert<Satisfies<S["ExplainResponse"], ExplainResponse>>,
+  // mode/status are documented as strings; the client narrows them to their CHECK-constrained values.
+  Assert<Satisfies<Omit<S["QueryRun"], "mode" | "status" | "columns" | "snapshots">, Omit<QueryRun, "mode" | "status" | "snapshots">>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

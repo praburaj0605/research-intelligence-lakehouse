@@ -33,6 +33,7 @@ describe("QueryPage", () => {
   it("lists the project's tables and runs the default query", async () => {
     const { api } = await setup();
     api.queryResults.set("SELECT * FROM visits LIMIT 100", {
+      run_id: crypto.randomUUID(),
       columns: [{ name: "school", data_type: "Utf8" }, { name: "n", data_type: "Int64" }],
       rows: [["North", "9007199254740993"], ["South", null]],
       row_count: 2,
@@ -65,5 +66,41 @@ describe("QueryPage", () => {
     render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
     const link = await screen.findByRole("link", { name: "Query data" });
     expect(link).toHaveAttribute("href", `/projects/${p.id}/query`);
+  });
+});
+
+describe("QueryPage background runs, explain and history", () => {
+  it("runs in the background, shows the finished result and can cancel a queued run", async () => {
+    const { api } = await setup();
+    await screen.findByText("visits");
+    await userEvent.type(screen.getByLabelText("SQL"), "SELECT * FROM visits");
+    await userEvent.click(screen.getByRole("button", { name: "Run in background" }));
+    const region = await screen.findByRole("region", { name: "Background run" });
+    expect(await within(region).findByText("Queued")).toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Cancel run" }));
+    expect(await within(region).findByText("Cancelled")).toBeInTheDocument();
+
+    // A second run finishes on the "worker".
+    await userEvent.click(screen.getByRole("button", { name: "Run in background" }));
+    const run = api.queryRuns[0]!;
+    Object.assign(run, { status: "succeeded", row_count: 2, truncated: false, elapsed_ms: 30 });
+    api.runPages.set(run.id, { columns: [{ name: "school", data_type: "Utf8" }], rows: [["North"], ["South"]], offset: 0, total_rows: 2 });
+    const table = await screen.findByRole("table", { name: "Run results" }, { timeout: 4000 });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Download CSV" })).toBeInTheDocument();
+  }, 10000);
+
+  it("explains a query and lists recent queries that load back into the editor", async () => {
+    const { api, p } = await setup();
+    api.queryRuns.push({
+      id: crypto.randomUUID(), project_id: p.id, actor_id: "u1", mode: "interactive", sql_text: "SELECT 42", snapshots: {},
+      status: "succeeded", error_code: null, error_message: null, row_count: 1, truncated: false, elapsed_ms: 3, result_bytes: null,
+      job_id: null, created_at: new Date().toISOString(), finished_at: new Date().toISOString(),
+    });
+    const hist = await screen.findByRole("table", { name: "Recent queries" });
+    await userEvent.click(within(hist).getByRole("button", { name: "SELECT 42" }));
+    expect(screen.getByLabelText("SQL")).toHaveValue("SELECT 42");
+    await userEvent.click(screen.getByRole("button", { name: "Explain" }));
+    expect(await screen.findByText(/Projection for SELECT 42/)).toBeInTheDocument();
   });
 });

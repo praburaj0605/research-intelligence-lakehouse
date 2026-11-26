@@ -13,6 +13,7 @@
 pub mod config;
 pub mod job;
 pub mod query;
+pub mod runs;
 pub mod types;
 
 pub use config::LakeSettings;

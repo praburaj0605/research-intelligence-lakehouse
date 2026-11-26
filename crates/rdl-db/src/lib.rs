@@ -8,6 +8,7 @@ pub mod audit;
 pub mod jobs;
 pub mod models;
 pub mod profiles;
+pub mod query_runs;
 mod repo;
 mod security;
 pub mod tables;
@@ -19,6 +20,7 @@ pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
 pub use profiles::{DatasetProfile, NewProfile};
+pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use tables::{DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 

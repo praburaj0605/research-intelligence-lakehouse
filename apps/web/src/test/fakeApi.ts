@@ -1,6 +1,9 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, ClassificationView, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+
+/** Governance fields of a table that nobody has classified yet. */
+export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
@@ -21,6 +24,7 @@ export interface FakeExtras {
   statsRuns: StatsRun[];
   reports: Report[];
   access: ProjectAccessView;
+  canClassify: boolean;
   downloads: string[];
   runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
@@ -69,6 +73,7 @@ export function fakeApi(
     statsRuns: [] as StatsRun[],
     reports: [] as Report[],
     access: { visibility: "tenant", my_role: null, can_manage: true, members: [] } as ProjectAccessView,
+    canClassify: true,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
@@ -250,6 +255,21 @@ export function fakeApi(
       if (visibility === "members" && !extras.access.members.some((m) => m.email === "me@example.org"))
         extras.access.members.push({ user_id: crypto.randomUUID(), email: "me@example.org", display_name: null, role: "project_owner", added_by: "u1", created_at: new Date().toISOString() });
       return structuredClone(extras.access);
+    },
+    getClassification: async (_t: string, id: string) => {
+      const table = [...extras.tables.values()].find((x) => x.id === id);
+      if (!table) throw new ApiError(404, "not_found", "Resource not found.");
+      const columns = ["school", "score", "email"];
+      const view: ClassificationView = {
+        table: structuredClone(table), suggested_sensitivity: "sensitive", suggested_sensitive_columns: ["email"], columns, can_classify: extras.canClassify,
+      };
+      return view;
+    },
+    setClassification: async (_t: string, id: string, body: { sensitivity: ClassificationView["table"]["sensitivity"]; sensitive_columns: string[]; note: string }) => {
+      const table = [...extras.tables.values()].find((x) => x.id === id)!;
+      Object.assign(table, { sensitivity: body.sensitivity, sensitive_columns: body.sensitive_columns, classification_note: body.note,
+        classified_by: "u1", classified_at: new Date().toISOString() });
+      return { table: structuredClone(table), suggested_sensitivity: "sensitive", suggested_sensitive_columns: ["email"], columns: ["school", "score", "email"], can_classify: extras.canClassify } as ClassificationView;
     },
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {

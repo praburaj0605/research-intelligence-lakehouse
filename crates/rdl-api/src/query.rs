@@ -595,6 +595,21 @@ pub async fn query_run_csv(
             "Downloading results is turned off for this workspace.".into(),
         ));
     }
+    let read: Vec<String> = run
+        .snapshots
+        .as_object()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    let label = sensitivity_guard(
+        &s,
+        &scope,
+        ProjectId(run.project_id),
+        &read,
+        "query.export",
+        "query_run",
+        run_id,
+    )
+    .await?;
     let path = stored_result(&s, &scope, &run).await?;
     let csv = tokio::task::spawn_blocking(move || {
         let mut out = Vec::new();
@@ -606,7 +621,7 @@ pub async fn query_run_csv(
     s.db.record_audit(
         &scope,
         AuditEvent::success("query.export", "query_run", run_id).with_metadata(
-            serde_json::json!({ "format": "csv", "rows": run.row_count, "bytes": csv.len() }),
+            serde_json::json!({ "format": "csv", "rows": run.row_count, "bytes": csv.len(), "sensitivity": label }),
         ),
     )
     .await?;
@@ -712,4 +727,37 @@ pub async fn set_quotas(
 ) -> ApiResult<Json<rdl_db::TenantQuotas>> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     Ok(Json(s.db.set_tenant_quotas(&scope, &q).await?))
+}
+
+/// Refuse downloads of sensitive or restricted data (US-10.1, TD-031); returns
+/// the strictest label read so a permitted export can be audited with it.
+pub(crate) async fn sensitivity_guard(
+    s: &AppState,
+    scope: &rdl_core::TenantScope,
+    project: ProjectId,
+    tables: &[String],
+    action: &'static str,
+    resource_type: &'static str,
+    id: Uuid,
+) -> ApiResult<Option<String>> {
+    let Some((table, label)) = s.db.strictest_label(scope, project, tables).await? else {
+        return Ok(None);
+    };
+    if rdl_db::export_blocked(&label) {
+        s.db.record_audit(
+            scope,
+            AuditEvent::failure(action, resource_type, id).with_metadata(
+                serde_json::json!({ "reason": "sensitivity", "table": table, "label": label }),
+            ),
+        )
+        .await?;
+        return Err(ApiError::Status(
+            StatusCode::FORBIDDEN,
+            "export_blocked",
+            format!(
+                "{table} is labelled {label}; its data cannot be downloaded. You can still view and analyse it here."
+            ),
+        ));
+    }
+    Ok(Some(label))
 }

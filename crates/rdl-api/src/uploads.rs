@@ -83,6 +83,10 @@ pub fn router() -> Router<AppState> {
             axum::routing::patch(update_table),
         )
         .route(
+            "/v1/tenants/{tenant_id}/tables/{table_id}/classification",
+            get(get_classification).put(set_classification),
+        )
+        .route(
             "/v1/tenants/{tenant_id}/datasets/search",
             get(search_datasets),
         )
@@ -452,4 +456,83 @@ pub async fn search_datasets(
         )
         .await?,
     ))
+}
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct ClassificationView {
+    pub table: rdl_db::DatasetTable,
+    /// A label suggested from column names; a steward decides.
+    pub suggested_sensitivity: String,
+    /// Columns whose names suggest personal data.
+    pub suggested_sensitive_columns: Vec<String>,
+    /// Every column of the table.
+    pub columns: Vec<String>,
+    /// The caller may change the classification (tenant admins and data stewards).
+    pub can_classify: bool,
+}
+
+async fn classification_view(
+    s: &AppState,
+    scope: &rdl_core::TenantScope,
+    id: Uuid,
+) -> ApiResult<ClassificationView> {
+    let table = s.db.get_dataset_table(scope, id).await?;
+    let columns = table.columns();
+    let (suggested_sensitivity, suggested_sensitive_columns) =
+        rdl_db::suggest_sensitivity(&columns);
+    Ok(ClassificationView {
+        can_classify: rdl_core::authorize(scope.role, Action::DatasetClassify).is_ok(),
+        table,
+        suggested_sensitivity,
+        suggested_sensitive_columns,
+        columns,
+    })
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/tables/{table_id}/classification", tag = "tables",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("table_id" = Uuid, Path, description = "Table id")),
+    responses((status = 200, body = ClassificationView), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn get_classification(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, table_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<ClassificationView>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    Ok(Json(classification_view(&s, &scope, table_id).await?))
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct SetClassification {
+    /// `public`, `internal`, `confidential`, `sensitive` or `restricted`.
+    pub sensitivity: String,
+    /// Columns to keep out of AI context and AI-proposed SQL.
+    #[serde(default)]
+    pub sensitive_columns: Vec<String>,
+    /// Why this label (kept with the review).
+    #[serde(default)]
+    pub note: String,
+}
+
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/tables/{table_id}/classification", tag = "tables",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("table_id" = Uuid, Path, description = "Table id")),
+    request_body = SetClassification,
+    responses((status = 200, description = "Classified (audited as `dataset.classify`)", body = ClassificationView),
+              (status = 403, description = "Only data stewards and workspace admins classify data", body = crate::error::ErrorBody),
+              (status = 404, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn set_classification(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, table_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<SetClassification>,
+) -> ApiResult<Json<ClassificationView>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::DatasetClassify).await?;
+    s.db.classify_table(
+        &scope,
+        table_id,
+        &b.sensitivity,
+        &b.sensitive_columns,
+        b.note.trim(),
+    )
+    .await?;
+    Ok(Json(classification_view(&s, &scope, table_id).await?))
 }

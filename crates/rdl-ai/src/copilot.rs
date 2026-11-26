@@ -19,9 +19,8 @@ use rdl_db::{AI_EXECUTE_JOB, AI_PLAN_JOB, Db, NewAiStep, NewQueryRun, QueryOutco
 use rdl_jobs::{JobContext, JobError, Worker};
 use rdl_lake::Lake;
 use rdl_lake::query::{QueryError, QueryLimits};
-use rdl_lake::runs::{project_tables, snapshots_of};
+use rdl_lake::runs::snapshots_of;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 use uuid::Uuid;
@@ -230,9 +229,18 @@ impl Copilot {
         project: ProjectId,
         samples: bool,
     ) -> Result<String, rdl_db::DbError> {
-        let tables = db.list_dataset_tables(scope, project).await?;
+        let all = db.list_dataset_tables(scope, project).await?;
+        let withheld = all.len() - all.iter().filter(|t| crate::policy::ai_visible(t)).count();
+        let tables: Vec<_> = all.into_iter().filter(crate::policy::ai_visible).collect();
         let mut out = String::new();
+        if withheld > 0 {
+            out.push_str(&format!(
+                "({withheld} restricted table(s) are not available to you.)\n"
+            ));
+        }
         for t in tables.iter().take(self.limits.max_tables) {
+            // Sensitive tables never contribute example values.
+            let samples = samples && t.sensitivity != "sensitive";
             out.push_str(&format!(
                 "Table {} ({} rows). Title: {} Description: {}\n",
                 t.alias,
@@ -245,7 +253,28 @@ impl Copilot {
                 Some(p) => p.columns.as_array().cloned().unwrap_or_default(),
                 None => t.schema["fields"].as_array().cloned().unwrap_or_default(),
             };
-            for c in cols.iter().take(self.limits.max_columns) {
+            let hidden = cols
+                .iter()
+                .filter(|c| {
+                    c["name"]
+                        .as_str()
+                        .is_some_and(|n| t.sensitive_columns.iter().any(|s| s == n))
+                })
+                .count();
+            if hidden > 0 {
+                out.push_str(&format!(
+                    "  ({hidden} sensitive column(s) withheld; do not use them)\n"
+                ));
+            }
+            for c in cols
+                .iter()
+                .filter(|c| {
+                    !c["name"]
+                        .as_str()
+                        .is_some_and(|n| t.sensitive_columns.iter().any(|s| s == n))
+                })
+                .take(self.limits.max_columns)
+            {
                 let name = c["name"].as_str().unwrap_or("?");
                 let ty = c["data_type"]
                     .as_str()
@@ -300,7 +329,8 @@ impl Copilot {
         project: ProjectId,
         sql: &str,
     ) -> Result<(), QueryError> {
-        let tables = project_tables(db, scope, project, &HashMap::new()).await?;
+        let (tables, hidden) = crate::policy::ai_tables(db, scope, project).await?;
+        crate::policy::check_ai_sql(sql, &hidden)?;
         self.lake
             .explain(&tables, sql, self.limits.query)
             .await
@@ -449,7 +479,11 @@ impl Copilot {
         }
         let project = ProjectId(run.project_id);
         let sql = run.sql_text.clone().unwrap_or_default();
-        let tables = match project_tables(db, scope, project, &HashMap::new()).await {
+        // The approved SQL runs against the same AI-visible tables it was checked on.
+        let tables = match crate::policy::ai_tables(db, scope, project)
+            .await
+            .and_then(|(t, hidden)| crate::policy::check_ai_sql(&sql, &hidden).map(|_| t))
+        {
             Ok(t) => t,
             Err(e) => {
                 return fail(

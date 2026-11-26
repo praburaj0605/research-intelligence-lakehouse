@@ -15,6 +15,8 @@ import {
   StatsRun,
   Report,
   ProjectAccessView,
+  ClassificationView,
+  type Sensitivity,
   type ReportBlock,
   type ReportExport,
   ResultPage,
@@ -51,6 +53,8 @@ export interface ApiClient {
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
+  getClassification(tenantId: string, tableId: string): Promise<ClassificationView>;
+  setClassification(tenantId: string, tableId: string, body: { sensitivity: Sensitivity; sensitive_columns: string[]; note: string }): Promise<ClassificationView>;
   getProjectAccess(tenantId: string, projectId: string): Promise<ProjectAccessView>;
   setProjectMember(tenantId: string, projectId: string, email: string, role: ProjectAccessView["members"][number]["role"]): Promise<ProjectAccessView>;
   removeProjectMember(tenantId: string, projectId: string, userId: string): Promise<ProjectAccessView>;
@@ -177,6 +181,9 @@ export function createApiClient(
     removeProjectMember: (t, p, u) => request(ProjectAccessView, `/v1/tenants/${t}/projects/${p}/members/${u}`, { method: "DELETE" }),
     setProjectVisibility: (t, p, visibility) =>
       request(ProjectAccessView, `/v1/tenants/${t}/projects/${p}/visibility`, { method: "PUT", body: JSON.stringify({ visibility }) }),
+    getClassification: (t, id) => request(ClassificationView, `/v1/tenants/${t}/tables/${id}/classification`),
+    setClassification: (t, id, body) =>
+      request(ClassificationView, `/v1/tenants/${t}/tables/${id}/classification`, { method: "PUT", body: JSON.stringify(body) }),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
     setAiPolicy: (t, policy) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`, { method: "PUT", body: JSON.stringify(policy) }),
     askCopilot: (t, p, question) =>

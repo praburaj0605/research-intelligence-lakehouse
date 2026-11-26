@@ -2,6 +2,7 @@
 //! execute; validators check; the researcher approves.
 
 pub mod copilot;
+pub mod policy;
 pub mod provider;
 pub mod verify;
 

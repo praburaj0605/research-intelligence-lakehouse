@@ -33,7 +33,7 @@ pub use reports::Report;
 pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
 pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,
-    TableMetadataUpdate,
+    SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,
 };
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 

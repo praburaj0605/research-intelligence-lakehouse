@@ -146,8 +146,14 @@ export const DatasetTable = z.object({
   column_count: z.number(),
   created_at: z.string(),
   updated_at: z.string(),
+  sensitivity: z.enum(["public", "internal", "confidential", "sensitive", "restricted"]).catch("internal"),
+  sensitive_columns: z.array(z.string()).catch([]),
+  classified_by: z.string().uuid().nullable().catch(null),
+  classified_at: z.string().nullable().catch(null),
+  classification_note: z.string().catch(""),
 });
 export type DatasetTable = z.infer<typeof DatasetTable>;
+export type Sensitivity = DatasetTable["sensitivity"];
 
 const Cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const Column = z.object({ name: z.string(), data_type: z.string() });
@@ -412,3 +418,12 @@ export const ProjectAccessView = z.object({
   members: z.array(ProjectMember),
 });
 export type ProjectAccessView = z.infer<typeof ProjectAccessView>;
+
+export const ClassificationView = z.object({
+  table: DatasetTable,
+  suggested_sensitivity: z.enum(["public", "internal", "confidential", "sensitive", "restricted"]),
+  suggested_sensitive_columns: z.array(z.string()),
+  columns: z.array(z.string()),
+  can_classify: z.boolean(),
+});
+export type ClassificationView = z.infer<typeof ClassificationView>;

@@ -1,6 +1,15 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-10.1: sensitivity labels (TD-031)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Data and rules | `migrations/0019_sensitivity.sql`; `rdl-db/src/tables.rs` (`classify_table`, `strictest_label`, `suggest_sensitivity`, `export_blocked`); `Action::DatasetClassify` | `rdl-api/tests/sensitivity.rs`, authz unit test |
+| AI exclusions | `crates/rdl-ai/src/policy.rs` (applied in copilot plan/execute and API approve) | unit + API test, mutation check |
+| Exports | `rdl-api/src/query.rs` `sensitivity_guard` (query CSV, stats input CSV); report bundle withholding | API test |
+| API | `GET/PUT /tables/{id}/classification` | API test |
+| Web | `features/files/ClassificationCard.tsx`, `sensitivity.ts` | `classification.test.tsx` 2 tests |
+
 ### ID-005 / US-3.5: project-level access (TD-030)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../App";
-import { fakeApi, T1, W1 } from "../../test/fakeApi";
+import { TABLE_GOVERNANCE, fakeApi, T1, W1 } from "../../test/fakeApi";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -14,7 +14,7 @@ async function setup() {
     id: crypto.randomUUID(),
     project_id: p.id,
     dataset_file_id: crypto.randomUUID(),
-    catalog_namespace: "t__p",
+    ...TABLE_GOVERNANCE, sensitive_columns: [], catalog_namespace: "t__p",
     table_name: "ds_1",
     alias: "visits",
     snapshot_id: "1",

@@ -69,6 +69,8 @@ pub enum Action {
     QueryRun,
     /// Set tenant policy and quotas (US-6.5).
     TenantManageSettings,
+    /// Set a dataset's sensitivity label and sensitive columns (US-10.1).
+    DatasetClassify,
 }
 
 impl Action {
@@ -87,6 +89,7 @@ impl Action {
             Action::JobCancelAny => "job.cancel_any",
             Action::QueryRun => "query.run",
             Action::TenantManageSettings => "tenant.manage_settings",
+            Action::DatasetClassify => "dataset.classify",
         }
     }
 }
@@ -118,6 +121,7 @@ fn allows(role: Role, action: Action) -> bool {
                 | JobCancelAny
                 | QueryRun
                 | TenantManageSettings
+                | DatasetClassify
         ),
         WorkspaceOwner => matches!(
             action,
@@ -147,7 +151,7 @@ fn allows(role: Role, action: Action) -> bool {
         ),
         DataSteward => matches!(
             action,
-            TenantRead | WorkspaceRead | ProjectRead | JobRead | QueryRun
+            TenantRead | WorkspaceRead | ProjectRead | JobRead | QueryRun | DatasetClassify
         ),
         Auditor => matches!(action, TenantRead | AuditRead),
         ReadOnly => matches!(
@@ -235,6 +239,17 @@ mod tests {
             assert_eq!(
                 authorize(r, Action::TenantManageSettings).is_ok(),
                 r == Role::TenantAdmin,
+                "{r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_admins_and_stewards_classify() {
+        for r in ALL_ROLES {
+            assert_eq!(
+                authorize(r, Action::DatasetClassify).is_ok(),
+                matches!(r, Role::TenantAdmin | Role::DataSteward),
                 "{r:?}"
             );
         }

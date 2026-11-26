@@ -821,6 +821,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/tables/{table_id}/classification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_classification"];
+        put: operations["set_classification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -925,6 +941,17 @@ export interface components {
             };
             /** Format: date-time */
             occurred_at: string;
+        };
+        ClassificationView: {
+            table: components["schemas"]["DatasetTable"];
+            /** @description A label suggested from column names; a steward decides. */
+            suggested_sensitivity: string;
+            /** @description Columns whose names suggest personal data. */
+            suggested_sensitive_columns: string[];
+            /** @description Every column of the table. */
+            columns: string[];
+            /** @description The caller may change the classification (tenant admins and data stewards). */
+            can_classify: boolean;
         };
         CompletedUpload: {
             file: components["schemas"]["DatasetFile"];
@@ -1106,6 +1133,18 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description `public`, `internal` (default), `confidential`, `sensitive` or `restricted` (doc 04 §6). */
+            sensitivity: string;
+            /** @description Columns excluded from AI context and AI-proposed SQL. */
+            sensitive_columns: string[];
+            /**
+             * Format: uuid
+             * @description The steward or admin who last classified the table; null = not reviewed.
+             */
+            classified_by: string | null;
+            /** Format: date-time */
+            classified_at: string | null;
+            classification_note: string;
         };
         /** @description One version (Iceberg snapshot) of a table. */
         DatasetTableVersion: {
@@ -1355,6 +1394,14 @@ export interface components {
             offset: number;
             /** Format: int64 */
             total_rows: number;
+        };
+        SetClassification: {
+            /** @description `public`, `internal`, `confidential`, `sensitive` or `restricted`. */
+            sensitivity: string;
+            /** @description Columns to keep out of AI context and AI-proposed SQL. */
+            sensitive_columns?: string[];
+            /** @description Why this label (kept with the review). */
+            note?: string;
         };
         SetMember: {
             /** @description Email of an existing workspace member. */
@@ -4273,6 +4320,92 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectAccessView"];
                 };
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_classification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Table id */
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassificationView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_classification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Table id */
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetClassification"];
+            };
+        };
+        responses: {
+            /** @description Classified (audited as `dataset.classify`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassificationView"];
+                };
+            };
+            /** @description Only data stewards and workspace admins classify data */
             403: {
                 headers: {
                     [name: string]: unknown;

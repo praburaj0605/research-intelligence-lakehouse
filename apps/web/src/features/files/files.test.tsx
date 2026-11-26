@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../App";
-import { fakeApi, T1, W1 } from "../../test/fakeApi";
+import { TABLE_GOVERNANCE, fakeApi, T1, W1 } from "../../test/fakeApi";
 import { uploadFile } from "./upload";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
@@ -102,7 +102,7 @@ describe("files UI", () => {
       id: crypto.randomUUID(),
       project_id: p.id,
       dataset_file_id: f.id,
-      catalog_namespace: "t_1__p_2",
+      ...TABLE_GOVERNANCE, sensitive_columns: [], catalog_namespace: "t_1__p_2",
       table_name: "ds_3",
       alias: "a",
       snapshot_id: "9007199254740993123",

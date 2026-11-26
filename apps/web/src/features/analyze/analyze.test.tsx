@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../App";
 import type { ColumnProfile, StatsResult } from "../../api/schemas";
-import { fakeApi, T1, W1 } from "../../test/fakeApi";
+import { TABLE_GOVERNANCE, fakeApi, T1, W1 } from "../../test/fakeApi";
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -34,7 +34,7 @@ async function setup() {
   const api = fakeApi();
   const p = await api.createProject(T1, W1, { title: "Attendance study" });
   api.tables.set(FILE, {
-    id: crypto.randomUUID(), project_id: p.id, dataset_file_id: FILE, catalog_namespace: "n", table_name: "t", alias: "scores",
+    id: crypto.randomUUID(), project_id: p.id, dataset_file_id: FILE, ...TABLE_GOVERNANCE, sensitive_columns: [], catalog_namespace: "n", table_name: "t", alias: "scores",
     title: "scores.csv", snapshot_id: "9007199254740993", row_count: 6, column_count: 2, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   });
   api.profiles.set(FILE, {

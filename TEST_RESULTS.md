@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 5, 2026-11-27: sensitivity labels
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-ai policy`, `-p rdl-core` | AI SQL check (names, quoted names, `*`, `t.*`, literals, comments, multiplication); only admins and stewards classify |
+| API | `cargo test -p rdl-api --test sensitivity` | suggestion (`email`); a researcher cannot classify (403, audited as denied); bad label/column → 422; steward classifies; results viewable but CSV blocked (`export_blocked`, audited); copilot prompt omits the column and its values, refuses SQL naming it and `SELECT *`; a restricted table is absent from the model's context and cannot be queried; a confidential download succeeds and is audited with its label |
+| Mutation | plan validation without the AI SQL check | test FAILED (plan reached approval), as expected; restored |
+| Workspace | fmt, clippy, `cargo test --workspace --locked` | clean; **159 passed / 0 failed** |
+| Web | typecheck, lint, test | pass; **45 tests** (2 new: steward applies the suggestion and saves; researchers see the label and the suggestion only) |
+
 ## Session 5, 2026-11-27: project-level access
 | Suite | Command | Result |
 |---|---|---|

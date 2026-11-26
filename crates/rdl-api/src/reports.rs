@@ -238,8 +238,15 @@ pub async fn export_report(
         ),
         "bundle.zip" => {
             let allow = s.db.tenant_quotas(&scope).await?.allow_export;
+            let blocked: Vec<String> =
+                s.db.list_dataset_tables(&scope, ProjectId(r.project_id))
+                    .await?
+                    .into_iter()
+                    .filter(|t| rdl_db::export_blocked(&t.sensitivity))
+                    .map(|t| t.alias)
+                    .collect();
             let sha = sha.clone().unwrap_or_else(|| doc.sha256());
-            let zip = rdl_reports::bundle(&s.db, &s.storage, &scope, &doc, &sha, allow)
+            let zip = rdl_reports::bundle(&s.db, &s.storage, &scope, &doc, &sha, allow, &blocked)
                 .await
                 .map_err(|e| ApiError::Internal(e.into()))?;
             (

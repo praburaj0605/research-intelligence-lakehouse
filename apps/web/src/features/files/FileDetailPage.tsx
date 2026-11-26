@@ -7,6 +7,7 @@ import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Card, EmptyState, Loading, PageHeader } from "../../design-system/components";
 import { STATUS_LABEL, statusTone } from "./status";
 import { formatBytes } from "./upload";
+import { ClassificationCard } from "./ClassificationCard";
 
 const num = (v: number) => (Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 3 }));
 
@@ -108,6 +109,7 @@ export function FileDetailPage() {
           )}
         </Card>
       )}
+      {ready && table.data && <ClassificationCard tableId={table.data.id} />}
       {ready && (
         <section className="stack" aria-labelledby="profile-h">
           <h2 id="profile-h" className="section-title">

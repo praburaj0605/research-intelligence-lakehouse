@@ -286,6 +286,16 @@ pub async fn stats_run_input_csv(
             "Downloading data is turned off for this workspace.".into(),
         ));
     }
+    let label = crate::query::sensitivity_guard(
+        &s,
+        &scope,
+        ProjectId(run.project_id),
+        std::slice::from_ref(&run.table_alias),
+        "stats.export",
+        "stats_run",
+        run_id,
+    )
+    .await?;
     if run.status != "succeeded" {
         return Err(ApiError::Conflict(format!(
             "has no input (status {})",
@@ -317,8 +327,9 @@ pub async fn stats_run_input_csv(
     .map_err(|e| ApiError::Internal(anyhow::anyhow!(e.to_string())))?;
     s.db.record_audit(
         &scope,
-        AuditEvent::success("stats.export", "stats_run", run_id)
-            .with_metadata(serde_json::json!({ "rows": run.input_rows, "bytes": csv.len() })),
+        AuditEvent::success("stats.export", "stats_run", run_id).with_metadata(
+            serde_json::json!({ "rows": run.input_rows, "bytes": csv.len(), "sensitivity": label }),
+        ),
     )
     .await?;
     Ok((

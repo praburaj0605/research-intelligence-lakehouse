@@ -19,6 +19,7 @@ import type {
   StatsRun,
   Report,
   ProjectAccessView,
+  ClassificationView,
   ResultPage,
   ExplainResponse,
   Job,
@@ -47,7 +48,8 @@ export type ContractChecks = [
   Assert<Satisfies<S["UploadSessionResponse"], UploadSessionResponse>>,
   Assert<Satisfies<S["CompletedUpload"], CompletedUpload>>,
   Assert<Satisfies<Omit<S["DatasetProfile"], "columns">, Omit<DatasetProfile, "columns">>>,
-  Assert<Satisfies<S["DatasetTable"], DatasetTable>>,
+  // sensitivity is narrowed to its CHECK values.
+  Assert<Satisfies<Omit<S["DatasetTable"], "sensitivity">, Omit<DatasetTable, "sensitivity">>>,
   // Server rows are `unknown[][]`; the client narrows cell values at runtime.
   Assert<Satisfies<Omit<S["QueryResponse"], "rows">, Omit<QueryResponse, "rows">>>,
   Assert<Satisfies<Omit<S["ResultPage"], "rows">, Omit<ResultPage, "rows">>>,
@@ -68,6 +70,8 @@ export type ContractChecks = [
   Assert<Satisfies<Parameters<ApiClient["createReport"]>[2], S["CreateReport"]>>,
   Assert<Satisfies<Omit<S["ProjectAccessView"], "visibility" | "my_role" | "members">, Omit<ProjectAccessView, "visibility" | "my_role" | "members">>>,
   Assert<Satisfies<Omit<S["ProjectMember"], "role">, Omit<ProjectAccessView["members"][number], "role">>>,
+  Assert<Satisfies<Omit<S["ClassificationView"], "table" | "suggested_sensitivity">, Omit<ClassificationView, "table" | "suggested_sensitivity">>>,
+  Assert<Satisfies<Parameters<ApiClient["setClassification"]>[2], S["SetClassification"]>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

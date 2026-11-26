@@ -4034,6 +4034,134 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/tables/{table_id}/classification": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "get_classification",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "table_id",
+            "in": "path",
+            "description": "Table id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassificationView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "set_classification",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "table_id",
+            "in": "path",
+            "description": "Table id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetClassification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Classified (audited as `dataset.classify`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassificationView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only data stewards and workspace admins classify data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4365,6 +4493,43 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ClassificationView": {
+        "type": "object",
+        "required": [
+          "table",
+          "suggested_sensitivity",
+          "suggested_sensitive_columns",
+          "columns",
+          "can_classify"
+        ],
+        "properties": {
+          "table": {
+            "$ref": "#/components/schemas/DatasetTable"
+          },
+          "suggested_sensitivity": {
+            "type": "string",
+            "description": "A label suggested from column names; a steward decides."
+          },
+          "suggested_sensitive_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns whose names suggest personal data."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every column of the table."
+          },
+          "can_classify": {
+            "type": "boolean",
+            "description": "The caller may change the classification (tenant admins and data stewards)."
           }
         }
       },
@@ -4805,7 +4970,12 @@
           "schema",
           "job_id",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "sensitivity",
+          "sensitive_columns",
+          "classified_by",
+          "classified_at",
+          "classification_note"
         ],
         "properties": {
           "id": {
@@ -4882,6 +5052,35 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "sensitivity": {
+            "type": "string",
+            "description": "`public`, `internal` (default), `confidential`, `sensitive` or `restricted` (doc 04 §6)."
+          },
+          "sensitive_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns excluded from AI context and AI-proposed SQL."
+          },
+          "classified_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The steward or admin who last classified the table; null = not reviewed."
+          },
+          "classified_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "classification_note": {
+            "type": "string"
           }
         }
       },
@@ -5634,6 +5833,29 @@
           "total_rows": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SetClassification": {
+        "type": "object",
+        "required": [
+          "sensitivity"
+        ],
+        "properties": {
+          "sensitivity": {
+            "type": "string",
+            "description": "`public`, `internal`, `confidential`, `sensitive` or `restricted`."
+          },
+          "sensitive_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns to keep out of AI context and AI-proposed SQL."
+          },
+          "note": {
+            "type": "string",
+            "description": "Why this label (kept with the review)."
           }
         }
       },

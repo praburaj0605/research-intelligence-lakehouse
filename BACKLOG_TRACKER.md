@@ -100,7 +100,7 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 ## Epic 10: Governance and institutional readiness (M6–M8)
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
-| US-10.1 | Sensitivity labels, steward review | TODO | US-5.x |
+| US-10.1 | Sensitivity labels, steward review | DONE (local; CI pending) | US-5.x | TD-031: five labels, steward/admin review with note, suggestion from column names, export blocks, AI exclusions |
 | US-10.2 | Audit events: access, query, export, sharing, AI execution | IN_PROGRESS | — | **10.2a DONE-V:** append-only `audit_events`, tenant RLS, written in the same transaction as each mutation, denied actions, request ids, `GET /v1/tenants/{id}/audit` with a cursor. **Remaining:** data-access and query/export/AI events as those features land; non-member probes go only to the security log (KI-013) |
 | US-10.3 | Retention, archive, deletion, export workflows | TODO | US-6.x |
 | US-10.4 | Institutional SSO and role mapping | TODO | ID-004 |

@@ -518,6 +518,7 @@ pub async fn bundle(
     doc: &Document,
     document_sha256: &str,
     include_inputs: bool,
+    blocked_tables: &[String],
 ) -> Result<Vec<u8>, BundleError> {
     let io = |e: &dyn std::fmt::Display| BundleError::Io(e.to_string());
     let mut files: Vec<(String, Vec<u8>)> = vec![
@@ -555,7 +556,9 @@ pub async fn bundle(
                 match db.get_stats_run(scope, ev.ref_id).await {
                     Ok(run) => {
                         files.push((format!("stats/{evidence}/reproduce.py"), rdl_stats::reproduction_script(&run).into_bytes()));
-                        if include_inputs {
+                        if include_inputs && blocked_tables.contains(&run.table_alias) {
+                            notes.push(format!("{evidence}: the input is withheld: its table's sensitivity label does not allow downloads."));
+                        } else if include_inputs {
                             match stats_input_csv(storage, scope, &run).await {
                                 Some(csv) => files.push((format!("stats/{evidence}/input.csv"), csv)),
                                 None => notes.push(format!("{evidence}: the input is no longer available.")),

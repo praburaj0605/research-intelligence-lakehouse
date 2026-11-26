@@ -42,6 +42,103 @@ pub struct DatasetTable {
     pub job_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// `public`, `internal` (default), `confidential`, `sensitive` or `restricted` (doc 04 §6).
+    pub sensitivity: String,
+    /// Columns excluded from AI context and AI-proposed SQL.
+    pub sensitive_columns: Vec<String>,
+    /// The steward or admin who last classified the table; null = not reviewed.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub classified_by: Option<Uuid>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub classified_at: Option<DateTime<Utc>>,
+    pub classification_note: String,
+}
+
+/// Sensitivity labels, least to most protected.
+pub const SENSITIVITY_LABELS: &[&str] = &[
+    "public",
+    "internal",
+    "confidential",
+    "sensitive",
+    "restricted",
+];
+
+/// Downloads of this label are refused (US-10.1).
+pub fn export_blocked(label: &str) -> bool {
+    matches!(label, "sensitive" | "restricted")
+}
+
+/// Column names that usually hold personal data, for a suggested label.
+const PERSONAL_HINTS: &[&str] = &[
+    "email",
+    "e_mail",
+    "phone",
+    "mobile",
+    "ssn",
+    "social_security",
+    "passport",
+    "national_id",
+    "nhs",
+    "aadhaar",
+    "first_name",
+    "last_name",
+    "surname",
+    "full_name",
+    "given_name",
+    "dob",
+    "date_of_birth",
+    "birth_date",
+    "birthdate",
+    "address",
+    "street",
+    "postcode",
+    "zip",
+    "ip_address",
+    "student_id",
+    "patient",
+    "mrn",
+    "diagnosis",
+    "medical",
+    "ethnicity",
+    "religion",
+    "gender",
+    "sexual",
+    "salary",
+    "income",
+];
+
+/// Columns whose names suggest personal data, and the label that suggests.
+pub fn suggest_sensitivity(column_names: &[String]) -> (String, Vec<String>) {
+    let norm = |s: &str| s.to_lowercase().replace([' ', '-', '.'], "_");
+    let flagged: Vec<String> = column_names
+        .iter()
+        .filter(|c| {
+            let n = norm(c);
+            n == "name"
+                || PERSONAL_HINTS.iter().any(|h| {
+                    n == *h || n.starts_with(&format!("{h}_")) || n.ends_with(&format!("_{h}"))
+                })
+        })
+        .cloned()
+        .collect();
+    let label = if flagged.is_empty() {
+        "internal"
+    } else {
+        "sensitive"
+    };
+    (label.to_string(), flagged)
+}
+
+impl DatasetTable {
+    /// Column names from the Iceberg schema.
+    pub fn columns(&self) -> Vec<String> {
+        self.schema["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f["name"].as_str().map(String::from))
+            .collect()
+    }
 }
 
 /// Input for [`Db::save_dataset_table`].
@@ -445,6 +542,82 @@ pub fn search_query(q: &str) -> Option<String> {
 }
 
 impl Db {
+    /// Classify a table (US-10.1): label, sensitive columns and a review note.
+    /// Audited `dataset.classify` with the previous and new label.
+    pub async fn classify_table(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+        label: &str,
+        sensitive_columns: &[String],
+        note: &str,
+    ) -> DbResult<DatasetTable> {
+        if !SENSITIVITY_LABELS.contains(&label) {
+            return Err(DbError::Invalid(format!(
+                "label must be one of {}",
+                SENSITIVITY_LABELS.join(", ")
+            )));
+        }
+        if note.chars().count() > 2000 {
+            return Err(DbError::Invalid(
+                "the note is longer than 2000 characters".into(),
+            ));
+        }
+        let current = self.get_dataset_table(scope, id).await?;
+        let known = current.columns();
+        let mut cols: Vec<String> = sensitive_columns.to_vec();
+        cols.sort();
+        cols.dedup();
+        if let Some(c) = cols.iter().find(|c| !known.contains(c)) {
+            return Err(DbError::Invalid(format!(
+                "{c} is not a column of this table"
+            )));
+        }
+        let mut tx = self.tenant_tx(scope).await?;
+        sqlx::query(
+            "UPDATE dataset_tables SET sensitivity = $3, sensitive_columns = $4, classification_note = $5,
+                    classified_by = $6, classified_at = now(), updated_at = now()
+             WHERE tenant_id = $1 AND id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id)
+        .bind(label)
+        .bind(&cols)
+        .bind(note)
+        .bind(scope.actor.as_uuid())
+        .execute(&mut *tx)
+        .await?;
+        let ev = AuditEvent::success("dataset.classify", "dataset_table", id).with_metadata(
+            serde_json::json!({
+                "from": current.sensitivity, "to": label, "sensitive_columns": cols.len(),
+            }),
+        );
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        self.get_dataset_table(scope, id).await
+    }
+
+    /// The most protected label among a project's tables with these SQL names.
+    pub async fn strictest_label(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+        aliases: &[String],
+    ) -> DbResult<Option<(String, String)>> {
+        let tables = self.list_dataset_tables(scope, project).await?;
+        Ok(tables
+            .into_iter()
+            .filter(|t| aliases.contains(&t.alias))
+            .max_by_key(|t| SENSITIVITY_LABELS.iter().position(|l| *l == t.sensitivity))
+            .map(|t| (t.alias, t.sensitivity)))
+    }
+
     /// Update a table's metadata (title, description, tags, SQL name).
     pub async fn update_table_metadata(
         &self,

@@ -12,7 +12,6 @@ use axum::{Json, Router};
 use rdl_core::{Action, ProjectId};
 use rdl_db::{AiPolicy, AiRun, AiStep};
 use serde::Deserialize;
-use std::collections::HashMap;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -189,15 +188,14 @@ pub async fn approve(
                 "query_unavailable",
                 "Querying is not enabled on this deployment.".into(),
             ))?;
-            let tables = rdl_lake::runs::project_tables(
-                &s.db,
-                &scope,
-                ProjectId(run.project_id),
-                &HashMap::new(),
-            )
-            .await
-            .map_err(|e| {
-                ApiError::Status(StatusCode::BAD_REQUEST, "query_rejected", e.to_string())
+            let (tables, hidden) =
+                rdl_ai::policy::ai_tables(&s.db, &scope, ProjectId(run.project_id))
+                    .await
+                    .map_err(|e| {
+                        ApiError::Status(StatusCode::BAD_REQUEST, "query_rejected", e.to_string())
+                    })?;
+            rdl_ai::policy::check_ai_sql(edited, &hidden).map_err(|e| {
+                ApiError::Status(StatusCode::FORBIDDEN, "query_forbidden", e.to_string())
             })?;
             lake.explain(&tables, edited, s.settings.query.limits())
                 .await

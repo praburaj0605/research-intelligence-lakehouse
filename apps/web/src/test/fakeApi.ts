@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
@@ -19,6 +19,7 @@ export interface FakeExtras {
   aiSteps: Map<string, AiStep[]>;
   approvals: { id: string; sql?: string }[];
   statsRuns: StatsRun[];
+  reports: Report[];
   downloads: string[];
   runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
@@ -65,6 +66,7 @@ export function fakeApi(
     aiSteps: new Map<string, AiStep[]>(),
     approvals: [] as { id: string; sql?: string }[],
     statsRuns: [] as StatsRun[],
+    reports: [] as Report[],
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
@@ -196,6 +198,38 @@ export function fakeApi(
     downloadStatsFile: async (_t: string, id: string, file: "input.csv" | "code") => {
       extras.downloads.push(`${id}/${file}`);
       return new Blob([file === "code" ? "print(1)\n" : "a\n1\n"]);
+    },
+    listReports: async (_t: string, p: string) => extras.reports.filter((r) => r.project_id === p).map((r) => structuredClone(r)),
+    createReport: async (_t: string, p: string, body: { title: string; template: Report["template"] }) => {
+      const now = new Date().toISOString();
+      const r: Report = {
+        id: crypto.randomUUID(), project_id: p, created_by: "u1", title: body.title, template: body.template, status: "draft",
+        blocks: body.template === "blank" ? [] : [{ type: "text", heading: "Research question", body: "" }, { type: "text", heading: "Results", body: "" }],
+        document_sha256: null, created_at: now, updated_at: now, finalized_at: null,
+      };
+      extras.reports.unshift(r);
+      return structuredClone(r);
+    },
+    getReport: async (_t: string, id: string) => {
+      const r = extras.reports.find((x) => x.id === id);
+      if (!r) throw new ApiError(404, "not_found", "Resource not found.");
+      return structuredClone(r);
+    },
+    updateReport: async (_t: string, id: string, body: { title: string; blocks: Report["blocks"] }) => {
+      const r = extras.reports.find((x) => x.id === id)!;
+      if (r.status === "final") throw new ApiError(409, "conflict", "Report is final and cannot be changed.");
+      Object.assign(r, { title: body.title, blocks: structuredClone(body.blocks), updated_at: new Date().toISOString() });
+      return structuredClone(r);
+    },
+    finalizeReport: async (_t: string, id: string) => {
+      const r = extras.reports.find((x) => x.id === id)!;
+      Object.assign(r, { status: "final", document_sha256: "d".repeat(64), finalized_at: new Date().toISOString() });
+      return structuredClone(r);
+    },
+    exportReport: async (_t: string, id: string, format: string) => {
+      extras.downloads.push(`${id}/${format}`);
+      const r = extras.reports.find((x) => x.id === id)!;
+      return new Blob([`<!DOCTYPE html><h1>${r.title}</h1>${r.blocks.map((b) => (b.type === "text" ? `<h2>${b.heading}</h2>` : `<h3>${b.type}</h3>`)).join("")}`], { type: "text/html" });
     },
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {

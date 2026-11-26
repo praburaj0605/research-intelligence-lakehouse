@@ -4853,6 +4853,7 @@ dependencies = [
  "rdl-ingest",
  "rdl-jobs",
  "rdl-lake",
+ "rdl-reports",
  "rdl-stats",
  "rdl-storage",
  "reqwest 0.13.5",
@@ -4870,6 +4871,7 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -4968,6 +4970,27 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "rdl-reports"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "flate2",
+ "rdl-core",
+ "rdl-db",
+ "rdl-lake",
+ "rdl-stats",
+ "rdl-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zip",
 ]
 
 [[package]]

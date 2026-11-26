@@ -1,0 +1,29 @@
+[package]
+name = "rdl-reports"
+description = "Reports (M6): blocks resolved into a traceable document; Markdown, HTML and reproducibility-bundle exports."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rdl-core.workspace = true
+rdl-db.workspace = true
+rdl-lake.workspace = true
+rdl-stats.workspace = true
+rdl-storage = { path = "../rdl-storage" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tempfile = "3.27.0"
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+rdl-db = { path = "../rdl-db", features = ["testing"] }
+
+[lints]
+workspace = true

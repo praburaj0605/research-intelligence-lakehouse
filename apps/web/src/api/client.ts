@@ -13,6 +13,9 @@ import {
   AiRun,
   AiStep,
   StatsRun,
+  Report,
+  type ReportBlock,
+  type ReportExport,
   ResultPage,
   ExplainResponse,
   Me,
@@ -47,6 +50,12 @@ export interface ApiClient {
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
+  listReports(tenantId: string, projectId: string): Promise<Report[]>;
+  createReport(tenantId: string, projectId: string, body: { title: string; template: Report["template"] }): Promise<Report>;
+  getReport(tenantId: string, reportId: string): Promise<Report>;
+  updateReport(tenantId: string, reportId: string, body: { title: string; blocks: ReportBlock[] }): Promise<Report>;
+  finalizeReport(tenantId: string, reportId: string): Promise<Report>;
+  exportReport(tenantId: string, reportId: string, format: ReportExport): Promise<Blob>;
   createStatsRun(
     tenantId: string,
     projectId: string,
@@ -142,6 +151,19 @@ export function createApiClient(
           ? new ApiError(res.status, parsed.data.error.code, parsed.data.error.message)
           : new ApiError(res.status, "download_failed", "Could not download the file.");
       }
+      return res.blob();
+    },
+    listReports: (t, p) => request(z.array(Report), `/v1/tenants/${t}/projects/${p}/reports`),
+    createReport: (t, p, body) => request(Report, `/v1/tenants/${t}/projects/${p}/reports`, { method: "POST", body: JSON.stringify(body) }),
+    getReport: (t, r) => request(Report, `/v1/tenants/${t}/reports/${r}`),
+    updateReport: (t, r, body) => request(Report, `/v1/tenants/${t}/reports/${r}`, { method: "PUT", body: JSON.stringify(body) }),
+    finalizeReport: (t, r) => request(Report, `/v1/tenants/${t}/reports/${r}/finalize`, { method: "POST" }),
+    async exportReport(t, r, format) {
+      const token = getToken();
+      const res = await fetchImpl(`${baseUrl}/v1/tenants/${t}/reports/${r}/export/${format}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new ApiError(res.status, "download_failed", "Could not export the report.");
       return res.blob();
     },
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),

@@ -51,6 +51,8 @@ fn every_api_route_is_documented_and_secured() {
         "/v1/tenants/{tenant_id}/ai/policy",
         "/v1/tenants/{tenant_id}/projects/{project_id}/stats-runs",
         "/v1/tenants/{tenant_id}/stats-runs/{run_id}/rerun",
+        "/v1/tenants/{tenant_id}/reports/{report_id}/finalize",
+        "/v1/tenants/{tenant_id}/reports/{report_id}/export/{format}",
         "/v1/tenants/{tenant_id}/tables/{table_id}",
     ] {
         assert!(

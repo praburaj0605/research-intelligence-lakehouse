@@ -369,3 +369,27 @@ export const StatsRun = z.object({
 });
 export type StatsRun = z.infer<typeof StatsRun>;
 export type StatsAnalysis = StatsRun["analysis"];
+
+export const ReportBlock = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("text"), heading: z.string(), body: z.string() }),
+  z.object({ type: z.literal("stats_run"), id: z.string().uuid(), note: z.string() }),
+  z.object({ type: z.literal("query_run"), id: z.string().uuid(), note: z.string() }),
+  z.object({ type: z.literal("copilot"), id: z.string().uuid(), note: z.string() }),
+]);
+export type ReportBlock = z.infer<typeof ReportBlock>;
+
+export const Report = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  created_by: z.string().uuid(),
+  title: z.string(),
+  template: z.enum(["research_report", "blank"]),
+  status: z.enum(["draft", "final"]),
+  blocks: z.array(ReportBlock),
+  document_sha256: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  finalized_at: z.string().nullable(),
+});
+export type Report = z.infer<typeof Report>;
+export type ReportExport = "report.md" | "report.html" | "bundle.zip";

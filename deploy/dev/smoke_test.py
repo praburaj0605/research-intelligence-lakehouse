@@ -192,6 +192,21 @@ def main():
     rr = stats_wait(rr["id"])
     check(rr.get("output_sha256") == sr["output_sha256"], "pinned rerun reproduces the result exactly")
 
+    # M6: a report citing the query and the analysis, finalized and exported.
+    st, rep = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/reports", tok, {"title": "Smoke report"})
+    check(st == 201, f"report created (status={st})")
+    blocks = [{"type": "text", "heading": "Question", "body": "Does the score track the id?"},
+              {"type": "query_run", "id": run["id"], "note": ""}, {"type": "stats_run", "id": sr["id"], "note": ""}]
+    st, _ = call("PUT", f"/v1/tenants/{tid}/reports/{rep['id']}", tok, {"title": "Smoke report", "blocks": blocks})
+    st, fin = call("POST", f"/v1/tenants/{tid}/reports/{rep['id']}/finalize", tok)
+    check(st == 200 and fin["status"] == "final" and len(fin["document_sha256"]) == 64, f"report finalized (status={st}, body={fin})")
+    req = urllib.request.Request(API + f"/v1/tenants/{tid}/reports/{rep['id']}/export/bundle.zip")
+    req.add_header("Authorization", f"Bearer {tok}")
+    body = urllib.request.urlopen(req, timeout=30).read()
+    import io, zipfile
+    names = zipfile.ZipFile(io.BytesIO(body)).namelist()
+    check({"report.html", "manifest.json", "stats/S1/reproduce.py", "queries/Q1.sql"} <= set(names), f"reproducibility bundle exported ({names})")
+
     # KI-016: the EICAR test file must be rejected by the malware scan. Built
     # reversed at run time so this script never trips antivirus on its own.
     eicar = r"*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP\4[PA@%P!O5X"[::-1].encode()

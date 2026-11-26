@@ -34,7 +34,7 @@ export function ProjectDetailPage() {
         description={p.description || undefined}
         actions={
           <>
-            <Link to={`/projects/${p.id}/query`}>Query data</Link> · <Link to={`/projects/${p.id}/analyze`}>Analyze</Link> · <Link to={`/projects/${p.id}/copilot`}>Ask the copilot</Link>
+            <Link to={`/projects/${p.id}/query`}>Query data</Link> · <Link to={`/projects/${p.id}/analyze`}>Analyze</Link> · <Link to={`/projects/${p.id}/reports`}>Reports</Link> · <Link to={`/projects/${p.id}/copilot`}>Ask the copilot</Link>
           </>
         }
       />

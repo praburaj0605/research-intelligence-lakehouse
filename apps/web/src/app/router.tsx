@@ -12,6 +12,8 @@ const FileDetailPage = lazy(() => import("../features/files/FileDetailPage").the
 const QueryPage = lazy(() => import("../features/query/QueryPage").then((m) => ({ default: m.QueryPage })));
 const CopilotPage = lazy(() => import("../features/copilot/CopilotPage").then((m) => ({ default: m.CopilotPage })));
 const AnalyzePage = lazy(() => import("../features/analyze/AnalyzePage").then((m) => ({ default: m.AnalyzePage })));
+const ReportsPage = lazy(() => import("../features/reports/ReportsPage").then((m) => ({ default: m.ReportsPage })));
+const ReportEditorPage = lazy(() => import("../features/reports/ReportEditorPage").then((m) => ({ default: m.ReportEditorPage })));
 const SearchPage = lazy(() => import("../features/search/SearchPage").then((m) => ({ default: m.SearchPage })));
 const AuditPage = lazy(() => import("../features/audit/AuditPage").then((m) => ({ default: m.AuditPage })));
 
@@ -52,6 +54,8 @@ export function AppRouter({ onSignOut }: { onSignOut?: () => void }) {
             { path: "projects/:projectId/query", element: <Page><QueryPage /></Page> },
             { path: "projects/:projectId/copilot", element: <Page><CopilotPage /></Page> },
             { path: "projects/:projectId/analyze", element: <Page><AnalyzePage /></Page> },
+            { path: "projects/:projectId/reports", element: <Page><ReportsPage /></Page> },
+            { path: "projects/:projectId/reports/:reportId", element: <Page><ReportEditorPage /></Page> },
             { path: "search", element: <Page><SearchPage /></Page> },
             { path: "audit", element: <Page><AuditPage /></Page> },
             { path: "*", element: <NotFound /> },

@@ -193,8 +193,8 @@ pub async fn run_engine(
 ) -> Result<EngineOutput, EngineError> {
     let fail = |e: std::io::Error| EngineError::Failed(e.to_string());
     let work = tempfile::tempdir().map_err(fail)?;
-    let mut child = tokio::process::Command::new(&settings.python)
-        .args(["-I", "-m", "rdl_stats"])
+    let mut cmd = tokio::process::Command::new(&settings.python);
+    cmd.args(["-I", "-m", "rdl_stats"])
         .env_clear()
         .env("PYTHONHASHSEED", "0")
         .env("OPENBLAS_NUM_THREADS", "1")
@@ -209,9 +209,8 @@ pub async fn run_engine(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(fail)?;
+        .kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(fail)?;
     let body = serde_json::to_vec(request).map_err(|e| EngineError::Failed(e.to_string()))?;
     let mut stdin = child
         .stdin
@@ -226,7 +225,12 @@ pub async fn run_engine(
         .take()
         .ok_or_else(|| EngineError::Failed("no stderr".into()))?;
     let io = async {
-        stdin.write_all(&body).await?;
+        // An engine may answer (e.g. reject the request) without reading all
+        // of it; a closed stdin is not a failure, its response still counts.
+        match stdin.write_all(&body).await {
+            Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+            r => r?,
+        }
         drop(stdin);
         let mut out = Vec::new();
         let mut err = Vec::new();

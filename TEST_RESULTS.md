@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 4b, 2026-11-26: US-6.2
+| Suite | Command | Result |
+|---|---|---|
+| Workspace | `cargo test --workspace --locked` (local Postgres 16) | **108 passed / 0 failed**; the 2 REST tests skip locally |
+| fmt / clippy | `cargo fmt --all`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| Web | `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` | pass; **25 tests** |
+| Mutations | idempotency guard / tenant table location / ready-file check removed | each FAILED its test, as expected; restored |
+| CI run 45734113690 | rust, web, containers | Tests and containers green (smoke: table written via Lakekeeper with vended credentials, location `s3://rdl-dev/tenants/{t}/projects/{p}/silver/tables/ds_…`, catalog snapshot = registry). REST tests 2/2 incl. KI-022 denial. **Dependency audit FAILED**: libsqlite3-sys 0.30.1 and rsa 0.9.10 via sqlx 0.8 (KI-024) |
+| Fix | Dropped the SQL-catalog feature; `cargo update -p libsqlite3-sys --precise 0.40.0` | Workspace 108/108 again; CI run 45736349959: **all green** (rust incl. dependency audit and REST/KI-022 tests, web, containers smoke) |
+
 ## Session 4, 2026-11-25: DG-1 spike (`spikes/dg1-iceberg`, Rust 1.97.0, PostgreSQL 16)
 | Configuration | Command | Result |
 |---|---|---|

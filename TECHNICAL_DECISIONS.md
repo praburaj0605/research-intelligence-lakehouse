@@ -109,3 +109,19 @@ Risks: Lakekeeper is pre-1.0 and vendor-led (KI-021). Mitigated by pinning by di
 - **Deadline and cancellation.** `tokio::time::timeout`, or aborting the request task, stops execution within 1 s and frees memory.
 - **Consistency.** Reads are pinned to the snapshot current at request start; concurrent commits are not visible mid-request.
 Accepted. Production limits (pool size, deadline, row cap) go into configuration in US-6.3.
+
+**TD-021: Silver tables from ingested files (US-6.2).**
+- **`crates/rdl-lake`** is the only crate on iceberg 0.11, Arrow 58 and Parquet 58. It contains:
+  - `LakeSettings` (`RDL_LAKE__CATALOG=disabled|memory|rest`). Staging and production refuse anything but `rest`, which always sends `X-Iceberg-Access-Delegation: vended-credentials` and holds no static storage keys (TD-019 rule 1).
+  - `Lake::write_file_table`.
+  - The `lake.table` job.
+- **Isolation.** The namespace is `t_{tenant}__p_{project}`; the table is `ds_{file}`, located at `{table_root}/tenants/{t}/projects/{p}/silver/tables/{name}`. All three come only from `TenantScope` and the file row; request input is never used. Warehouse: one per deployment on the bucket root. A warehouse per tenant is reserved for the Enhanced and Dedicated tiers (doc 04).
+- **Types.** Bronze types are mapped to Iceberg v2 without loss:
+  - unsigned integers widen (u64 becomes decimal(20,0));
+  - timestamps become microseconds, zoned values in UTC;
+  - large and view strings become plain strings, dictionaries become their value type;
+  - nested values, intervals and unions are rendered as text.
+- **Idempotency.** The snapshot summary carries `rdl.dataset-file-id` and `rdl.job-id`. A retry finds the committed snapshot instead of appending again.
+- **Flow.** Ingestion queues `lake.table` (key `table:{file}`) only when the lake is enabled. The job records the table in `dataset_tables` (migration 0009: RLS, composite FKs, `dataset_table.create`/`update` audit).
+- **API.** `GET /v1/tenants/{t}/files/{f}/table` and `/projects/{p}/tables`. The storage location is never returned. `snapshot_id` is sent as a decimal string, because 64-bit Iceberg ids lose precision as JSON numbers in browsers.
+- **The SQL-catalog fallback is not built into the product.** As an optional feature it put sqlx 0.8 into the lockfile, which forced the vulnerable `libsqlite3-sys` 0.30 on the whole workspace (KI-024). The fallback stays proven in `spikes/dg1-iceberg` and would come back as a dependency only if Lakekeeper is abandoned. Accepted.

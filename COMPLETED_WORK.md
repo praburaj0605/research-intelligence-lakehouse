@@ -1,6 +1,17 @@
 # Completed Work
 
 ## Session 4, 2026-11-25
+### US-6.2: silver Iceberg tables
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Lake crate | `crates/rdl-lake` (`config.rs`, `types.rs`, `lib.rs`, `job.rs`) | `tests/lake.rs` 5 (type mapping incl. u64/dictionary/ns-tz/list/null, tenant location, idempotency, isolation, empty and bad input) + unit test (every mapped type accepted by Iceberg); mutations: idempotency guard and tenant location removed both fail |
+| Job | `lake.table` registered by `rdl-worker` when `RDL_LAKE__CATALOG` is set; `rdl_ingest::register_with(IngestOptions { tables })` | `tests/job.rs` 5: upload → ingest → profile → table, no double append on re-run, per-tenant, rejected file gets no table job |
+| Registry | `migrations/0009_dataset_tables.sql`, `rdl-db/src/tables.rs` | `rdl-db/tests/tables.rs` 2; mutation (ready-file check removed) fails |
+| API | `GET …/files/{f}/table`, `GET …/projects/{p}/tables`; OpenAPI regenerated | `rdl-api/tests/uploads.rs` (members only, no location, snapshot id as string); config tests (env parsing, production requires rest, credential redacted) |
+| Web | `FileDetailPage` "Lakehouse table" card; schema, client, contract check | 2 Vitest tests (renders a > 2^53 snapshot id exactly; hidden when not ready) |
+| Stack | Lakekeeper migrate/serve/init in `deploy/dev/compose.yaml`; smoke test checks table, location prefix and catalog snapshot | CI containers job |
+| KI-022 | `rdl-lake/tests/rest.rs` | CI: A's credentials denied on B's table (read and write) and outside the table |
+
 ### DG-1: Iceberg-Rust capability matrix (passed)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

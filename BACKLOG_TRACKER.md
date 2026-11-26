@@ -81,7 +81,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
 | US-6.1 | Raw files in tenant-scoped RustFS paths | DONE-V | — | Via `rdl-storage` `ObjectKey` (tenant/project/zone prefixes) |
-| US-6.2 | Iceberg tables and catalog entries | TODO | DG-1, DG-4 |
+| US-6.2 | Iceberg tables and catalog entries | DONE: `rdl-lake`, `lake.table` job, `dataset_tables`, API + web; verified through Lakekeeper in CI (TD-021) | DG-1, DG-4 |
 | US-6.3 | SQL via DataFusion with controlled table access | TODO | US-6.2, DG-5 |
 | US-6.4 | Preview, pagination, cancellation, explain, job status | TODO | US-6.3 |
 | US-6.5 | Tenant/project policies and resource quotas | TODO | US-6.3 |

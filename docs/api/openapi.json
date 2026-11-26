@@ -1450,6 +1450,60 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/tables/{table_id}/versions": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "list_table_versions",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "table_id",
+            "in": "path",
+            "description": "Dataset table id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versions (Iceberg snapshots), newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetTableVersion"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/projects/{project_id}/query": {
       "post": {
         "tags": [
@@ -1735,6 +1789,14 @@
             "type": "integer",
             "format": "int64",
             "description": "Exact size in bytes; the assembled upload must match it."
+          },
+          "append_to_table_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Append the file to this table of the project as a new version\n(US-6.7) instead of creating a table of its own."
           }
         }
       },
@@ -1768,7 +1830,8 @@
           "ingest_job_id",
           "created_by",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "target_table_id"
         ],
         "properties": {
           "id": {
@@ -1857,6 +1920,14 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "target_table_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Table this file is appended to as a new version (US-6.7); null when\nthe file becomes its own table."
           }
         }
       },
@@ -2016,6 +2087,75 @@
             "format": "date-time"
           },
           "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DatasetTableVersion": {
+        "type": "object",
+        "description": "One version (Iceberg snapshot) of a table.",
+        "required": [
+          "id",
+          "table_id",
+          "dataset_file_id",
+          "version",
+          "snapshot_id",
+          "rows_added",
+          "total_rows",
+          "column_count",
+          "added_columns",
+          "job_id",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "table_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataset_file_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "description": "Iceberg snapshot id as a decimal string (see `DatasetTable::snapshot_id`)."
+          },
+          "rows_added": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_rows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "column_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "added_columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Columns this version added to the table schema."
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
             "type": "string",
             "format": "date-time"
           }
@@ -2285,6 +2425,16 @@
           "sql": {
             "type": "string",
             "description": "One read-only statement (`SELECT`, `WITH`, `VALUES`). Tables are the\nproject's, by alias: `SELECT * FROM visits`."
+          },
+          "snapshots": {
+            "type": "object",
+            "description": "Pin tables to earlier versions for a reproducible re-run:\nalias → snapshot id (decimal string). Unpinned tables use their\ncurrent version.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -2296,7 +2446,8 @@
           "row_count",
           "truncated",
           "elapsed_ms",
-          "tables"
+          "tables",
+          "snapshots"
         ],
         "properties": {
           "columns": {
@@ -2332,6 +2483,16 @@
               "type": "string"
             },
             "description": "The tables the query could use (aliases)."
+          },
+          "snapshots": {
+            "type": "object",
+            "description": "The exact snapshot of every table the query could read (alias →\nsnapshot id): pass it back as `snapshots` to reproduce the result.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -2430,7 +2591,8 @@
           "status",
           "created_at",
           "expires_at",
-          "completed_at"
+          "completed_at",
+          "target_table_id"
         ],
         "properties": {
           "id": {
@@ -2476,6 +2638,14 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "target_table_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Table the upload will be appended to (US-6.7)."
           }
         }
       },

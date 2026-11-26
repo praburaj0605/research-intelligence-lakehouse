@@ -52,6 +52,11 @@ pub struct QueryRequest {
     /// One read-only statement (`SELECT`, `WITH`, `VALUES`). Tables are the
     /// project's, by alias: `SELECT * FROM visits`.
     pub sql: String,
+    /// Pin tables to earlier versions for a reproducible re-run:
+    /// alias → snapshot id (decimal string). Unpinned tables use their
+    /// current version.
+    #[serde(default)]
+    pub snapshots: HashMap<String, String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -73,6 +78,9 @@ pub struct QueryResponse {
     pub elapsed_ms: u64,
     /// The tables the query could use (aliases).
     pub tables: Vec<String>,
+    /// The exact snapshot of every table the query could read (alias →
+    /// snapshot id): pass it back as `snapshots` to reproduce the result.
+    pub snapshots: HashMap<String, String>,
 }
 
 #[utoipa::path(post, path = "/v1/tenants/{tenant_id}/projects/{project_id}/query", tag = "query",
@@ -117,6 +125,30 @@ pub async fn run_query(
             )
         })?;
     let registered = s.db.list_dataset_tables(&scope, project).await?;
+    // A pin must name a table of this project and one of its recorded versions.
+    let mut pins: HashMap<&str, i64> = HashMap::new();
+    if !req.snapshots.is_empty() {
+        let versions = s.db.list_project_table_versions(&scope, project).await?;
+        for (alias, snap) in &req.snapshots {
+            let reject = |m: String| ApiError::Status(StatusCode::BAD_REQUEST, "query_rejected", m);
+            let table = registered
+                .iter()
+                .find(|t| &t.alias == alias)
+                .ok_or_else(|| reject(format!("No table named {alias} in this project.")))?;
+            let id: i64 = snap
+                .parse()
+                .map_err(|_| reject(format!("{snap} is not a snapshot id.")))?;
+            if !versions
+                .iter()
+                .any(|v| v.table_id == table.id && v.snapshot_id == id)
+            {
+                return Err(reject(format!(
+                    "Snapshot {snap} is not a version of {alias}."
+                )));
+            }
+            pins.insert(alias.as_str(), id);
+        }
+    }
     let tables: Vec<QueryTable> = registered
         .iter()
         .map(|t| QueryTable {
@@ -125,8 +157,12 @@ pub async fn run_query(
                 rdl_lake::NamespaceIdent::new(t.catalog_namespace.clone()),
                 t.table_name.clone(),
             ),
-            snapshot_id: t.snapshot_id,
+            snapshot_id: pins.get(t.alias.as_str()).copied().unwrap_or(t.snapshot_id),
         })
+        .collect();
+    let used: HashMap<String, String> = tables
+        .iter()
+        .map(|t| (t.alias.clone(), t.snapshot_id.to_string()))
         .collect();
     let sql_sha256 = hex::encode(Sha256::digest(req.sql.as_bytes()));
     let result = lake.query(&tables, &req.sql, q.limits()).await;
@@ -136,7 +172,7 @@ pub async fn run_query(
             AuditEvent::success("query.run", "project", project_id).with_metadata(
                 serde_json::json!({
                     "sql_sha256": sql_sha256, "sql_bytes": req.sql.len(), "rows": r.rows.len(),
-                    "truncated": r.truncated, "elapsed_ms": r.elapsed_ms, "tables": tables.len(),
+                    "truncated": r.truncated, "elapsed_ms": r.elapsed_ms, "snapshots": used,
                 }),
             ),
             None,
@@ -152,7 +188,7 @@ pub async fn run_query(
             (
                 AuditEvent::failure("query.run", "project", project_id).with_metadata(
                     serde_json::json!({
-                        "sql_sha256": sql_sha256, "sql_bytes": req.sql.len(), "error": kind,
+                        "sql_sha256": sql_sha256, "sql_bytes": req.sql.len(), "error": kind, "snapshots": used,
                     }),
                 ),
                 Some(kind),
@@ -191,6 +227,7 @@ pub async fn run_query(
             truncated: r.truncated,
             elapsed_ms: r.elapsed_ms,
             tables: registered.into_iter().map(|t| t.alias).collect(),
+            snapshots: used,
         })),
         Err(QueryError::Rejected(m)) => Err(ApiError::Status(
             StatusCode::BAD_REQUEST,

@@ -19,7 +19,7 @@ pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
 pub use profiles::{DatasetProfile, NewProfile};
-pub use tables::{DatasetTable, NewDatasetTable};
+pub use tables::{DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 
 use rdl_core::{TenantScope, UserId};

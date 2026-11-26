@@ -359,7 +359,7 @@ async fn cancel_job(
           crate::uploads::create_upload, crate::uploads::put_part, crate::uploads::complete_upload,
           crate::uploads::abort_upload, crate::uploads::list_files, crate::uploads::get_file,
           crate::uploads::get_profile, crate::uploads::get_file_table, crate::uploads::list_tables,
-          crate::query::run_query),
+          crate::uploads::list_table_versions, crate::query::run_query),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

@@ -78,24 +78,13 @@ pub async fn run(
     drop(out);
     ctx.set_progress(0.2);
 
+    if let Some(table_id) = file.target_table_id {
+        return append(&ctx, &lake, project, file.id, table_id, &path).await;
+    }
     let w = lake
         .write_file_table(&ctx.scope, project, file.id, ctx.job.id, &path)
         .await
-        .map_err(|e| match e {
-            LakeError::Invalid(m) => {
-                tracing::warn!(error = %m, "file cannot become a table");
-                JobError::permanent(format!("the file cannot become a table: {m}"))
-            }
-            LakeError::Read(m) => {
-                tracing::warn!(error = %m, "bronze file unreadable");
-                JobError::permanent("the Parquet file could not be read")
-            }
-            LakeError::Config(m) => {
-                tracing::error!(error = %m, "lake misconfigured");
-                JobError::permanent("the lake is misconfigured")
-            }
-            LakeError::Iceberg(e) => retry("the table could not be written")(e),
-        })?;
+        .map_err(lake_error)?;
     ctx.set_progress(0.9);
     let saved = ctx
         .db
@@ -122,6 +111,85 @@ pub async fn run(
         "table": w.table,
         "snapshot_id": w.snapshot_id.to_string(),
         "rows": w.rows,
+        "reused": w.reused,
+    }))
+}
+
+fn lake_error(e: LakeError) -> JobError {
+    match e {
+        LakeError::Invalid(m) => {
+            tracing::warn!(error = %m, "file cannot become a table");
+            JobError::permanent(format!("the file cannot become a table: {m}"))
+        }
+        LakeError::Read(m) => {
+            tracing::warn!(error = %m, "bronze file unreadable");
+            JobError::permanent("the Parquet file could not be read")
+        }
+        LakeError::Config(m) => {
+            tracing::error!(error = %m, "lake misconfigured");
+            JobError::permanent("the lake is misconfigured")
+        }
+        LakeError::Iceberg(e) => retry("the table could not be written")(e),
+    }
+}
+
+/// US-6.7: append the file to its target table as the next version.
+async fn append(
+    ctx: &JobContext,
+    lake: &Lake,
+    project: ProjectId,
+    file_id: Uuid,
+    table_id: Uuid,
+    path: &std::path::Path,
+) -> Result<serde_json::Value, JobError> {
+    let table = match ctx.db.get_dataset_table(&ctx.scope, table_id).await {
+        Ok(t) => t,
+        Err(rdl_db::DbError::NotFound) => {
+            return Err(JobError::permanent("the target table no longer exists"));
+        }
+        Err(e) => return Err(retry("could not load the target table")(e)),
+    };
+    if table.project_id != project.as_uuid() {
+        return Err(JobError::permanent(
+            "the target table is in another project",
+        ));
+    }
+    let w = lake
+        .append_file_to_table(
+            &ctx.scope,
+            project,
+            &table.table_name,
+            file_id,
+            ctx.job.id,
+            path,
+        )
+        .await
+        .map_err(lake_error)?;
+    let v = ctx
+        .db
+        .append_table_version(
+            &ctx.scope,
+            &rdl_db::NewTableVersion {
+                table_id,
+                file_id,
+                snapshot_id: w.snapshot_id,
+                rows_added: w.rows_added,
+                total_rows: w.total_rows,
+                cols: w.columns,
+                schema: &w.schema,
+                added_columns: &w.added_columns,
+                job_id: Some(ctx.job.id),
+            },
+        )
+        .await
+        .map_err(retry("could not record the table version"))?;
+    Ok(serde_json::json!({
+        "dataset_file_id": file_id,
+        "dataset_table_id": table_id,
+        "version": v.version,
+        "snapshot_id": w.snapshot_id.to_string(),
+        "rows_added": w.rows_added,
+        "added_columns": w.added_columns,
         "reused": w.reused,
     }))
 }

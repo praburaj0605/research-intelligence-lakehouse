@@ -6,8 +6,9 @@
 //! intervals, unions) is rendered as text.
 
 use crate::{LakeError, LakeResult};
+use arrow::array::new_null_array;
 use arrow::array::{ArrayRef, RecordBatch, StringBuilder};
-use arrow::compute::cast;
+use arrow::compute::{CastOptions, cast_with_options};
 use arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
 use arrow::util::display::{ArrayFormatter, FormatOptions};
 use std::sync::Arc;
@@ -78,6 +79,31 @@ pub fn conform(batch: &RecordBatch, target: &SchemaRef) -> LakeResult<RecordBatc
         .map_err(|e| LakeError::Invalid(format!("could not build the table batch: {e}")))
 }
 
+/// Convert a batch to the table's Arrow schema by column name (appends,
+/// US-6.7): table columns the file lacks are NULL; every file column must
+/// exist in the table (the caller evolves the schema first).
+pub fn conform_by_name(batch: &RecordBatch, target: &SchemaRef) -> LakeResult<RecordBatch> {
+    let src = batch.schema();
+    for f in src.fields() {
+        if target.field_with_name(f.name()).is_err() {
+            return Err(LakeError::Invalid(format!(
+                "column {:?} is not in the table",
+                f.name()
+            )));
+        }
+    }
+    let columns = target
+        .fields()
+        .iter()
+        .map(|field| match src.index_of(field.name()) {
+            Ok(i) => convert(batch.column(i), field),
+            Err(_) => Ok(new_null_array(field.data_type(), batch.num_rows())),
+        })
+        .collect::<LakeResult<Vec<_>>>()?;
+    RecordBatch::try_new(target.clone(), columns)
+        .map_err(|e| LakeError::Invalid(format!("could not build the table batch: {e}")))
+}
+
 fn convert(col: &ArrayRef, field: &Field) -> LakeResult<ArrayRef> {
     if compatible_type(col.data_type()).is_none() {
         return to_text(col, field.name());
@@ -85,7 +111,13 @@ fn convert(col: &ArrayRef, field: &Field) -> LakeResult<ArrayRef> {
     if col.data_type() == field.data_type() {
         return Ok(col.clone());
     }
-    cast(col, field.data_type()).map_err(|e| {
+    // Strict: a value that does not fit the column fails the write instead of
+    // silently becoming NULL.
+    let strict = CastOptions {
+        safe: false,
+        ..Default::default()
+    };
+    cast_with_options(col, field.data_type(), &strict).map_err(|e| {
         LakeError::Invalid(format!(
             "column {:?} ({}) could not be converted to {}: {e}",
             field.name(),

@@ -256,6 +256,146 @@ impl Lake {
     }
 }
 
+/// The outcome of appending a file to an existing table (US-6.7).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppendWrite {
+    pub snapshot_id: i64,
+    pub rows_added: i64,
+    pub total_rows: i64,
+    pub columns: i32,
+    pub added_columns: Vec<String>,
+    pub schema: serde_json::Value,
+    pub reused: bool,
+}
+
+impl Lake {
+    /// Append a file's bronze Parquet to an existing table of the caller's
+    /// tenant and project, adding new columns as optional (schema
+    /// evolution). Idempotent: a retry finds the snapshot tagged with the file.
+    pub async fn append_file_to_table(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+        table_name: &str,
+        file_id: Uuid,
+        job_id: Uuid,
+        bronze: &Path,
+    ) -> LakeResult<AppendWrite> {
+        // The namespace comes from the scope: a registry row can never point
+        // the append at another tenant's table.
+        let ident = TableIdent::new(
+            namespace_for(scope.tenant_id, project),
+            table_name.to_string(),
+        );
+        let mut table = self.catalog.load_table(&ident).await?;
+        if let Some(existing) = committed_for(&table, file_id) {
+            return Ok(append_result(&table, existing, Vec::new(), true));
+        }
+        let file = tokio::fs::File::open(bronze)
+            .await
+            .map_err(|e| LakeError::Read(e.to_string()))?;
+        let builder = parquet::arrow::ParquetRecordBatchStreamBuilder::new(file)
+            .await
+            .map_err(|e| LakeError::Read(e.to_string()))?
+            .with_batch_size(8192);
+        let incoming = types::compatible_schema(builder.schema())?;
+
+        // Schema evolution: add the file's new columns.
+        let current = table.metadata().current_schema().clone();
+        let mut added = Vec::new();
+        let tx = Transaction::new(&table);
+        let mut update = tx.update_schema();
+        for f in incoming.fields() {
+            if current.field_by_name(f.name()).is_none() {
+                let one = arrow::datatypes::Schema::new(vec![f.as_ref().clone()]);
+                let ty = iceberg::arrow::arrow_schema_to_schema_auto_assign_ids(&one)
+                    .map_err(|e| LakeError::Invalid(format!("column {:?}: {e}", f.name())))?
+                    .as_struct()
+                    .fields()[0]
+                    .field_type
+                    .as_ref()
+                    .clone();
+                update = update.add_column(iceberg::transaction::AddColumn::optional(f.name(), ty));
+                added.push(f.name().clone());
+            }
+        }
+        if !added.is_empty() {
+            let tx = update.apply(tx)?;
+            table = tx.commit(&*self.catalog).await?;
+        }
+
+        let schema = table.metadata().current_schema().clone();
+        let target = Arc::new(
+            iceberg::arrow::schema_to_arrow_schema(&schema)
+                .map_err(|e| LakeError::Invalid(format!("unsupported schema: {e}")))?,
+        );
+        let props = parquet::file::properties::WriterProperties::builder()
+            .set_compression(parquet::basic::Compression::ZSTD(
+                parquet::basic::ZstdLevel::try_new(3)
+                    .map_err(|e| LakeError::Config(e.to_string()))?,
+            ))
+            .build();
+        let rolling = RollingFileWriterBuilder::new_with_default_file_size(
+            ParquetWriterBuilder::new(props, schema.clone()),
+            table.file_io().clone(),
+            DefaultLocationGenerator::new(table.metadata())?,
+            DefaultFileNameGenerator::new(
+                file_id.simple().to_string(),
+                None,
+                DataFileFormat::Parquet,
+            ),
+        );
+        let mut writer = DataFileWriterBuilder::new(rolling).build(None).await?;
+        let mut stream = builder
+            .build()
+            .map_err(|e| LakeError::Read(e.to_string()))?;
+        while let Some(batch) = stream.next().await {
+            let batch = batch.map_err(|e| LakeError::Read(e.to_string()))?;
+            writer
+                .write(types::conform_by_name(&batch, &target)?)
+                .await?;
+        }
+        let files = writer.close().await?;
+        let tx = Transaction::new(&table);
+        let tx = tx
+            .fast_append()
+            .set_snapshot_properties(HashMap::from([
+                (FILE_PROPERTY.to_string(), file_id.to_string()),
+                (JOB_PROPERTY.to_string(), job_id.to_string()),
+            ]))
+            .add_data_files(files)
+            .apply(tx)?;
+        let table = tx.commit(&*self.catalog).await?;
+        let snapshot = committed_for(&table, file_id)
+            .ok_or_else(|| LakeError::Invalid("commit left no tagged snapshot".into()))?;
+        Ok(append_result(&table, snapshot, added, false))
+    }
+}
+
+fn append_result(
+    table: &Table,
+    snapshot_id: i64,
+    added_columns: Vec<String>,
+    reused: bool,
+) -> AppendWrite {
+    let snap = table.metadata().snapshot_by_id(snapshot_id);
+    let prop = |k: &str| -> i64 {
+        snap.and_then(|s| s.summary().additional_properties.get(k).cloned())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    };
+    let schema = table.metadata().current_schema();
+    AppendWrite {
+        snapshot_id,
+        rows_added: prop("added-records"),
+        total_rows: prop("total-records"),
+        columns: schema.as_struct().fields().len() as i32,
+        added_columns,
+        schema: serde_json::to_value(schema.as_ref()).unwrap_or_default(),
+        reused,
+    }
+}
+
 /// The snapshot id that holds this file's data, if committed.
 fn committed_for(table: &Table, file_id: Uuid) -> Option<i64> {
     let id = file_id.to_string();

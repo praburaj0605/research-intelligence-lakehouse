@@ -120,6 +120,24 @@ impl Db {
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
+        if created {
+            sqlx::query(
+                "INSERT INTO dataset_table_versions (id, tenant_id, table_id, dataset_file_id, version, snapshot_id,
+                                                     rows_added, total_rows, column_count, job_id)
+                 VALUES ($1, $2, $3, $4, 1, $5, $6, $6, $7, $8)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(scope.tenant_id.as_uuid())
+            .bind(row)
+            .bind(t.file_id)
+            .bind(t.snapshot_id)
+            .bind(t.rows)
+            .bind(t.cols)
+            .bind(t.job_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        }
         let action = if created {
             "dataset_table.create"
         } else {
@@ -183,6 +201,180 @@ impl Db {
 
 fn as_string<S: serde::Serializer>(v: &i64, s: S) -> Result<S::Ok, S::Error> {
     s.collect_str(v)
+}
+
+/// One version (Iceberg snapshot) of a table.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DatasetTableVersion {
+    pub id: Uuid,
+    pub table_id: Uuid,
+    pub dataset_file_id: Uuid,
+    pub version: i32,
+    /// Iceberg snapshot id as a decimal string (see `DatasetTable::snapshot_id`).
+    #[serde(serialize_with = "as_string")]
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
+    pub snapshot_id: i64,
+    pub rows_added: i64,
+    pub total_rows: i64,
+    pub column_count: i32,
+    /// Columns this version added to the table schema.
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>))]
+    pub added_columns: serde_json::Value,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub job_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    #[serde(skip)]
+    pub tenant_id: Uuid,
+}
+
+/// Input for [`Db::append_table_version`].
+#[derive(Debug, Clone, Copy)]
+pub struct NewTableVersion<'a> {
+    pub table_id: Uuid,
+    pub file_id: Uuid,
+    pub snapshot_id: i64,
+    pub rows_added: i64,
+    pub total_rows: i64,
+    pub cols: i32,
+    pub schema: &'a serde_json::Value,
+    pub added_columns: &'a [String],
+    pub job_id: Option<Uuid>,
+}
+
+impl Db {
+    /// A table of the caller's tenant, or NotFound.
+    pub async fn get_dataset_table(&self, scope: &TenantScope, id: Uuid) -> DbResult<DatasetTable> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let t = sqlx::query_as::<_, DatasetTable>(
+            "SELECT * FROM dataset_tables WHERE tenant_id = $1 AND id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        t.ok_or(DbError::NotFound)
+    }
+
+    /// Record an appended file as the table's next version and move the
+    /// table to its snapshot. Idempotent per file.
+    pub async fn append_table_version(
+        &self,
+        scope: &TenantScope,
+        v: &NewTableVersion<'_>,
+    ) -> DbResult<DatasetTableVersion> {
+        let mut tx = self.tenant_tx(scope).await?;
+        // Serialise appends to one table so version numbers stay dense.
+        let ok: Option<Uuid> = sqlx::query_scalar(
+            "SELECT t.id FROM dataset_tables t JOIN dataset_files f ON f.tenant_id = t.tenant_id AND f.target_table_id = t.id
+             WHERE t.tenant_id = $1 AND t.id = $2 AND f.id = $3 AND f.status = 'ready' AND f.project_id = t.project_id
+             FOR UPDATE OF t",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.table_id)
+        .bind(v.file_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        ok.ok_or(DbError::NotFound)?;
+        if let Some(existing) = sqlx::query_as::<_, DatasetTableVersion>(
+            "SELECT * FROM dataset_table_versions WHERE tenant_id = $1 AND dataset_file_id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.file_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            tx.commit().await?;
+            return Ok(existing);
+        }
+        let added = serde_json::to_value(v.added_columns).unwrap_or_default();
+        let row = sqlx::query_as::<_, DatasetTableVersion>(
+            "INSERT INTO dataset_table_versions (id, tenant_id, table_id, dataset_file_id, version, snapshot_id,
+                                                 rows_added, total_rows, column_count, added_columns, job_id)
+             VALUES ($1, $2, $3, $4,
+                     (SELECT coalesce(max(version), 0) + 1 FROM dataset_table_versions WHERE tenant_id = $2 AND table_id = $3),
+                     $5, $6, $7, $8, $9, $10)
+             RETURNING *",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.table_id)
+        .bind(v.file_id)
+        .bind(v.snapshot_id)
+        .bind(v.rows_added)
+        .bind(v.total_rows)
+        .bind(v.cols)
+        .bind(&added)
+        .bind(v.job_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        sqlx::query(
+            "UPDATE dataset_tables SET snapshot_id = $3, row_count = $4, column_count = $5, schema = $6, updated_at = now()
+             WHERE tenant_id = $1 AND id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.table_id)
+        .bind(v.snapshot_id)
+        .bind(v.total_rows)
+        .bind(v.cols)
+        .bind(v.schema)
+        .execute(&mut *tx)
+        .await?;
+        let ev = AuditEvent::success("dataset_table.append", "dataset_table", v.table_id).with_metadata(
+            serde_json::json!({
+                "dataset_file_id": v.file_id, "version": row.version, "snapshot_id": v.snapshot_id.to_string(),
+                "rows_added": v.rows_added, "added_columns": added,
+            }),
+        );
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(row)
+    }
+
+    /// Versions of a table, newest first.
+    pub async fn list_table_versions(
+        &self,
+        scope: &TenantScope,
+        table_id: Uuid,
+    ) -> DbResult<Vec<DatasetTableVersion>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let v = sqlx::query_as::<_, DatasetTableVersion>(
+            "SELECT * FROM dataset_table_versions WHERE tenant_id = $1 AND table_id = $2 ORDER BY version DESC LIMIT 1000",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(table_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(v)
+    }
+
+    /// Versions of every table in a project (for snapshot pinning).
+    pub async fn list_project_table_versions(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+    ) -> DbResult<Vec<DatasetTableVersion>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let v = sqlx::query_as::<_, DatasetTableVersion>(
+            "SELECT v.* FROM dataset_table_versions v JOIN dataset_tables t ON t.tenant_id = v.tenant_id AND t.id = v.table_id
+             WHERE v.tenant_id = $1 AND t.project_id = $2 ORDER BY v.table_id, v.version",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(v)
+    }
 }
 
 /// SQL words a bare table name must not be (users would need quotes).

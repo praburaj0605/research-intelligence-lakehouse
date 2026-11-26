@@ -392,3 +392,170 @@ async fn limits_apply_per_query_and_per_tenant() {
         "slot released"
     );
 }
+
+/// Upload `content` as a new version of table `table_id`.
+async fn append(
+    e: &Env,
+    tok: &str,
+    tid: &str,
+    pid: &str,
+    table_id: &str,
+    name: &str,
+    content: &[u8],
+) -> StatusCode {
+    let (st, sess) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/uploads"),
+        Some(tok),
+        Some(json!({"file_name": name, "size": content.len(), "append_to_table_id": table_id})),
+    )
+    .await;
+    if !st.is_success() {
+        return st;
+    }
+    let uid = sess["session"]["id"].as_str().unwrap().to_string();
+    let req = Request::builder()
+        .method("PUT")
+        .uri(format!("/v1/tenants/{tid}/uploads/{uid}/parts/1"))
+        .header("authorization", format!("Bearer {tok}"))
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(content.to_vec()))
+        .unwrap();
+    rdl_api::app(e.s.clone()).oneshot(req).await.unwrap();
+    call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/uploads/{uid}/complete"),
+        Some(tok),
+        None,
+    )
+    .await;
+    let mut w = rdl_jobs::Worker::new(e.t.worker.clone(), rdl_jobs::WorkerConfig::new("q"));
+    rdl_ingest::register_with(
+        &mut w,
+        e.s.storage.clone(),
+        std::sync::Arc::new(rdl_ingest::scan::DisabledScanner),
+        rdl_ingest::IngestOptions { tables: true },
+    );
+    rdl_lake::job::register(&mut w, e.s.storage.clone(), e.lake.clone());
+    while w.run_once().await.unwrap().is_some() {}
+    StatusCode::OK
+}
+
+#[tokio::test]
+async fn versions_are_listed_and_queries_can_be_pinned_to_them() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "qv").await;
+    upload(&e, &tok, &tid, &pid, "visits.csv", VISITS).await;
+    let (_, tables) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/projects/{pid}/tables"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let table_id = tables[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        append(
+            &e,
+            &tok,
+            &tid,
+            &pid,
+            &table_id,
+            "wave2.csv",
+            b"student,school,score,grade\ns4,East,90,A\n"
+        )
+        .await,
+        StatusCode::OK
+    );
+
+    let (st, versions) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/tables/{table_id}/versions"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{versions}");
+    assert_eq!(versions.as_array().unwrap().len(), 2);
+    assert_eq!(versions[0]["version"], 2);
+    assert_eq!(versions[0]["added_columns"], json!(["grade"]));
+    let v1 = versions[1]["snapshot_id"].as_str().unwrap().to_string();
+
+    let (_, now) = query(&e, &tok, &tid, &pid, "SELECT count(*) FROM visits").await;
+    assert_eq!(now["rows"], json!([["4"]]));
+    let (st, then) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query"),
+        Some(&tok),
+        Some(json!({"sql": "SELECT count(*) FROM visits", "snapshots": {"visits": v1}})),
+    )
+    .await;
+    assert_eq!(
+        (st, then["rows"].clone()),
+        (StatusCode::OK, json!([["3"]])),
+        "{then}"
+    );
+    assert_eq!(
+        then["snapshots"]["visits"],
+        v1.as_str(),
+        "the response names the snapshot it read"
+    );
+
+    // Pins must name a real version of a table in this project.
+    for (pin, why) in [
+        (json!({"visits": "123"}), "not a version"),
+        (json!({"nope": v1}), "no such table"),
+        (json!({"visits": "x"}), "not an id"),
+    ] {
+        let (st, r) = call(
+            &e.s,
+            "POST",
+            &format!("/v1/tenants/{tid}/projects/{pid}/query"),
+            Some(&tok),
+            Some(json!({"sql": "SELECT 1", "snapshots": pin})),
+        )
+        .await;
+        assert_eq!(
+            (st, r["error"]["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("query_rejected")),
+            "{why}"
+        );
+    }
+    // The audit trail records the exact snapshots of every run.
+    let (_, audit) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let pinned = audit["events"].as_array().unwrap().iter().find(|a| {
+        a["action"] == "query.run" && a["metadata"]["snapshots"]["visits"] == v1.as_str()
+    });
+    assert!(pinned.is_some(), "{audit}");
+
+    // Another tenant can neither list the versions nor append to the table.
+    let (tb, tidb, pidb) = project(&e.s, "qv-bob").await;
+    assert_eq!(
+        call(
+            &e.s,
+            "GET",
+            &format!("/v1/tenants/{tid}/tables/{table_id}/versions"),
+            Some(&tb),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        append(&e, &tb, &tidb, &pidb, &table_id, "x.csv", b"a\n1\n").await,
+        StatusCode::NOT_FOUND
+    );
+}

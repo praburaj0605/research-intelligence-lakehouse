@@ -23,6 +23,9 @@ pub struct UploadSession {
     pub expires_at: DateTime<Utc>,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub completed_at: Option<DateTime<Utc>>,
+    /// Table the upload will be appended to (US-6.7).
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub target_table_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
@@ -73,6 +76,10 @@ pub struct DatasetFile {
     pub created_by: Uuid,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Table this file is appended to as a new version (US-6.7); null when
+    /// the file becomes its own table.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub target_table_id: Option<Uuid>,
 }
 
 /// Documentation-only enum for `dataset_files.status`.
@@ -108,13 +115,50 @@ impl Db {
         declared_size: i64,
         ttl_hours: i64,
     ) -> DbResult<UploadSession> {
+        self.create_upload_session_for(
+            scope,
+            project,
+            original_name,
+            file_name,
+            declared_size,
+            ttl_hours,
+            None,
+        )
+        .await
+    }
+
+    /// As [`Db::create_upload_session`], optionally appending to `target`, a
+    /// table of the same project (US-6.7).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_upload_session_for(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+        original_name: &str,
+        file_name: &str,
+        declared_size: i64,
+        ttl_hours: i64,
+        target: Option<Uuid>,
+    ) -> DbResult<UploadSession> {
         if original_name.trim().is_empty() || original_name.chars().count() > 255 {
             return Err(DbError::Invalid("file name".into()));
         }
         let mut tx = self.tenant_tx(scope).await?;
+        if let Some(t) = target {
+            let same_project: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM dataset_tables WHERE tenant_id = $1 AND id = $2 AND project_id = $3",
+            )
+            .bind(scope.tenant_id.as_uuid())
+            .bind(t)
+            .bind(project.as_uuid())
+            .fetch_optional(&mut *tx)
+            .await?;
+            same_project.ok_or(DbError::NotFound)?;
+        }
         let s = sqlx::query_as::<_, UploadSession>(
-            "INSERT INTO upload_sessions (id, tenant_id, project_id, actor_id, original_name, file_name, declared_size, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(hours => $8)) RETURNING *",
+            "INSERT INTO upload_sessions (id, tenant_id, project_id, actor_id, original_name, file_name, declared_size, expires_at,
+                                          target_table_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(hours => $8), $9) RETURNING *",
         )
         .bind(Uuid::now_v7())
         .bind(scope.tenant_id.as_uuid())
@@ -124,6 +168,7 @@ impl Db {
         .bind(file_name)
         .bind(declared_size)
         .bind(ttl_hours as i32)
+        .bind(target)
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -234,8 +279,8 @@ impl Db {
         .map_err(DbError::from_sqlx)?;
         let file = sqlx::query_as::<_, DatasetFile>(
             "INSERT INTO dataset_files (id, tenant_id, project_id, upload_id, original_name, file_name, size, sha256,
-                                        quarantine_key, ingest_job_id, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *",
+                                        quarantine_key, ingest_job_id, created_by, target_table_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *",
         )
         .bind(file_id)
         .bind(scope.tenant_id.as_uuid())
@@ -248,6 +293,7 @@ impl Db {
         .bind(quarantine_key)
         .bind(job.id)
         .bind(scope.actor.as_uuid())
+        .bind(session.target_table_id)
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;

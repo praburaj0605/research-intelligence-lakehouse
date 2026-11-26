@@ -325,6 +325,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/tables/{table_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_table_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/projects/{project_id}/query": {
         parameters: {
             query?: never;
@@ -395,6 +411,12 @@ export interface components {
              * @description Exact size in bytes; the assembled upload must match it.
              */
             size: number;
+            /**
+             * Format: uuid
+             * @description Append the file to this table of the project as a new version
+             *     (US-6.7) instead of creating a table of its own.
+             */
+            append_to_table_id?: string | null;
         };
         CreateWorkspace: {
             name: string;
@@ -430,6 +452,12 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * Format: uuid
+             * @description Table this file is appended to as a new version (US-6.7); null when
+             *     the file becomes its own table.
+             */
+            target_table_id: string | null;
         };
         /**
          * @description Documentation-only enum for `dataset_files.status`.
@@ -493,6 +521,31 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description One version (Iceberg snapshot) of a table. */
+        DatasetTableVersion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            table_id: string;
+            /** Format: uuid */
+            dataset_file_id: string;
+            /** Format: int32 */
+            version: number;
+            /** @description Iceberg snapshot id as a decimal string (see `DatasetTable::snapshot_id`). */
+            snapshot_id: string;
+            /** Format: int64 */
+            rows_added: number;
+            /** Format: int64 */
+            total_rows: number;
+            /** Format: int32 */
+            column_count: number;
+            /** @description Columns this version added to the table schema. */
+            added_columns: string[];
+            /** Format: uuid */
+            job_id: string | null;
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description Error response body (documented in the OpenAPI contract). */
         ErrorBody: {
@@ -579,6 +632,14 @@ export interface components {
              *     project's, by alias: `SELECT * FROM visits`.
              */
             sql: string;
+            /**
+             * @description Pin tables to earlier versions for a reproducible re-run:
+             *     alias → snapshot id (decimal string). Unpinned tables use their
+             *     current version.
+             */
+            snapshots?: {
+                [key: string]: string;
+            };
         };
         QueryResponse: {
             columns: components["schemas"]["QueryColumn"][];
@@ -594,6 +655,13 @@ export interface components {
             elapsed_ms: number;
             /** @description The tables the query could use (aliases). */
             tables: string[];
+            /**
+             * @description The exact snapshot of every table the query could read (alias →
+             *     snapshot id): pass it back as `snapshots` to reproduce the result.
+             */
+            snapshots: {
+                [key: string]: string;
+            };
         };
         Tenant: {
             /** Format: uuid */
@@ -642,6 +710,11 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             completed_at: string | null;
+            /**
+             * Format: uuid
+             * @description Table the upload will be appended to (US-6.7).
+             */
+            target_table_id: string | null;
         };
         UploadSessionResponse: {
             session: components["schemas"]["UploadSession"];
@@ -1699,6 +1772,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetTable"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_table_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Dataset table id */
+                table_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions (Iceberg snapshots), newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetTableVersion"][];
                 };
             };
             404: {

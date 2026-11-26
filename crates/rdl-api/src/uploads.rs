@@ -74,6 +74,10 @@ pub fn router() -> Router<AppState> {
             "/v1/tenants/{tenant_id}/projects/{project_id}/tables",
             get(list_tables),
         )
+        .route(
+            "/v1/tenants/{tenant_id}/tables/{table_id}/versions",
+            get(list_table_versions),
+        )
 }
 
 fn staging_key(scope: &TenantScope, s: &UploadSession, n: i32) -> ApiResult<ObjectKey> {
@@ -122,6 +126,10 @@ pub struct CreateUpload {
     pub file_name: String,
     /// Exact size in bytes; the assembled upload must match it.
     pub size: i64,
+    /// Append the file to this table of the project as a new version
+    /// (US-6.7) instead of creating a table of its own.
+    #[serde(default)]
+    pub append_to_table_id: Option<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -155,13 +163,14 @@ pub async fn create_upload(
     let project = ProjectId(project_id);
     s.db.get_project(&scope, project).await?;
     let session =
-        s.db.create_upload_session(
+        s.db.create_upload_session_for(
             &scope,
             project,
             &b.file_name,
             &sanitize_file_name(&b.file_name),
             b.size,
             24,
+            b.append_to_table_id,
         )
         .await?;
     Ok((
@@ -368,4 +377,17 @@ pub async fn list_tables(
         s.db.list_dataset_tables(&scope, ProjectId(project_id))
             .await?,
     ))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/tables/{table_id}/versions", tag = "tables",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("table_id" = Uuid, Path, description = "Dataset table id")),
+    responses((status = 200, description = "Versions (Iceberg snapshots), newest first", body = [rdl_db::DatasetTableVersion]), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn list_table_versions(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, table_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Vec<rdl_db::DatasetTableVersion>>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    s.db.get_dataset_table(&scope, table_id).await?;
+    Ok(Json(s.db.list_table_versions(&scope, table_id).await?))
 }

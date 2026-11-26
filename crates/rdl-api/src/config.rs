@@ -158,6 +158,8 @@ pub struct Settings {
     pub query: QuerySettings,
     /// AI copilot model provider (M4). `RDL_AI__PROVIDER=disabled|anthropic|openai_compatible`.
     pub ai: rdl_ai::AiSettings,
+    /// Statistics engine (M5, TD-028). `RDL_STATS__ENABLED`, `RDL_STATS__PYTHON`, …
+    pub stats: rdl_stats::StatsSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
@@ -272,6 +274,8 @@ struct Raw {
     lake: rdl_lake::LakeSettings,
     query: QuerySettings,
     ai: rdl_ai::AiSettings,
+    #[serde(default)]
+    stats: rdl_stats::StatsSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -335,6 +339,7 @@ impl Settings {
             lake: r.lake,
             query: r.query,
             ai: r.ai,
+            stats: r.stats,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -462,6 +467,7 @@ mod tests {
             },
             lake: Default::default(),
             ai: Default::default(),
+            stats: Default::default(),
             query: Default::default(),
             log_json: false,
             otel_enabled: false,

@@ -1,0 +1,15 @@
+[project]
+name = "rdl-stats"
+version = "0.1.0"
+description = "Allow-listed, deterministic statistical analyses for the Research Intelligence Lakehouse (TD-028)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["rdl_stats"]

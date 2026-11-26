@@ -66,8 +66,20 @@ jobs:
             "storage-profile": {"type": "s3", "bucket": "rdl-test", "region": "us-east-1",
               "endpoint": "http://127.0.0.1:9000", "flavor": "s3-compat", "path-style-access": true, "sts-enabled": true},
             "delete-profile": {"type": "hard"}}'
+      # M5 / TD-028: the statistics engine at its pinned versions; its own
+      # tests check results against published reference values.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Statistics engine tests
+        run: |
+          python -m venv /tmp/statsenv
+          /tmp/statsenv/bin/pip install -q -r services/stats/requirements.lock pytest ./services/stats
+          cd services/stats && /tmp/statsenv/bin/python -m pytest -q
+          /tmp/statsenv/bin/pip install -q pip-audit && /tmp/statsenv/bin/pip-audit -r requirements.lock
       - run: cargo test --workspace --locked
         env:
+          RDL_TEST_STATS_PYTHON: /tmp/statsenv/bin/python
           RDL_LAKE_TEST_REST_URI: http://127.0.0.1:8181/catalog
           RDL_LAKE_TEST_WAREHOUSE: rdl
           RDL_LAKE_TEST_TABLE_ROOT: s3://rdl-test
@@ -147,7 +159,7 @@ jobs:
         run: |
           cp .env.example .env
           docker compose -f deploy/dev/compose.yaml --env-file .env up -d --build --wait --wait-timeout 420 \
-            postgres rustfs clamav lakekeeper api worker
+            postgres rustfs clamav lakekeeper api worker stats-worker
       - name: Smoke test
         run: python3 deploy/dev/smoke_test.py
       - name: RustFS image version

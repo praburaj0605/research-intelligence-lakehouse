@@ -7,3 +7,8 @@ dist/
 .DS_Store
 /deploy/dev/data/
 __pycache__/
+
+# Python build artefacts (services/stats)
+*.egg-info/
+/services/*/build/
+.pytest_cache/

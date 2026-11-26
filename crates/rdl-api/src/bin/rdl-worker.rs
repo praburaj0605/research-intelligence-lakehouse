@@ -19,6 +19,22 @@ async fn main() -> anyhow::Result<()> {
         uuid::Uuid::now_v7().simple()
     );
     let mut worker = Worker::new(db.clone(), WorkerConfig::new(id.clone()));
+    // M5: the statistics engine container runs `stats.run` jobs only.
+    if settings.stats.dedicated {
+        let lake =
+            settings.lake.connect().await?.ok_or_else(|| {
+                anyhow::anyhow!("statistical runs need the lake (RDL_LAKE__CATALOG)")
+            })?;
+        rdl_stats::register(
+            &mut worker,
+            storage,
+            lake,
+            settings.stats.clone(),
+            settings.query.job_limits(),
+        );
+        tracing::info!(worker = %id, python = %settings.stats.python, "rdl-worker started (statistics only)");
+        return run(worker).await;
+    }
     let scanner = settings.scanner.build()?;
     // KI-017: close abandoned uploads every 15 minutes.
     {
@@ -76,6 +92,10 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     tracing::info!(worker = %id, "rdl-worker started");
+    run(worker).await
+}
+
+async fn run(worker: Worker) -> anyhow::Result<()> {
     let (tx, rx) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
         let _ = tokio::signal::ctrl_c().await;

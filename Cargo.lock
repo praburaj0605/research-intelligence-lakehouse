@@ -4853,6 +4853,7 @@ dependencies = [
  "rdl-ingest",
  "rdl-jobs",
  "rdl-lake",
+ "rdl-stats",
  "rdl-storage",
  "reqwest 0.13.5",
  "serde",
@@ -4962,6 +4963,28 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "rdl-stats"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "hex",
+ "rdl-core",
+ "rdl-db",
+ "rdl-ingest",
+ "rdl-jobs",
+ "rdl-lake",
+ "rdl-storage",
+ "serde",
+ "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",

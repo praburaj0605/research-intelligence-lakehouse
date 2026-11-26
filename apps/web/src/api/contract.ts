@@ -16,6 +16,7 @@ import type {
   AiPolicy,
   AiRun,
   AiStep,
+  StatsRun,
   ResultPage,
   ExplainResponse,
   Job,
@@ -57,6 +58,9 @@ export type ContractChecks = [
   Assert<Satisfies<Omit<S["AiRun"], "status" | "plan" | "answer">, Omit<AiRun, "status" | "plan" | "answer">>>,
   Assert<Satisfies<S["AiStep"], AiStep>>,
   Assert<Satisfies<AiPolicy, S["AiPolicy"]>>,
+  // The result is engine-shaped JSON parsed leniently; analysis/status are narrowed to their CHECK values.
+  Assert<Satisfies<Omit<S["StatsRun"], "analysis" | "status" | "params" | "result" | "engine">, Omit<StatsRun, "analysis" | "status" | "params" | "result" | "engine">>>,
+  Assert<Satisfies<Parameters<ApiClient["createStatsRun"]>[2], Omit<S["CreateStatsRun"], "params"> & { params: object }>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

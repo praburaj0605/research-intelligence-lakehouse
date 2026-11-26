@@ -290,3 +290,82 @@ export const AiStep = z.object({
   created_at: z.string(),
 });
 export type AiStep = z.infer<typeof AiStep>;
+
+const num = z.number().nullable().catch(null);
+export const StatsAssumption = z.object({
+  name: z.string(),
+  test: z.string().nullable().catch(null),
+  statistic: num,
+  p_value: num,
+  passed: z.boolean().nullable().catch(null),
+  note: z.string().nullable().catch(null),
+});
+export type StatsAssumption = z.infer<typeof StatsAssumption>;
+
+export const StatsTable = z.object({
+  name: z.string(),
+  columns: z.array(z.string()),
+  rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+});
+export type StatsTable = z.infer<typeof StatsTable>;
+
+/** Engine figures: drawn by kind; unknown kinds are skipped. */
+export const StatsFigure = z.union([
+  z.object({ kind: z.literal("histogram"), title: z.string(), data: z.object({ edges: z.array(num), counts: z.array(z.number()) }) }),
+  z.object({ kind: z.literal("bar"), title: z.string(), data: z.object({ labels: z.array(z.string()), counts: z.array(z.number()) }) }),
+  z.object({
+    kind: z.literal("scatter"), title: z.string(), x: z.string(), y: z.string(),
+    data: z.object({ x: z.array(num), y: z.array(num), sampled: z.boolean().catch(false) }),
+  }),
+  z.object({
+    kind: z.literal("box"), title: z.string(),
+    data: z.array(z.object({ label: z.union([z.string(), z.number(), z.boolean(), z.null()]), n: z.number(), q1: num, median: num, q3: num, whisker_low: num, whisker_high: num })),
+  }),
+  z.object({ kind: z.string() }).passthrough(),
+]);
+export type StatsFigure = z.infer<typeof StatsFigure>;
+
+export const StatsResult = z.object({
+  analysis: z.string(),
+  method: z.string(),
+  n: z.number(),
+  statistic: z.object({ name: z.string(), value: num, df: z.union([z.number(), z.array(z.number()), z.null()]).catch(null) }).nullable().catch(null),
+  p_value: num,
+  effect_size: z.object({ name: z.string(), value: num, ci: z.array(num).nullable().catch(null), interpretation: z.string().nullable().catch(null) }).nullable().catch(null),
+  ci: z.object({ name: z.string(), estimate: num, level: z.number(), low: num, high: num }).optional().catch(undefined),
+  assumptions: z.array(StatsAssumption).catch([]),
+  alternatives: z.array(z.object({ method: z.string(), statistic: z.object({ name: z.string(), value: num }), p_value: num })).catch([]),
+  warnings: z.array(z.string()).catch([]),
+  tables: z.array(StatsTable).catch([]),
+  figures: z.array(StatsFigure).catch([]),
+  summary: z.string().catch(""),
+});
+export type StatsResult = z.infer<typeof StatsResult>;
+
+export const StatsRun = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  actor_id: z.string().uuid(),
+  analysis: z.enum(["describe", "correlation", "ttest", "chisquare", "anova", "regression"]),
+  params: z.record(z.string(), z.unknown()),
+  table_alias: z.string(),
+  sql_text: z.string(),
+  sql_sha256: z.string(),
+  pins: z.record(z.string(), z.string()),
+  snapshots: z.record(z.string(), z.string()).nullable(),
+  seed: z.number(),
+  rerun_of: z.string().uuid().nullable(),
+  status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
+  error_code: z.string().nullable(),
+  error_message: z.string().nullable(),
+  input_rows: z.number().nullable(),
+  result: StatsResult.nullable(),
+  engine: z.record(z.string(), z.string()).nullable(),
+  output_sha256: z.string().nullable(),
+  elapsed_ms: z.number().nullable(),
+  job_id: z.string().uuid().nullable(),
+  created_at: z.string(),
+  finished_at: z.string().nullable(),
+});
+export type StatsRun = z.infer<typeof StatsRun>;
+export type StatsAnalysis = StatsRun["analysis"];

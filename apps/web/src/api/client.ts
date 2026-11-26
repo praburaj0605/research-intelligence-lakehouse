@@ -12,6 +12,7 @@ import {
   AiPolicy,
   AiRun,
   AiStep,
+  StatsRun,
   ResultPage,
   ExplainResponse,
   Me,
@@ -46,6 +47,15 @@ export interface ApiClient {
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
+  createStatsRun(
+    tenantId: string,
+    projectId: string,
+    body: { analysis: StatsRun["analysis"]; table: string; params: Record<string, unknown>; snapshot_id?: string },
+  ): Promise<StatsRun>;
+  listStatsRuns(tenantId: string, projectId: string): Promise<StatsRun[]>;
+  getStatsRun(tenantId: string, runId: string): Promise<StatsRun>;
+  rerunStatsRun(tenantId: string, runId: string, data: "pinned" | "latest"): Promise<StatsRun>;
+  downloadStatsFile(tenantId: string, runId: string, file: "input.csv" | "code"): Promise<Blob>;
   setAiPolicy(tenantId: string, policy: AiPolicy): Promise<AiPolicy>;
   askCopilot(tenantId: string, projectId: string, question: string): Promise<AiRun>;
   listCopilotRuns(tenantId: string, projectId: string): Promise<AiRun[]>;
@@ -115,6 +125,25 @@ export function createApiClient(
     getFile: (t, f) => request(DatasetFile, `/v1/tenants/${t}/files/${f}`),
     getProfile: (t, f) => request(DatasetProfile, `/v1/tenants/${t}/files/${f}/profile`),
     getFileTable: (t, f) => request(DatasetTable, `/v1/tenants/${t}/files/${f}/table`),
+    createStatsRun: (t, p, body) =>
+      request(StatsRun, `/v1/tenants/${t}/projects/${p}/stats-runs`, { method: "POST", body: JSON.stringify(body) }),
+    listStatsRuns: (t, p) => request(z.array(StatsRun), `/v1/tenants/${t}/projects/${p}/stats-runs`),
+    getStatsRun: (t, r) => request(StatsRun, `/v1/tenants/${t}/stats-runs/${r}`),
+    rerunStatsRun: (t, r, data) =>
+      request(StatsRun, `/v1/tenants/${t}/stats-runs/${r}/rerun`, { method: "POST", body: JSON.stringify({ data }) }),
+    async downloadStatsFile(t, r, file) {
+      const token = getToken();
+      const res = await fetchImpl(`${baseUrl}/v1/tenants/${t}/stats-runs/${r}/${file}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const parsed = ApiErrorBody.safeParse(await res.json().catch(() => null));
+        throw parsed.success
+          ? new ApiError(res.status, parsed.data.error.code, parsed.data.error.message)
+          : new ApiError(res.status, "download_failed", "Could not download the file.");
+      }
+      return res.blob();
+    },
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
     setAiPolicy: (t, policy) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`, { method: "PUT", body: JSON.stringify(policy) }),
     askCopilot: (t, p, question) =>

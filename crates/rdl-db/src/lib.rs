@@ -13,6 +13,7 @@ pub mod query_runs;
 pub mod quotas;
 mod repo;
 mod security;
+pub mod stats_runs;
 pub mod tables;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -25,6 +26,7 @@ pub use models::*;
 pub use profiles::{DatasetProfile, NewProfile};
 pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use quotas::TenantQuotas;
+pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
 pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,
     TableMetadataUpdate,

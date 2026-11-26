@@ -12,6 +12,7 @@ rdl-jobs.workspace = true
 rdl-ingest = { path = "../rdl-ingest" }
 rdl-lake.workspace = true
 rdl-ai.workspace = true
+rdl-stats.workspace = true
 tempfile = "3.27.0"
 sha2 = "0.11.1"
 hex = "0.4.3"

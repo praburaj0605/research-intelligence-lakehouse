@@ -171,6 +171,27 @@ def main():
     st, page = call("GET", f"/v1/tenants/{tid}/query-runs/{run['id']}/results?limit=1", tok)
     check(st == 200 and page.get("rows") and page["rows"][0][1] == 91.5, f"stored result paged back (status={st})")
 
+    # M5: a statistical run on the statistics worker, then a pinned rerun
+    # that must reproduce the result exactly (same output hash).
+    def stats_wait(rid):
+        deadline = time.time() + 180
+        while time.time() < deadline:
+            st, r = call("GET", f"/v1/tenants/{tid}/stats-runs/{rid}", tok)
+            if r.get("status") in ("succeeded", "failed", "cancelled"):
+                return r
+            time.sleep(1)
+        return r
+    st, sr = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/stats-runs", tok,
+                  {"analysis": "correlation", "table": tbl["alias"], "params": {"x": "student_id", "y": "score", "method": "pearson"}})
+    check(st == 202, f"statistical run queued (status={st}, body={sr})")
+    sr = stats_wait(sr["id"])
+    check(sr.get("status") == "succeeded" and sr["result"]["n"] == 3,
+          f"statistics worker ran the analysis (status={sr.get('status')}, error={sr.get('error_message')})")
+    check(sr["engine"]["engine_version"] == "1" and len(sr["output_sha256"]) == 64, f"engine versions and output hash recorded ({sr['engine']})")
+    st, rr = call("POST", f"/v1/tenants/{tid}/stats-runs/{sr['id']}/rerun", tok, {"data": "pinned"})
+    rr = stats_wait(rr["id"])
+    check(rr.get("output_sha256") == sr["output_sha256"], "pinned rerun reproduces the result exactly")
+
     # KI-016: the EICAR test file must be rejected by the malware scan. Built
     # reversed at run time so this script never trips antivirus on its own.
     eicar = r"*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP\4[PA@%P!O5X"[::-1].encode()

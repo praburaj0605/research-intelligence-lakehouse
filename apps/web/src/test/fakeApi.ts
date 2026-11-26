@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 export const T1 = "11111111-1111-4111-8111-111111111111";
 export const T2 = "33333333-3333-4333-8333-333333333333";
@@ -18,6 +18,8 @@ export interface FakeExtras {
   aiRuns: AiRun[];
   aiSteps: Map<string, AiStep[]>;
   approvals: { id: string; sql?: string }[];
+  statsRuns: StatsRun[];
+  downloads: string[];
   runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
   putCalls: number;
@@ -62,6 +64,8 @@ export function fakeApi(
     aiRuns: [] as AiRun[],
     aiSteps: new Map<string, AiStep[]>(),
     approvals: [] as { id: string; sql?: string }[],
+    statsRuns: [] as StatsRun[],
+    downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
     putCalls: 0,
@@ -161,6 +165,37 @@ export function fakeApi(
       const page = extras.runPages.get(id);
       if (!page) throw new ApiError(409, "conflict", "Resource has no result.");
       return { ...page, offset };
+    },
+    createStatsRun: async (_t: string, p: string, body: { analysis: StatsRun["analysis"]; table: string; params: Record<string, unknown>; snapshot_id?: string }) => {
+      if (!body.params.value && body.analysis === "ttest") throw new ApiError(422, "invalid", "value is required.");
+      const now = new Date().toISOString();
+      const run: StatsRun = {
+        id: crypto.randomUUID(), project_id: p, actor_id: "u1", analysis: body.analysis, params: body.params, table_alias: body.table,
+        sql_text: `SELECT * FROM "${body.table}"`, sql_sha256: "0".repeat(64), pins: body.snapshot_id ? { [body.table]: body.snapshot_id } : {},
+        snapshots: null, seed: 0, rerun_of: null, status: "queued", error_code: null, error_message: null, input_rows: null, result: null,
+        engine: null, output_sha256: null, elapsed_ms: null, job_id: crypto.randomUUID(), created_at: now, finished_at: null,
+      };
+      extras.statsRuns.unshift(run);
+      return structuredClone(run);
+    },
+    listStatsRuns: async (_t: string, p: string) => extras.statsRuns.filter((r) => r.project_id === p).map((r) => structuredClone(r)),
+    getStatsRun: async (_t: string, id: string) => {
+      const r = extras.statsRuns.find((x) => x.id === id);
+      if (!r) throw new ApiError(404, "not_found", "Resource not found.");
+      return structuredClone(r);
+    },
+    rerunStatsRun: async (_t: string, id: string, data: "pinned" | "latest") => {
+      const o = extras.statsRuns.find((x) => x.id === id)!;
+      const run: StatsRun = {
+        ...structuredClone(o), id: crypto.randomUUID(), rerun_of: o.id, pins: data === "pinned" ? { ...(o.snapshots ?? {}) } : {},
+        status: "queued", result: null, output_sha256: null, snapshots: null, input_rows: null, created_at: new Date().toISOString(),
+      };
+      extras.statsRuns.unshift(run);
+      return structuredClone(run);
+    },
+    downloadStatsFile: async (_t: string, id: string, file: "input.csv" | "code") => {
+      extras.downloads.push(`${id}/${file}`);
+      return new Blob([file === "code" ? "print(1)\n" : "a\n1\n"]);
     },
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {

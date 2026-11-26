@@ -106,6 +106,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
+      target: api
     depends_on:
       postgres: { condition: service_healthy }
       rustfs-init: { condition: service_completed_successfully }
@@ -130,12 +131,15 @@ services:
       RDL_LAKE__URI: http://lakekeeper:8181/catalog
       RDL_LAKE__WAREHOUSE: rdl
       RDL_LAKE__TABLE_ROOT: s3://rdl-dev
+      # M5: statistical runs are accepted; the stats-worker runs them (TD-028).
+      RDL_STATS__ENABLED: "true"
     ports: ["8080:8080"]
 
   worker:
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
+      target: api
     entrypoint: ["/usr/local/bin/rdl-worker"]
     depends_on:
       api: { condition: service_started }
@@ -147,6 +151,28 @@ services:
       RDL_RUN_MIGRATIONS: "false"
       RDL_SCANNER__MODE: clamd
       RDL_SCANNER__CLAMD_ADDR: clamav:3310
+
+  # M5: statistics engine worker (statistics-only rdl-worker + pinned Python engine).
+  stats-worker:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/api.Dockerfile
+      target: stats
+    depends_on:
+      api: { condition: service_started }
+      lakekeeper-init: { condition: service_completed_successfully }
+    environment:
+      <<: *rdl-env
+      RDL_DATABASE_URL: postgres://rdl_ingest:rdl_ingest_dev@postgres:5432/rdl
+      RDL_RUN_MIGRATIONS: "false"
+      RDL_STATS__DEDICATED: "true"
+      RDL_STATS__PYTHON: /usr/local/bin/python3
+      RDL_STATS__MAX_MEMORY_MB: "1024"
+    # Bounds for the whole container (the engine also limits itself).
+    mem_limit: 2g
+    cpus: 2
+    read_only: true
+    tmpfs: ["/tmp"]
 
 volumes:
   pgdata:

@@ -15,7 +15,6 @@ rdl-storage = { path = "../rdl-storage" }
 tempfile = "3.27.0"
 iceberg = "=0.11.0"
 iceberg-catalog-rest = "=0.11.0"
-iceberg-catalog-sql = { version = "=0.11.0", optional = true }
 iceberg-storage-opendal = { version = "=0.11.0", features = ["opendal-s3"] }
 arrow = { version = "58.4.2", default-features = false, features = ["prettyprint"] }
 parquet = { version = "58.4.2", default-features = false, features = ["arrow", "async", "zstd"] }
@@ -26,10 +25,6 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
-
-[features]
-# SQL catalog fallback (TD-019); off by default to keep sqlx 0.8 out of builds.
-sql-catalog = ["dep:iceberg-catalog-sql"]
 
 [dev-dependencies]
 rdl-db = { path = "../rdl-db", features = ["testing"] }

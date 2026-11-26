@@ -35,15 +35,6 @@ pub enum LakeSettings {
         #[serde(default)]
         oauth2_server_uri: Option<String>,
     },
-    /// iceberg-rust SQL catalog (fallback, TD-019). Needs feature `sql-catalog`.
-    Sql {
-        uri: String,
-        /// Warehouse URL (`file://…` or `s3://…`).
-        warehouse: String,
-        /// Extra FileIO properties (e.g. `s3.endpoint`).
-        #[serde(default)]
-        props: HashMap<String, String>,
-    },
 }
 
 impl std::fmt::Debug for LakeSettings {
@@ -65,13 +56,6 @@ impl std::fmt::Debug for LakeSettings {
                 .field("table_root", table_root)
                 .field("token", &token.as_ref().map(|_| "<redacted>"))
                 .field("credential", &credential.as_ref().map(|_| "<redacted>"))
-                .finish_non_exhaustive(),
-            Self::Sql {
-                uri: _, warehouse, ..
-            } => f
-                .debug_struct("Sql")
-                .field("uri", &"<redacted>")
-                .field("warehouse", warehouse)
                 .finish_non_exhaustive(),
         }
     }
@@ -139,36 +123,6 @@ impl LakeSettings {
                     .await?;
                 Ok(Some(Lake::new(Arc::new(catalog), table_root.clone())))
             }
-            #[cfg(feature = "sql-catalog")]
-            Self::Sql {
-                uri,
-                warehouse,
-                props,
-            } => {
-                let mut p = props.clone();
-                p.insert("uri".into(), uri.clone());
-                p.insert("warehouse".into(), warehouse.clone());
-                p.insert(
-                    "sql.bind-style".into(),
-                    iceberg_catalog_sql::SqlBindStyle::DollarNumeric.to_string(),
-                );
-                let factory = if warehouse.starts_with("s3://") {
-                    OpenDalStorageFactory::S3 {
-                        customized_credential_load: None,
-                    }
-                } else {
-                    OpenDalStorageFactory::Fs
-                };
-                let catalog = iceberg_catalog_sql::SqlCatalogBuilder::default()
-                    .with_storage_factory(Arc::new(factory))
-                    .load("rdl", p)
-                    .await?;
-                Ok(Some(Lake::new(Arc::new(catalog), Some(warehouse.clone()))))
-            }
-            #[cfg(not(feature = "sql-catalog"))]
-            Self::Sql { .. } => Err(LakeError::Config(
-                "the SQL catalog needs rdl-lake's `sql-catalog` feature".into(),
-            )),
         }
     }
 }

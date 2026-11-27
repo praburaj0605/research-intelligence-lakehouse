@@ -28,7 +28,8 @@ cd apps/web && pnpm install && pnpm dev                                # http://
 Runs the whole stack in containers, with Keycloak (test realm `rdl`) for sign-in instead of a pasted token:
 ```bash
 cp .env.example .env    # then change the passwords in it
-docker compose -f deploy/dev/compose.yaml -f deploy/dev/compose.sso.yaml --env-file .env up -d --build
+docker compose build api   # first time only: the heavy Rust compile, built alone (set RDL_BUILD_JOBS=3 on 8 GB Docker)
+docker compose up -d       # builds the rest from cache and starts everything
 ```
 Open http://localhost:8081 and sign in as `alice` / `alice-test-password` (also `bob` and `mallory`; these test users exist only in the local realm). Keycloak's own console is http://localhost:8180 (`admin` / `KEYCLOAK_ADMIN_PASSWORD` from `.env`).
 

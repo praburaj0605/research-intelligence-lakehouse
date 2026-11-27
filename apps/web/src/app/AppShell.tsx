@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/client";
 import { Alert, Button, Loading } from "../design-system/components";
@@ -36,6 +36,7 @@ export function AppShell({ onSignOut }: { onSignOut?: () => void }) {
 const NAV: [string, string, IconName][] = [
   ["/projects", "Projects", "projects"],
   ["/search", "Find datasets", "search"],
+  ["/members", "Members", "members"],
   ["/audit", "Audit log", "audit"],
   ["/settings", "Settings", "settings"],
 ];
@@ -62,7 +63,7 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
         {me.tenants.length > 1 && (
           <>
             <label htmlFor="tenant-switch" className="visually-hidden">
-              Tenant
+              Organisation
             </label>
             <select id="tenant-switch" className="select" value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
               {me.tenants.map((t) => (
@@ -73,6 +74,9 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
             </select>
           </>
         )}
+        <Link to="/organisations/new" className="btn btn-secondary btn-icon" aria-label="New organisation" title="New organisation">
+          <Icon name="plus" />
+        </Link>
         <ThemeSwitch />
         {onSignOut && <Button onClick={onSignOut}>Sign out</Button>}
       </div>

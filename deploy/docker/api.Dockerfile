@@ -19,14 +19,20 @@ COPY crates ./crates
 # Optional cap on parallel compiler jobs for machines with little memory (e.g. Docker Desktop
 # with 8 GB): unset uses every core.
 ARG RDL_BUILD_JOBS
-RUN cargo build --release --locked ${RDL_BUILD_JOBS:+--jobs "$RDL_BUILD_JOBS"} -p rdl-api --bin rdl-api --bin rdl-worker
+# Cache mounts keep downloaded crates and compiled dependencies between builds (KI-037): after
+# the first build, a code change recompiles only this workspace's crates. The cache never
+# reaches an image; the binaries are copied out to /out.
+RUN --mount=type=cache,id=rdl-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=rdl-cargo-target,target=/src/target,sharing=locked \
+    cargo build --release --locked ${RDL_BUILD_JOBS:+--jobs "$RDL_BUILD_JOBS"} -p rdl-api --bin rdl-api --bin rdl-worker \
+ && mkdir -p /out && cp target/release/rdl-api target/release/rdl-worker /out/
 
 # --- API and general worker -------------------------------------------------
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS api-rootfs
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=build /src/target/release/rdl-api /src/target/release/rdl-worker /rootfs/usr/local/bin/
+COPY --from=build /out/rdl-api /out/rdl-worker /rootfs/usr/local/bin/
 COPY deploy/docker/assemble-rootfs.sh /opt/assemble-rootfs.sh
 RUN sh /opt/assemble-rootfs.sh /rootfs /rootfs/usr/local/bin/rdl-api /rootfs/usr/local/bin/rdl-worker
 
@@ -52,7 +58,7 @@ RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /opt/rdl-
            /usr/local/lib/python3.13/turtledemo /usr/local/bin/idle3* /usr/local/bin/pydoc3* /usr/local/bin/pip* \
  && rm -rf /usr/local/lib/python3.13/test /usr/local/lib/python3.13/idlelib \
  && python3 -I -c "import numpy, scipy, statsmodels, pyarrow, rdl_stats"
-COPY --from=build /src/target/release/rdl-worker /usr/local/bin/rdl-worker
+COPY --from=build /out/rdl-worker /usr/local/bin/rdl-worker
 COPY deploy/docker/assemble-rootfs.sh /opt/assemble-rootfs.sh
 RUN mkdir -p /rootfs/usr/local \
  && cp -a /usr/local/bin /usr/local/lib /rootfs/usr/local/ \

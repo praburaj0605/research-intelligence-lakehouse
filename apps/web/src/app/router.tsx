@@ -16,6 +16,10 @@ const ReportsPage = lazy(() => import("../features/reports/ReportsPage").then((m
 const ReportEditorPage = lazy(() => import("../features/reports/ReportEditorPage").then((m) => ({ default: m.ReportEditorPage })));
 const SettingsPage = lazy(() => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const SearchPage = lazy(() => import("../features/search/SearchPage").then((m) => ({ default: m.SearchPage })));
+const MembersPage = lazy(() => import("../features/members/MembersPage").then((m) => ({ default: m.MembersPage })));
+const NewOrganisationPage = lazy(() =>
+  import("../features/members/NewOrganisationPage").then((m) => ({ default: m.NewOrganisationPage })),
+);
 const AuditPage = lazy(() => import("../features/audit/AuditPage").then((m) => ({ default: m.AuditPage })));
 
 function Page({ children }: { children: ReactNode }) {
@@ -59,6 +63,8 @@ export function AppRouter({ onSignOut }: { onSignOut?: () => void }) {
             { path: "projects/:projectId/reports/:reportId", element: <Page><ReportEditorPage /></Page> },
             { path: "search", element: <Page><SearchPage /></Page> },
             { path: "settings", element: <Page><SettingsPage /></Page> },
+            { path: "members", element: <Page><MembersPage /></Page> },
+            { path: "organisations/new", element: <Page><NewOrganisationPage /></Page> },
             { path: "audit", element: <Page><AuditPage /></Page> },
             { path: "*", element: <NotFound /> },
           ],

@@ -23,6 +23,7 @@ pub mod sso;
 pub mod stats_runs;
 pub mod suggestions;
 pub mod tables;
+pub mod tenant_members;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod uploads;
@@ -47,6 +48,7 @@ pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,
     SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,
 };
+pub use tenant_members::{PendingInvitation, TenantMember, TenantMembers};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 
 use rdl_core::{TenantScope, UserId};

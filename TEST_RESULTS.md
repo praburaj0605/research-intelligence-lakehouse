@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 6, 2026-11-28: organisations and members (TD-050)
+| Check | How | Result |
+|---|---|---|
+| API | `tests/tenant_members.rs`: admin-only list (403 member, 404 outsider); members and invitations listed; role change validated (platform_admin, unknown, empty → 422; stranger → 404); last admin can be neither demoted nor removed (409); a second admin lets the first step down; removed member loses access; withdrawn invitation cannot be accepted and a second withdraw is 404; audit has the three actions and no email | pass |
+| Fault caught (API) | allow demoting the last admin | fails its test |
+| Web | `members.test.tsx`: personal workspace message; non-admin message; create organisation → switched, creator Admin; invite → withdraw; last-admin refusal shown and role restored; role change; removal only after confirmation | pass; 88 web tests |
+| Faults caught (web) | admin controls shown to a non-admin; removal without confirmation | each fails its test |
+| OpenAPI | contract and web types regenerated; unique operation names | pass |
+
 ## Session 5, 2026-11-27: local stack on Docker Desktop (Windows)
 | Check | Result |
 |---|---|

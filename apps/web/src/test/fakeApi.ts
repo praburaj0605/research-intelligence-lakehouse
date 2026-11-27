@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -35,6 +35,8 @@ export interface FakeExtras {
   quotas: TenantQuotas;
   sso: SsoMapping;
   branding: Branding;
+  /** Organisation members per tenant (TD-050). */
+  orgMembers: Map<string, TenantMembers>;
   settingsForbidden: boolean;
   features: Features;
   downloads: string[];
@@ -61,6 +63,16 @@ export function fakeApi(
     ],
   };
   const workspaces: Workspace[] = [{ id: W1, tenant_id: T1, name: "Personal" }];
+  // Organisation members (TD-050), per tenant; same rules as the API.
+  const self = { user_id: T1, email: "alice@uni.example", display_name: "Alice", source: "manual" as const, joined_at: "2026-11-01T09:00:00Z" };
+  const orgMembers = new Map<string, TenantMembers>([[T1, { members: [{ ...self, role: "tenant_admin" }], invitations: [] }]]);
+  const membersOf = (t: string) => {
+    const mine = me.tenants.find((x) => x.id === t);
+    if (!mine) throw new ApiError(404, "not_found", "Not found.");
+    if (mine.role !== "tenant_admin") throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+    return orgMembers.get(t) ?? { members: [], invitations: [] };
+  };
+  const LAST_ADMIN = "An organisation needs at least one admin. Make someone else an admin first.";
   const projects: Project[] = [];
   const audit: AuditRecord[] = Array.from({ length: opts.auditEvents ?? 3 }, (_, i) => ({
     id: crypto.randomUUID(),
@@ -101,6 +113,7 @@ export function fakeApi(
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
     settingsForbidden: false,
     branding: { brand_color: null } as Branding,
+    orgMembers,
     features: { lakehouse: true, copilot: true, statistics: true } as Features,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
@@ -397,6 +410,42 @@ export function fakeApi(
       return structuredClone(m);
     },
     getBranding: async () => ({ ...extras.branding }),
+    createTenant: async (name: string) => {
+      const id = `00000000-0000-4000-8000-${String(1000 + me.tenants.length).padStart(12, "0")}`;
+      me.tenants = [...me.tenants, { id, kind: "organization", name, role: "tenant_admin" }];
+      orgMembers.set(id, { members: [{ ...self, role: "tenant_admin" }], invitations: [] });
+      return { id, kind: "organization" as const, name };
+    },
+    listTenantMembers: async (t: string) => structuredClone(membersOf(t)),
+    inviteMember: async (t: string, email: string, role: TenantRole) => {
+      const m = membersOf(t);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new ApiError(422, "invalid", "invalid input: email");
+      const e = email.trim().toLowerCase();
+      m.invitations = [...m.invitations.filter((i) => i.email !== e), { email: e, role, invited_at: "2026-11-28T00:00:00Z", expires_at: "2026-12-12T00:00:00Z" }];
+      orgMembers.set(t, m);
+    },
+    setTenantMemberRole: async (t: string, u: string, role: TenantRole) => {
+      const m = membersOf(t);
+      const target = m.members.find((x) => x.user_id === u);
+      if (!target) throw new ApiError(404, "not_found", "Not found.");
+      const admins = m.members.filter((x) => x.role === "tenant_admin").length;
+      if (target.role === "tenant_admin" && role !== "tenant_admin" && admins <= 1) throw new ApiError(409, "conflict", LAST_ADMIN);
+      target.role = role;
+      if (u === me.user_id) me.tenants = me.tenants.map((x) => (x.id === t ? { ...x, role } : x));
+    },
+    removeTenantMember: async (t: string, u: string) => {
+      const m = membersOf(t);
+      const target = m.members.find((x) => x.user_id === u);
+      if (!target) throw new ApiError(404, "not_found", "Not found.");
+      if (target.role === "tenant_admin" && m.members.filter((x) => x.role === "tenant_admin").length <= 1) throw new ApiError(409, "conflict", LAST_ADMIN);
+      m.members = m.members.filter((x) => x.user_id !== u);
+    },
+    revokeInvitation: async (t: string, email: string) => {
+      const m = membersOf(t);
+      const before = m.invitations.length;
+      m.invitations = m.invitations.filter((i) => i.email !== email.trim().toLowerCase());
+      if (m.invitations.length === before) throw new ApiError(404, "not_found", "Not found.");
+    },
     setBranding: async (_t: string, b: Branding) => {
       if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
       if (b.brand_color !== null && !/^#[0-9a-f]{6}$/.test(b.brand_color)) throw new ApiError(422, "invalid", "brand_color must be a colour like #2b59c3");

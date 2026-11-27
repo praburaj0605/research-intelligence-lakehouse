@@ -21,6 +21,9 @@ import {
   Features,
   SsoMapping,
   Branding,
+  CreatedTenant,
+  TenantMembers,
+  type TenantRole,
   type Sensitivity,
   type ReportBlock,
   type ReportExport,
@@ -73,6 +76,12 @@ export interface ApiClient {
   getSso(tenantId: string): Promise<SsoMapping>;
   setSso(tenantId: string, m: SsoMapping): Promise<SsoMapping>;
   getBranding(tenantId: string): Promise<Branding>;
+  createTenant(name: string): Promise<CreatedTenant>;
+  listTenantMembers(tenantId: string): Promise<TenantMembers>;
+  inviteMember(tenantId: string, email: string, role: TenantRole): Promise<void>;
+  setTenantMemberRole(tenantId: string, userId: string, role: TenantRole): Promise<void>;
+  removeTenantMember(tenantId: string, userId: string): Promise<void>;
+  revokeInvitation(tenantId: string, email: string): Promise<void>;
   setBranding(tenantId: string, b: Branding): Promise<Branding>;
   archiveProject(tenantId: string, projectId: string): Promise<Project>;
   restoreProject(tenantId: string, projectId: string): Promise<Project>;
@@ -269,6 +278,21 @@ export function createApiClient(
     getSso: (t) => request(SsoMapping, `/v1/tenants/${t}/sso`),
     setSso: (t, m) => request(SsoMapping, `/v1/tenants/${t}/sso`, { method: "PUT", body: JSON.stringify(m) }),
     getBranding: (t) => request(Branding, `/v1/tenants/${t}/branding`),
+    createTenant: (name) => request(CreatedTenant, "/v1/tenants", { method: "POST", body: JSON.stringify({ name }) }),
+    listTenantMembers: (t) => request(TenantMembers, `/v1/tenants/${t}/members`),
+    inviteMember: async (t, email, role) => {
+      await request(z.unknown(), `/v1/tenants/${t}/members`, { method: "POST", body: JSON.stringify({ email, role }) });
+    },
+    setTenantMemberRole: async (t, u, role) => {
+      await request(z.unknown(), `/v1/tenants/${t}/members/${u}`, { method: "PUT", body: JSON.stringify({ role }) });
+    },
+    removeTenantMember: async (t, u) => {
+      await request(z.unknown(), `/v1/tenants/${t}/members/${u}`, { method: "DELETE" });
+    },
+    // The email goes in the body, never the URL.
+    revokeInvitation: async (t, email) => {
+      await request(z.unknown(), `/v1/tenants/${t}/invitations/revoke`, { method: "POST", body: JSON.stringify({ email }) });
+    },
     setBranding: (t, b) => request(Branding, `/v1/tenants/${t}/branding`, { method: "PUT", body: JSON.stringify(b) }),
     getFeatures: () => request(Features, "/v1/features"),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),

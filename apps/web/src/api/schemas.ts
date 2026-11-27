@@ -508,6 +508,28 @@ export type TenantQuotas = z.infer<typeof TenantQuotas>;
 
 export const SsoRole = z.enum(["tenant_admin", "workspace_owner", "project_owner", "researcher", "data_steward", "collaborator", "auditor", "read_only"]);
 export type SsoRole = z.infer<typeof SsoRole>;
+
+/** Organisation roles (TD-050); the same set an SSO mapping may grant (never platform_admin). */
+export const TenantRole = SsoRole;
+export type TenantRole = SsoRole;
+
+export const CreatedTenant = z.object({ id: z.string().uuid(), kind: z.enum(["personal", "organization"]), name: z.string() });
+export type CreatedTenant = z.infer<typeof CreatedTenant>;
+
+export const TenantMembers = z.object({
+  members: z.array(
+    z.object({
+      user_id: z.string().uuid(),
+      email: z.string().nullable(),
+      display_name: z.string().nullable(),
+      role: TenantRole,
+      source: z.enum(["manual", "invitation", "sso"]),
+      joined_at: z.string(),
+    }),
+  ),
+  invitations: z.array(z.object({ email: z.string(), role: TenantRole, invited_at: z.string(), expires_at: z.string() })),
+});
+export type TenantMembers = z.infer<typeof TenantMembers>;
 export const SsoMapping = z.object({
   enabled: z.boolean(),
   group_claim: z.string(),

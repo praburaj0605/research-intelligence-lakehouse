@@ -7,18 +7,10 @@ import type { AiPolicy, Branding, SsoMapping, SsoRole, TenantQuotas } from "../.
 import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
 import { AppearanceCard } from "../../theme/AppearanceCard";
 import { DEFAULT_BRAND } from "../../theme/themes";
+import { TENANT_ROLE_LABEL, TENANT_ROLES } from "../../api/roles";
 
-const ROLE_LABEL: Record<SsoRole, string> = {
-  tenant_admin: "Workspace admin",
-  workspace_owner: "Workspace owner",
-  project_owner: "Project owner",
-  researcher: "Researcher",
-  data_steward: "Data steward",
-  collaborator: "Collaborator",
-  auditor: "Auditor",
-  read_only: "Read only",
-};
-const ROLES = Object.keys(ROLE_LABEL) as SsoRole[];
+const ROLE_LABEL = TENANT_ROLE_LABEL;
+const ROLES = TENANT_ROLES;
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const optNumber = (v: string) => (v.trim() === "" ? null : Number(v));
 

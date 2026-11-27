@@ -361,6 +361,16 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-050: Organisations and members in the web app
+_2026-11-28_
+- **Gap.** The API could create organisations and send invitations, but nothing could list members, change a role, remove someone or withdraw an invitation, and the web app had no screen for any of it.
+- **API.** `GET /v1/tenants/{id}/members` returns members (email, name, role, source, joined) and pending invitations. `PUT` and `DELETE /v1/tenants/{id}/members/{user_id}` change a role or remove a member. `POST /v1/tenants/{id}/invitations/revoke` withdraws an invitation; the email travels in the body, not the URL. All of these need `membership.manage` (organisation admins). Non-members get 404.
+- **Safeguards.** An organisation always keeps at least one admin: the admin rows are locked, so two admins cannot demote each other at the same moment. `platform_admin` is never assignable. A withdrawn invitation stays as history, marked expired, and can no longer be accepted. Members from the SSO mapping are flagged, because sign-in may set their role again. The audit log records `membership.update`, `membership.remove` and `invitation.revoke` with ids and roles only, never an email.
+- **Web.** A header button ("New organisation", next to the switcher) opens a form. The creator becomes Admin and switches straight to the new organisation. A new **Members** page lets admins invite (email and role), change roles inline, remove a member after a confirmation step, and withdraw invitations. A personal workspace explains that it has no members and links to creating an organisation. Non-admins see their role and who can manage members. Role names are shared with Settings (`src/api/roles.ts`); `tenant_admin` is now called "Admin".
+- **Faster server rebuilds (KI-037).** BuildKit cache mounts keep downloaded crates and compiled dependencies between image builds. After one full build, a server code change recompiles only this workspace's crates.
+- **Local demo.** `scripts/seed-demo-org.ps1` creates "Demo University" on the local stack: alice is Admin, bob is a Researcher (he joins on sign-in), and mallory is invited as Read only but cannot join until his test account's email is verified.
+Accepted.
+
 ## TD-049: Docker build context allow-list
 _2026-11-27_
 - **Fault.** There was no `.dockerignore`, so every image build sent the entire repository folder to Docker. That included Rust build output (`target/`), `node_modules`, `dist` and any local `.env`. On a development copy this measured 11.5 GB across 45,919 files per build, and the dev stack runs four builds. On Windows, Docker Desktop copies that context from the host drive into its Linux VM, which is slow and memory-hungry. It was a major cause of a local bring-up that ran for over 30 minutes and froze the laptop. It also meant `web.Dockerfile`'s `COPY apps/web ./` copied the host's `node_modules` (Windows packages) over the Linux ones it had just installed, and that a local `.env` could end up in a build layer.

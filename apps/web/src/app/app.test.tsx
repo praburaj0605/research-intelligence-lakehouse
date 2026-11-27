@@ -33,7 +33,7 @@ describe("routing and shell", () => {
 
   it("switches tenant and keeps the choice for the tab", async () => {
     renderAt("/projects");
-    const select = await screen.findByLabelText("Tenant");
+    const select = await screen.findByLabelText("Organisation", { selector: "select" });
     await userEvent.selectOptions(select, "Learning Lab");
     expect(sessionStorage.getItem("rdl.tenant")).toBe("33333333-3333-4333-8333-333333333333");
   });

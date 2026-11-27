@@ -229,7 +229,7 @@ describe("switching themes in the app", () => {
   it("keeps the navigation named for screen readers with icons", async () => {
     open("/projects");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Projects", "Find datasets", "Audit log", "Settings"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Projects", "Find datasets", "Members", "Audit log", "Settings"]);
     expect(within(nav).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
   });
 });

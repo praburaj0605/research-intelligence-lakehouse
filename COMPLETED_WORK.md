@@ -1,5 +1,11 @@
 # Completed Work
 
+## Session 6, 2026-11-28
+### Organisations and members (TD-050)
+- API to list members and invitations, change roles, remove members and withdraw invitations, with an organisation always keeping an admin; audited without emails.
+- Web: "New organisation" from the header; Members page for admins; shared role names.
+- Server image build caches dependencies (KI-037); `scripts/seed-demo-org.ps1` for a local demo organisation.
+
 ## Session 5 (cont.), 2026-11-27
 ### Workspace brand and local sign-in (TD-048)
 - Brand colour is a workspace setting (admin-only, audited, row-level security); applied for every member; "Workspace settings" title kept.

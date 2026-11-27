@@ -8,15 +8,17 @@ _Last updated: 2026-11-27 (Session 5)_
 - ID-005 / US-3.5 project-level access (TD-030), commit 2e292d0.
 - US-10.1 sensitivity labels (TD-031), commit 3172ccc.
 - US-10.3 archive/restore/erasure/retention (TD-032), commit 7b9932c.
-- US-10.4 SSO role mapping (TD-033): migration 0021, sign-in sync, SSO API, Workspace settings page. Local: 163 Rust + 49 web tests.
+- US-10.4 SSO role mapping (TD-033): migration 0021, sign-in sync, SSO API, Workspace settings page.
+- US-1.2 / US-1.5 / US-10.5 deployment packaging (TD-034): Kustomize overlays, release workflow, file secrets, feature flags, web image, runbook. Fixed the CI role race (KI-030). Local: 165 Rust + 52 web tests.
 
 ## Next
-1. Confirm CI for the project-access commit.
-2. Copilot uses statistics tools: plan may propose an allow-listed analysis (parameters only), approved like SQL; the answer cites the statistical result as evidence (doc 03).
-3. M8 institutional items that need no external input: project export archive (US-10.3 rest), US-10.5 dedicated deployment packaging, US-1.2 staging/prod, US-1.5 flags/secrets (sensitivity labels, retention/erasure, policy), US-1.2/1.5; DG-7 threat model.
-4. KI-027 engine sandbox (separate UID and no network); KI-028 hash-pinned Python lock.
-5. US-1.2 staging/prod, US-1.5 flags/secrets, US-7.8 rerun button.
+1. Confirm CI for the deployment commit.
+2. Copilot uses statistics tools: the plan may propose an allow-listed analysis (parameters only), approved like SQL; the answer cites the statistical result (doc 03).
+3. Project export archive (US-10.3 rest); DG-7 threat model.
+4. KI-027 engine sandbox (separate UID, no network); KI-028 hash-pinned Python lock.
+5. US-7.8 rerun button; US-5.3–5.5.
 
 ## Needs the user
 - A model provider and API key for real copilot use and evaluation (`RDL_AI__PROVIDER`, `RDL_AI__API_KEY`, `RDL_AI__MODEL`).
 - M7 pilot users.
+- To deploy for real: a Kubernetes cluster, PostgreSQL, S3 storage, Lakekeeper, ClamAV and an OIDC IdP (see `deploy/k8s/README.md`).

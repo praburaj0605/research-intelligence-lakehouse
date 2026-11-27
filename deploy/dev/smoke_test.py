@@ -8,6 +8,7 @@ import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
 
 API = os.environ.get("API", "http://localhost:8080")
 S3 = os.environ.get("S3", "http://localhost:9000")
+WEB = os.environ.get("WEB", "http://localhost:8081")
 CATALOG = os.environ.get("CATALOG", "http://localhost:8181/catalog")
 
 
@@ -247,6 +248,18 @@ def main():
     check(st == 200 and spec["openapi"].startswith("3.1"), "OpenAPI contract served")
     wait_ready(S3 + "/", 60)
     print("PASS RustFS S3 endpoint reachable")
+
+    # US-1.2: the web image serves the app with its security headers and
+    # proxies /api to the API.
+    wait_ready(WEB + "/healthz", 120)
+    res = urllib.request.urlopen(WEB + "/projects", timeout=10)
+    html = res.read().decode()
+    csp = res.headers.get("Content-Security-Policy", "")
+    check("Research Intelligence Lakehouse" in html and "/config.js" in html, "web UI served with SPA fallback")
+    check("frame-ancestors 'none'" in csp and "script-src 'self'" in csp, f"web UI sends a strict CSP ({csp})")
+    cfg = urllib.request.urlopen(WEB + "/config.js", timeout=10).read().decode()
+    check("__RDL_CONFIG__" in cfg, "runtime configuration served")
+    check(urllib.request.urlopen(WEB + "/api/healthz", timeout=10).status == 200, "web proxies /api to the API")
     print("smoke test passed")
 
 

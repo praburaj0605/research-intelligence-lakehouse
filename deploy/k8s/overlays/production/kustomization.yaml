@@ -1,0 +1,15 @@
+# Production (shared SaaS topology): pinned release images, more replicas,
+# API autoscaling. Promote by changing the tags here (git is the record).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rdl
+resources: [../../base, hpa.yaml]
+replicas:
+  - { name: rdl-api, count: 3 }
+  - { name: rdl-web, count: 2 }
+  - { name: rdl-worker, count: 3 }
+  - { name: rdl-stats-worker, count: 2 }
+images:
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/api, newTag: v0.1.0 }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/stats, newTag: v0.1.0 }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/web, newTag: v0.1.0 }

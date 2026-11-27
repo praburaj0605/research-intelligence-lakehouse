@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, ClassificationView, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -28,6 +28,7 @@ export interface FakeExtras {
   quotas: TenantQuotas;
   sso: SsoMapping;
   settingsForbidden: boolean;
+  features: Features;
   downloads: string[];
   runPages: Map<string, ResultPage>;
   parts: Map<string, Map<number, number>>;
@@ -80,6 +81,7 @@ export function fakeApi(
     quotas: { queries_per_day: null, max_concurrent_queries: null, max_interactive_rows: null, max_job_rows: null, query_memory_mb: null, allow_export: true, archive_retention_days: null } as TenantQuotas,
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
     settingsForbidden: false,
+    features: { lakehouse: true, copilot: true, statistics: true } as Features,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
@@ -308,6 +310,7 @@ export function fakeApi(
       extras.sso = structuredClone(m);
       return structuredClone(m);
     },
+    getFeatures: async () => ({ ...extras.features }),
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {
       if (opts.aiAdmin === false) throw new ApiError(403, "forbidden", "You do not have permission to do this.");

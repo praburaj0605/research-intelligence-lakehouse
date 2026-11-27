@@ -42,3 +42,17 @@ describe("Project lifecycle", () => {
     expect(screen.queryByRole("button", { name: "Archive project" })).toBeNull();
   });
 });
+
+describe("Feature links", () => {
+  it("hides links to features this deployment does not run", async () => {
+    const api = fakeApi();
+    api.features = { lakehouse: true, copilot: false, statistics: false };
+    const p = await api.createProject(T1, W1, { title: "Study" });
+    window.history.replaceState(null, "", `/projects/${p.id}`);
+    render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+    expect(await screen.findByRole("link", { name: "Query data" })).toBeInTheDocument();
+    await screen.findByText("Whole workspace");
+    expect(screen.queryByRole("link", { name: "Ask the copilot" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Analyze" })).toBeNull();
+  });
+});

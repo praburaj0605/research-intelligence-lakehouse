@@ -17,8 +17,8 @@ _Last updated: 2026-11-25 (Session 1)_
 | Statistics | 🟡 Built and tested against published reference results; reproducible reruns. Engine sandbox hardening (KI-027) and hash-pinned Python deps (KI-028) are open | M5 |
 | Reports | 🟡 Built and tested: frozen final documents with SHA-256, escaped HTML, reproducibility bundle. Sharing beyond project members and PDF are not built | M6 |
 | Frontend | 🟡 Foundation | Design system, routing, OIDC login, projects + audit pages; bundle size (KI-014) |
-| CI/CD | 🟡 CI green; no CD | CI on GitHub Actions (fmt, clippy, tests vs Postgres, audits). No deploy pipeline yet |
-| Deployment | 🟡 Dev only | Compose stack verified in CI; no staging/prod, no image publishing |
+| CI/CD | 🟢 CI + release pipeline | CI (fmt, clippy, tests vs Postgres, audits, compose smoke test with web, manifest validation). Release workflow publishes signed images with SBOM and provenance on tags (TD-034); first tag not yet cut |
+| Deployment | 🟡 Packaged, not yet applied | Kustomize staging, production and dedicated overlays, validated against Kubernetes 1.31 in CI; migration Job; runbook with rollback (`deploy/k8s/README.md`). Needs the user's cluster, database, storage, IdP and a backup-restore drill |
 | Observability | 🟢 API | OTLP traces + metrics, W3C propagation; jobs/workers pending |
 | Secrets | 🟡 | Env-based, redacted; no secret manager |
 | Backups / DR | 🔴 | Not started |

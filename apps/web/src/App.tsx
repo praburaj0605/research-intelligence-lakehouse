@@ -6,8 +6,9 @@ import { DevGate, OidcGate, type Session } from "./auth/AuthGate";
 import { authConfigFrom } from "./auth/config";
 import { createSessionManager, type SessionManager } from "./auth/oidc";
 import { AppRouter } from "./app/router";
+import { runtimeEnv } from "./runtimeConfig";
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? "/api";
+const API_BASE = runtimeEnv().VITE_API_BASE ?? "/api";
 
 function Shell({ api, queryClient, onSignOut }: { api: ApiClient; queryClient: QueryClient; onSignOut?: () => void }) {
   return (
@@ -34,7 +35,7 @@ export function App({
   sessionManager?: SessionManager;
 }) {
   const qc = useMemo(() => queryClient ?? new QueryClient(), [queryClient]);
-  const config = useMemo(() => authConfigFrom(import.meta.env), []);
+  const config = useMemo(() => authConfigFrom(runtimeEnv()), []);
   const manager = useMemo(
     () => sessionManager ?? (config.mode === "oidc" ? createSessionManager(config.oidc) : null),
     [sessionManager, config],

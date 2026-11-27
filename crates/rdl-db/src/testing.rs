@@ -45,25 +45,45 @@ pub async fn test_db() -> TestDb {
     conn.execute(AssertSqlSafe(format!("CREATE DATABASE {name}")))
         .await
         .expect("create db");
-    // Cluster-level roles; tolerate concurrent creation by parallel tests.
-    let _ = conn
-        .execute(AssertSqlSafe(format!(
-            "DO $$ BEGIN
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_app') THEN CREATE ROLE rdl_app NOLOGIN NOBYPASSRLS; END IF;
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_security_reader') THEN CREATE ROLE rdl_security_reader NOLOGIN NOBYPASSRLS; END IF;
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_security_test') THEN
-                 CREATE ROLE rdl_security_test LOGIN PASSWORD 'rdl_security_test' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_security_reader;
-               END IF;
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdl_worker') THEN CREATE ROLE rdl_worker NOLOGIN NOBYPASSRLS; END IF;
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{WORKER_LOGIN_ROLE}') THEN
-                 CREATE ROLE {WORKER_LOGIN_ROLE} LOGIN PASSWORD '{WORKER_LOGIN_ROLE}' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app, rdl_worker;
-               END IF;
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_LOGIN_ROLE}') THEN
-                 CREATE ROLE {APP_LOGIN_ROLE} LOGIN PASSWORD '{APP_LOGIN_ROLE}' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app;
-               END IF;
-             END $$;"
-        )))
-        .await;
+    // Cluster-level roles, shared by every test database. Parallel tests race
+    // to create them, so each is created on its own and retried until it
+    // exists. `rdl_policy` is also created by migration 0018; creating it here
+    // first keeps that migration from racing across test databases.
+    let roles: [(&str, String); 7] = [
+        ("rdl_app", "CREATE ROLE rdl_app NOLOGIN NOBYPASSRLS".into()),
+        ("rdl_policy", "CREATE ROLE rdl_policy NOLOGIN BYPASSRLS".into()),
+        ("rdl_security_reader", "CREATE ROLE rdl_security_reader NOLOGIN NOBYPASSRLS".into()),
+        (
+            "rdl_security_test",
+            "CREATE ROLE rdl_security_test LOGIN PASSWORD 'rdl_security_test' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_security_reader".into(),
+        ),
+        ("rdl_worker", "CREATE ROLE rdl_worker NOLOGIN NOBYPASSRLS".into()),
+        (
+            WORKER_LOGIN_ROLE,
+            format!("CREATE ROLE {WORKER_LOGIN_ROLE} LOGIN PASSWORD '{WORKER_LOGIN_ROLE}' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app, rdl_worker"),
+        ),
+        (
+            APP_LOGIN_ROLE,
+            format!("CREATE ROLE {APP_LOGIN_ROLE} LOGIN PASSWORD '{APP_LOGIN_ROLE}' NOSUPERUSER NOBYPASSRLS IN ROLE rdl_app"),
+        ),
+    ];
+    for (role, create) in roles {
+        for attempt in 0.. {
+            let exists: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                    .bind(role)
+                    .fetch_one(&mut conn)
+                    .await
+                    .expect("check role");
+            if exists {
+                break;
+            }
+            if let Err(e) = conn.execute(AssertSqlSafe(create.clone())).await {
+                assert!(attempt < 5, "create role {role}: {e}");
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
+    }
     drop_stale_test_databases(&mut conn).await;
     conn.close().await.ok();
 

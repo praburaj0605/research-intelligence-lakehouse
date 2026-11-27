@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rdl-web
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector: { matchLabels: { app.kubernetes.io/name: rdl-web } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: rdl-web, rdl/role: web }
+    spec:
+      serviceAccountName: rdl
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: web
+          image: rdl-web
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: RDL_API_UPSTREAM, value: "api:8080" }
+            - { name: RDL_OIDC_AUTHORITY, value: https://idp.example.edu/realms/research }
+            - { name: RDL_OIDC_CLIENT_ID, value: rdl-web }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: { app.kubernetes.io/name: rdl-web }
+  ports: [{ name: http, port: 8080, targetPort: http }]

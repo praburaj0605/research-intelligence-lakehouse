@@ -258,3 +258,20 @@ _2026-11-27_
 - **Limits.** Changes apply at the next sign-in, not mid-session (SCIM is not built). `platform_admin` cannot be granted, and a whole email domain cannot be made admin.
 - **Web.** A Workspace settings page for admins covers the AI copilot policy, downloads and archive retention, and the SSO mapping.
 Accepted.
+
+## TD-034: Deployment packaging, feature flags and file secrets (US-1.2, US-1.5, US-10.5)
+_2026-11-27_
+- **Kubernetes with Kustomize** (`deploy/k8s`):
+  - **Base:** the API, the general worker, the statistics worker, the web app, a migration Job (`rdl-api migrate`), Services and an Ingress.
+  - **NetworkPolicies:** default deny; DNS; web from the ingress controller only; the API from web only; the statistics worker gets no ingress and reaches no identity or AI provider.
+  - **PDBs and pod security:** non-root, a read-only root filesystem, dropped capabilities, RuntimeDefault seccomp and no service-account token.
+  - **Overlays:** staging (`RDL_ENV=staging`, images `:main`), production (pinned tags, autoscaling) and dedicated (one institution: its own namespace, issuer, bucket, warehouse and egress range).
+
+  Compose stays for development. Helm was not chosen: overlays cover the three topologies without a templating language, and `kubectl` applies them directly.
+- **Secrets.** Every `RDL_X` setting can be read from the file named in `RDL_X_FILE`, with the trailing newline trimmed. A Kubernetes Secret (or an External Secrets or Vault sync) is mounted as files, so secrets never appear in the pod's environment. A unit test checks that the base ConfigMap passes the production checks.
+- **Releases.** On a version tag, `.github/workflows/release.yml` publishes the api, stats and web images to GHCR with an SBOM and a signed provenance attestation. A push to main publishes `:main` for staging. An environment is promoted by a reviewed change to its overlay's tags. CI builds and validates every overlay with kubeconform (Kubernetes 1.31) and refuses floating tags in production and dedicated. The runbook is `deploy/k8s/README.md`.
+- **Migrations.** Migrations run before the rollout as a Job, never from the API pods (`RDL_RUN_MIGRATIONS=false`). They are additive, so a rollback changes only the images; the schema is never rolled back.
+- **Feature flags.** Flags are deployment capabilities, not per-user toggles. `GET /v1/features` reports `lakehouse`, `copilot` and `statistics` from the configuration, and the web app hides the routes a deployment does not offer.
+- **Web runtime configuration.** The web image is built once. At start, its entrypoint writes `/config.js` (API base, OIDC authority, client and scope, upload limit) and the nginx server block with the CSP and security headers, and proxies `/api/` to the API. The same image serves every environment.
+Accepted.
+

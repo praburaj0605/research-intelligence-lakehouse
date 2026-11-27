@@ -159,7 +159,7 @@ jobs:
         run: |
           cp .env.example .env
           docker compose -f deploy/dev/compose.yaml --env-file .env up -d --build --wait --wait-timeout 420 \
-            postgres rustfs clamav lakekeeper api worker stats-worker
+            postgres rustfs clamav lakekeeper api worker stats-worker web
       - name: Smoke test
         run: python3 deploy/dev/smoke_test.py
       - name: RustFS image version
@@ -171,3 +171,30 @@ jobs:
       - name: Stop stack
         if: always()
         run: docker compose -f deploy/dev/compose.yaml --env-file .env down -v
+
+  manifests:
+    # Kubernetes manifests build for every overlay and validate against the
+    # Kubernetes 1.31 schemas (TD-034).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install kustomize and kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/kustomize.tgz https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz
+          curl -fsSL -o /tmp/kubeconform.tgz https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
+          tar -xzf /tmp/kustomize.tgz -C /usr/local/bin kustomize
+          tar -xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
+      - name: Build and validate
+        run: |
+          set -euo pipefail
+          for o in base overlays/staging overlays/production overlays/dedicated; do
+            echo "== $o"
+            kustomize build "deploy/k8s/$o" | kubeconform -strict -summary -kubernetes-version 1.31.0 -
+          done
+          # Production and dedicated deployments run pinned release tags only.
+          for o in production dedicated; do
+            if kustomize build "deploy/k8s/overlays/$o" | grep -E 'image: .*:(latest|main)$'; then
+              echo "::error::overlays/$o uses a floating image tag"; exit 1
+            fi
+          done

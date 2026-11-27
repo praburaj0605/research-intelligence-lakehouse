@@ -1,0 +1,30 @@
+# Non-secret settings shared by the API and workers. Overlays patch the
+# environment-specific values (issuer, endpoints, buckets).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rdl-config
+data:
+  RDL_ENV: production
+  RDL_LOG_JSON: "true"
+  RDL_OTEL_ENABLED: "false"
+  RDL_AUTH__MODE: oidc
+  RDL_AUTH__ISSUER: https://idp.example.edu/realms/research
+  RDL_AUTH__AUDIENCE: rdl-api
+  RDL_AUTH__REQUIRE_MFA: "true"
+  RDL_STORAGE__BACKEND: s3
+  RDL_STORAGE__S3_ENDPOINT: https://s3.example.edu
+  RDL_STORAGE__S3_REGION: us-east-1
+  RDL_STORAGE__S3_BUCKET: rdl
+  RDL_LAKE__CATALOG: rest
+  RDL_LAKE__URI: https://lakekeeper.example.edu/catalog
+  RDL_LAKE__WAREHOUSE: rdl
+  RDL_LAKE__TABLE_ROOT: s3://rdl
+  RDL_SCANNER__MODE: clamd
+  RDL_SCANNER__CLAMD_ADDR: clamav:3310
+  RDL_STATS__ENABLED: "true"
+  RDL_AI__PROVIDER: disabled
+  # Secret values come from files mounted from the `rdl-secrets` Secret.
+  RDL_STORAGE__S3_ACCESS_KEY_FILE: /run/secrets/rdl/s3-access-key
+  RDL_STORAGE__S3_SECRET_KEY_FILE: /run/secrets/rdl/s3-secret-key
+  RDL_LAKE__CREDENTIAL_FILE: /run/secrets/rdl/lakekeeper-credential

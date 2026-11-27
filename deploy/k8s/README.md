@@ -1,0 +1,175 @@
+# Kubernetes deployment and rollback runbook
+
+The platform runs on Kubernetes from these Kustomize manifests (TD-034). The
+local Docker Compose stack in `deploy/dev` is for development only.
+
+| Path | What it is |
+|---|---|
+| `base/` | Every component: API, general worker, statistics worker, web, migration Job, Services, Ingress, NetworkPolicies, PodDisruptionBudgets |
+| `overlays/staging/` | Production-shaped staging (`RDL_ENV=staging`), one replica of each component, images tagged `main` |
+| `overlays/production/` | Shared multi-tenant production, pinned release tags, API autoscaling |
+| `overlays/dedicated/` | One institution: its own namespace, identity provider, bucket, catalog warehouse and egress range. Copy this overlay for each institution |
+
+## What must exist before the first deployment
+
+The manifests do not create these:
+
+- **PostgreSQL 16 or later.** Create three login roles:
+  - an owner role for migrations;
+  - `rdl_api` for the API;
+  - `rdl_worker` for the workers.
+
+  None of these roles may have `BYPASSRLS`. Migrations create the
+  `rdl_policy` role themselves.
+- **S3-compatible object storage.** Create a bucket with versioning and
+  server-side encryption. A dedicated deployment needs its own bucket and its
+  own key.
+- **The Lakekeeper REST catalog**, with a warehouse that points at the bucket.
+- **ClamAV** (`clamd`), reachable as `clamav:3310`, or at the address you
+  set in `RDL_SCANNER__CLAMD_ADDR`.
+- **An OIDC identity provider.** Register two clients:
+  - `rdl-web`, a public client using PKCE;
+  - `rdl-api`, the audience.
+- **The ingress-nginx controller**, running in the `ingress-nginx` namespace.
+  The web NetworkPolicy allows ingress from that namespace only.
+- **A TLS certificate**, stored in the Secret `rdl-tls`.
+- **The Secret `rdl-secrets`.** Create it with External Secrets, Vault or
+  `kubectl create secret`. It needs these keys:
+
+  | Key | Content |
+  |---|---|
+  | `database-url-api` | `postgres://rdl_api:…@host/rdl?sslmode=verify-full` |
+  | `database-url-worker` | the worker's URL |
+  | `database-url-migrate` | the owner's URL |
+  | `s3-access-key` | object-storage access key |
+  | `s3-secret-key` | object-storage secret key |
+  | `lakekeeper-credential` | catalog OAuth2 `client_id:client_secret` |
+  | `ai-api-key` | optional; only when a copilot provider is configured |
+
+Secrets are mounted as files and read through the `RDL_*_FILE` convention, so
+they never appear in the pod's environment. The production configuration
+checks refuse to start the API if any of these settings is wrong:
+
+- authentication is not OIDC;
+- an HS256 secret is set;
+- object storage is accessed over plain HTTP;
+- the lake catalog is not the REST catalog;
+- the malware scanner is not `clamd`.
+
+## Check the manifests before you apply them
+
+Run these checks from the repository root. CI runs the same check in the
+`manifests` job.
+
+```sh
+kustomize build deploy/k8s/overlays/production | kubeconform -strict -summary -kubernetes-version 1.31.0 -
+kubectl diff -k deploy/k8s/overlays/production
+```
+
+## Release
+
+1. Tag the commit, for example `git tag v0.2.0 && git push origin v0.2.0`.
+   The `release` workflow then publishes these images to GHCR:
+   - `ghcr.io/praburaj0605/research-intelligence-lakehouse/api`;
+   - `ghcr.io/praburaj0605/research-intelligence-lakehouse/stats`;
+   - `ghcr.io/praburaj0605/research-intelligence-lakehouse/web`.
+
+   On every push to main the workflow also publishes the `main` tag, which staging runs. Each image comes with an SBOM and a signed build-provenance attestation.
+2. Confirm that each image's attestation is valid:
+   `gh attestation verify oci://ghcr.io/…/api:v0.2.0 --repo praburaj0605/research-intelligence-lakehouse`.
+3. Change `newTag` for each image in the overlay you are promoting. Start with
+   staging, then production. Open a pull request: the reviewed change is the
+   deployment record.
+
+## Deploy
+
+1. **Run the migrations first.** The rolling update of the API pods does not
+   apply migrations (`RDL_RUN_MIGRATIONS=false`).
+
+   ```sh
+   kubectl -n rdl delete job rdl-migrate --ignore-not-found
+   kubectl apply -k deploy/k8s/overlays/production --selector app.kubernetes.io/name=rdl-migrate
+   kubectl -n rdl wait --for=condition=complete job/rdl-migrate --timeout=10m
+   ```
+
+   Migrations are additive and backward compatible with the previous release.
+   The release that is still running keeps working while the new pods start.
+2. **Apply the rest.**
+
+   ```sh
+   kubectl apply -k deploy/k8s/overlays/production
+   kubectl -n rdl rollout status deploy/rdl-api deploy/rdl-web deploy/rdl-worker deploy/rdl-stats-worker --timeout=10m
+   ```
+
+   The API and the web use `maxUnavailable: 0`, so the old pods keep serving
+   until the new pods pass `/readyz`.
+
+   The workers stop gracefully:
+   - the general worker has 120 seconds to finish its current job;
+   - the statistics worker has 330 seconds, which is longer than the
+     longest statistics run.
+
+   If a worker stops in the middle of a job, its lease expires and another
+   worker takes the job.
+3. **Check the deployment.**
+   - Open `https://<host>/`.
+   - Sign in.
+   - Open a project.
+   - Confirm that `GET /api/v1/features` shows the capabilities you expect.
+
+## Roll back
+
+- **The application only.** Revert the overlay's image tags, then apply again:
+
+  ```sh
+  git revert <promotion commit>
+  kubectl apply -k deploy/k8s/overlays/production
+  ```
+
+  For an emergency rollback, you can run `kubectl -n rdl rollout undo
+  deploy/<name>` for each deployment. After an emergency rollback, revert the
+  tags in git so the next apply does not undo the rollback.
+- **The database.** Migrations are not reversed. Because every migration is
+  additive, the previous release runs on the newer schema. If a migration
+  itself damages data, restore the database to a point in time from before
+  the migration, following the backup and restore drill in
+  PRODUCTION_READINESS.md. Then deploy the previous release.
+- **Lake tables and objects.** The object-storage versioning and Iceberg
+  snapshots keep earlier states. A rollback of the application does not
+  change them.
+
+## Dedicated institutional deployment (US-10.5)
+
+1. Copy `overlays/dedicated` to `overlays/<institution>`.
+2. Replace the example values:
+   - the namespace;
+   - the issuer;
+   - the S3 endpoint and bucket;
+   - the catalog URI and warehouse;
+   - the host name;
+   - the egress range (CIDR).
+3. Create the institution's own database, bucket and encryption key, catalog
+   warehouse and `rdl-secrets`. Do not share any of these with another
+   deployment.
+4. Keep `RDL_AI__PROVIDER=disabled` until the institution approves an AI
+   provider. The copilot is then hidden in the web application, because
+   `GET /v1/features` reports it as off.
+5. Release and deploy as described above, using the institution's overlay.
+
+## Erasure and backups (KI-029)
+
+When a project is erased, the platform removes the project's rows, stored
+objects and lake tables (TD-032). Copies outside the platform remain until
+their own retention ends:
+
+- **Object-storage versioning.** Set a lifecycle rule that expires
+  noncurrent versions, for example after 30 days. Until then, the earlier
+  versions of erased objects can be recovered.
+- **The catalog.** For tenants with an erasure obligation, set the Lakekeeper
+  warehouse to hard delete. A soft-deleted table keeps its files until the
+  warehouse's own expiry.
+- **Database backups.** Point-in-time recovery keeps erased rows until the
+  backup retention ends. Write the retention period, for example 35 days, in
+  the institution's data-processing agreement. A restore made from an earlier
+  backup must run the erasure again for every project whose deletion is
+  recorded in the audit log (`project.delete`).

@@ -12,7 +12,31 @@ use rdl_db::SsoMapping;
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/v1/tenants/{tenant_id}/sso", get(get_sso).put(set_sso))
+    Router::new()
+        .route("/v1/tenants/{tenant_id}/sso", get(get_sso).put(set_sso))
+        .route("/v1/features", get(features))
+}
+
+/// What this deployment runs (US-1.5): the UI hides what is off.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct Features {
+    /// Silver Iceberg tables and SQL (a lake catalog is configured).
+    pub lakehouse: bool,
+    /// The AI copilot (a model provider is configured; tenants still opt in).
+    pub copilot: bool,
+    /// Statistical analysis (a statistics engine is configured).
+    pub statistics: bool,
+}
+
+#[utoipa::path(get, path = "/v1/features", tag = "identity",
+    responses((status = 200, body = Features), (status = 401, body = crate::error::ErrorBody)))]
+pub async fn features(State(s): State<AppState>, _u: AuthUser) -> Json<Features> {
+    let lake = s.lake.is_some();
+    Json(Features {
+        lakehouse: lake,
+        copilot: lake && s.settings.ai != rdl_ai::AiSettings::Disabled,
+        statistics: lake && s.settings.stats.enabled,
+    })
 }
 
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/sso", tag = "tenants",

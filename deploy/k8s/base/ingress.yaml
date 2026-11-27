@@ -1,0 +1,15 @@
+# Only the web service is exposed; it proxies /api to the API.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rdl
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+spec:
+  ingressClassName: nginx
+  tls: [{ hosts: [research.example.edu], secretName: rdl-tls }]
+  rules:
+    - host: research.example.edu
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: web, port: { name: http } } } }

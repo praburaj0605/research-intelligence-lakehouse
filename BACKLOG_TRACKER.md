@@ -28,10 +28,10 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | ID | Item | Status | Depends | Notes |
 |----|------|--------|---------|-------|
 | US-1.1 | Monorepo with shared contracts | DONE-V | — | utoipa OpenAPI 3.1 (`/openapi.json`, committed `docs/api/openapi.json`, drift test) → openapi-typescript types → compile-time contract checks against the Zod runtime schemas; CI fails on drift |
-| US-1.2 | dev/test/staging/prod environments, automated deploy | IN_PROGRESS | US-1.3 | Dev compose + API image **verified in CI** (`containers` job: build, boot, smoke test incl. RustFS). **Remaining:** staging/prod environments, image publishing, deploy + rollback |
+| US-1.2 | dev/test/staging/prod environments, automated deploy | DONE | US-1.3 | Compose (dev, CI-verified with the web container); Kustomize base + staging/production overlays, validated in CI (`manifests` job); release workflow publishes api/stats/web images with SBOM and provenance; migration Job; deploy and rollback runbook `deploy/k8s/README.md` (TD-034). Applying it to a real cluster needs the user's infrastructure |
 | US-1.3 | CI: fmt, lint, tests, security scans, reproducible builds | DONE-V | — | `.github/workflows/ci.yml`; green on GitHub Actions (run 45618681720) |
 | US-1.4 | OpenTelemetry across API and jobs | IN_PROGRESS | — | **API DONE-V:** OTLP/HTTP traces + metrics (`RDL_OTEL_ENABLED`, standard `OTEL_EXPORTER_OTLP_*`), W3C traceparent continuation, route-template span names, `http.server.request.duration`. **Remaining:** jobs/workers (with JOB-1), DB query spans, tenant-aware cost metrics |
-| US-1.5 | Config, secrets, feature flags | IN_PROGRESS | — | Layered config + env, secret redaction done. **Remaining:** feature flags, secret-manager integration |
+| US-1.5 | Config, secrets, feature flags | DONE | — | Layered config + env, secret redaction; `RDL_*_FILE` secrets (mounted Secret, External Secrets or Vault); deployment feature flags `GET /v1/features`, which the web uses to hide routes; web runtime config `/config.js` (TD-034) |
 | FE-1 | Design system, accessible primitives, routing | DONE-V | — | CSS tokens (light/dark, 4 px scale, reduced motion), primitives (Button, TextField, SelectField, PageHeader, Card, Alert, EmptyState, Loading, Badge), React Router 8 shell with tenant switcher; pages: projects, project detail, audit log, not found. Checked in a real browser (light, dark, 375 px). Radix deferred until a component needs it (menus, dialogs) |
 
 ## Epic 2: Identity and tenant isolation (M0)
@@ -104,7 +104,7 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | US-10.2 | Audit events: access, query, export, sharing, AI execution | IN_PROGRESS | — | **10.2a DONE-V:** append-only `audit_events`, tenant RLS, written in the same transaction as each mutation, denied actions, request ids, `GET /v1/tenants/{id}/audit` with a cursor. **Remaining:** data-access and query/export/AI events as those features land; non-member probes go only to the security log (KI-013) |
 | US-10.3 | Retention, archive, deletion, export workflows | PARTIAL (local; CI pending) | US-6.x | TD-032: archive (read-only)/restore, title-confirmed erasure job (Iceberg purge, all objects, rows; audit kept), tenant retention days with a worker sweep. Exports: per-run CSV, scripts, report bundles. A single project export archive TODO |
 | US-10.4 | Institutional SSO and role mapping | DONE (local; CI pending) | ID-004 | TD-033: per-tenant group→role and verified-domain mapping applied at sign-in (join, role change, deprovision); only SSO-created memberships change; Workspace settings page |
-| US-10.5 | Dedicated deployment configuration | TODO | US-1.2 |
+| US-10.5 | Dedicated deployment configuration | DONE | US-1.2 | `deploy/k8s/overlays/dedicated`: own namespace, IdP, bucket, warehouse, egress CIDR, AI off by default; runbook section (TD-034) |
 | US-10.6 | Tenant-configurable AI model/provider policy | PARTIAL: tenant policy (on/off, sample values, daily limit; audited); provider and model are deployment config (`RDL_AI__*`). Per-tenant provider choice TODO | US-7.x |
 
 ## Decision gates (doc 02 §13): must pass before dependent work

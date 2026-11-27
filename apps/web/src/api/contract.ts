@@ -21,6 +21,7 @@ import type {
   ProjectAccessView,
   ClassificationView,
   TenantQuotas,
+  Features,
   SsoMapping,
   ResultPage,
   ExplainResponse,
@@ -79,6 +80,7 @@ export type ContractChecks = [
   // Roles are narrowed to the grantable set.
   Assert<Satisfies<Omit<S["SsoMapping"], "group_roles" | "domain_role">, Omit<SsoMapping, "group_roles" | "domain_role">>>,
   Assert<Satisfies<SsoMapping, S["SsoMapping"]>>,
+  Assert<Satisfies<S["Features"], Features>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

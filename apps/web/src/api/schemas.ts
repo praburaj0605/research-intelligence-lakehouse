@@ -452,3 +452,6 @@ export const SsoMapping = z.object({
   deprovision: z.boolean(),
 });
 export type SsoMapping = z.infer<typeof SsoMapping>;
+
+export const Features = z.object({ lakehouse: z.boolean(), copilot: z.boolean(), statistics: z.boolean() });
+export type Features = z.infer<typeof Features>;

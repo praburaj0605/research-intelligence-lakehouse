@@ -1,0 +1,29 @@
+# Staging: production-shaped (RDL_ENV=staging enforces the same safety
+# checks), smaller, its own identity realm, bucket and catalog warehouse.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rdl-staging
+resources: [../../base]
+patches:
+  - target: { kind: ConfigMap, name: rdl-config }
+    patch: |-
+      - { op: replace, path: /data/RDL_ENV, value: staging }
+      - { op: replace, path: /data/RDL_AUTH__ISSUER, value: "https://idp.example.edu/realms/research-staging" }
+      - { op: replace, path: /data/RDL_STORAGE__S3_BUCKET, value: rdl-staging }
+      - { op: replace, path: /data/RDL_LAKE__WAREHOUSE, value: rdl-staging }
+      - { op: replace, path: /data/RDL_LAKE__TABLE_ROOT, value: "s3://rdl-staging" }
+  - target: { kind: Deployment, name: rdl-web }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/env/1/value, value: "https://idp.example.edu/realms/research-staging" }
+  - target: { kind: Ingress, name: rdl }
+    patch: |-
+      - { op: replace, path: /spec/tls/0/hosts/0, value: staging.research.example.edu }
+      - { op: replace, path: /spec/rules/0/host, value: staging.research.example.edu }
+replicas:
+  - { name: rdl-api, count: 1 }
+  - { name: rdl-web, count: 1 }
+  - { name: rdl-worker, count: 1 }
+images:
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/api, newTag: main }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/stats, newTag: main }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/web, newTag: main }

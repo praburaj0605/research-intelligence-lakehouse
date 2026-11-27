@@ -1,0 +1,38 @@
+# Institutional dedicated deployment (blueprint §12, US-10.5): one
+# institution, its own namespace (or cluster), its own identity provider,
+# its own bucket and catalog warehouse (with its own encryption key), its
+# own database, and egress narrowed to the institution's networks. Copy this
+# overlay per institution and replace the example values.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rdl-example-university
+resources: [../../base]
+patches:
+  - target: { kind: ConfigMap, name: rdl-config }
+    patch: |-
+      - { op: replace, path: /data/RDL_AUTH__ISSUER, value: "https://login.example-university.edu/realms/research" }
+      - { op: replace, path: /data/RDL_STORAGE__S3_ENDPOINT, value: "https://s3.example-university.edu" }
+      - { op: replace, path: /data/RDL_STORAGE__S3_BUCKET, value: rdl-example-university }
+      - { op: replace, path: /data/RDL_LAKE__URI, value: "https://lakekeeper.example-university.edu/catalog" }
+      - { op: replace, path: /data/RDL_LAKE__WAREHOUSE, value: example-university }
+      - { op: replace, path: /data/RDL_LAKE__TABLE_ROOT, value: "s3://rdl-example-university" }
+      # Restricted data stays inside: no external AI provider by default.
+      - { op: replace, path: /data/RDL_AI__PROVIDER, value: disabled }
+  - target: { kind: Deployment, name: rdl-web }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/env/1/value, value: "https://login.example-university.edu/realms/research" }
+  - target: { kind: Ingress, name: rdl }
+    patch: |-
+      - { op: replace, path: /spec/tls/0/hosts/0, value: research.example-university.edu }
+      - { op: replace, path: /spec/rules/0/host, value: research.example-university.edu }
+  # Egress only to the institution's data-centre range.
+  - target: { kind: NetworkPolicy, name: rdl-backend-egress }
+    patch: |-
+      - { op: replace, path: /spec/egress/0/to/0/ipBlock, value: { cidr: 10.20.0.0/16 } }
+  - target: { kind: NetworkPolicy, name: rdl-stats-egress }
+    patch: |-
+      - { op: replace, path: /spec/egress/0/to/0/ipBlock, value: { cidr: 10.20.0.0/16 } }
+images:
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/api, newTag: v0.1.0 }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/stats, newTag: v0.1.0 }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/web, newTag: v0.1.0 }

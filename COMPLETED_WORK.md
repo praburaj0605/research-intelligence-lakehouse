@@ -1,6 +1,17 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-1.2, US-1.5, US-10.5: deployment packaging (TD-034)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Kubernetes | `deploy/k8s/base` + overlays staging, production (HPA), dedicated | kubeconform in CI `manifests` job |
+| Release | `.github/workflows/release.yml` (GHCR, SBOM, provenance attestation) | workflow lint; first run on the next tag |
+| Secrets | `config.rs` `file_secrets`, `Settings::load_from` | unit tests |
+| Migrations | `rdl-api migrate` subcommand; migration Job | manifest validation |
+| Flags | `GET /v1/features`; ProjectDetailPage hides unavailable routes | API + web tests |
+| Web image | `deploy/docker/web.Dockerfile`, `web-entrypoint.sh`, `web-nginx.conf`; compose `web`; smoke test checks | dry run; CI containers job |
+| Runbook | `deploy/k8s/README.md` (prerequisites, release, deploy, rollback, dedicated, erasure and backups) | review |
+
 ### US-10.4: SSO role mapping (TD-033)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

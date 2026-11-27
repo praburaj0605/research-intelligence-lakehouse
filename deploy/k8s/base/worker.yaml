@@ -1,0 +1,43 @@
+# General worker: ingestion, malware scanning, lake tables, background
+# queries, the copilot, erasure and retention.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rdl-worker
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector: { matchLabels: { app.kubernetes.io/name: rdl-worker } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: rdl-worker, rdl/role: worker }
+    spec:
+      serviceAccountName: rdl
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: rdl-api
+          command: ["/usr/local/bin/rdl-worker"]
+          envFrom: [{ configMapRef: { name: rdl-config } }]
+          env:
+            - { name: RDL_DATABASE_URL_FILE, value: /run/secrets/rdl/database-url-worker }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 4Gi }
+          volumeMounts:
+            - { name: secrets, mountPath: /run/secrets/rdl, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: secrets
+          secret: { secretName: rdl-secrets, defaultMode: 0400 }
+        - name: tmp
+          emptyDir: { sizeLimit: 20Gi }

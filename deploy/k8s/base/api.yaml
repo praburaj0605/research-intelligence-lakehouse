@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rdl-api
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector: { matchLabels: { app.kubernetes.io/name: rdl-api } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: rdl-api, rdl/role: api }
+    spec:
+      serviceAccountName: rdl
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: rdl-api
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: rdl-config } }]
+          env:
+            - { name: RDL_DATABASE_URL_FILE, value: /run/secrets/rdl/database-url-api }
+            - { name: RDL_RUN_MIGRATIONS, value: "false" }
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10, failureThreshold: 6 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - { name: secrets, mountPath: /run/secrets/rdl, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: secrets
+          secret: { secretName: rdl-secrets, defaultMode: 0400 }
+        - name: tmp
+          emptyDir: { sizeLimit: 2Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: { app.kubernetes.io/name: rdl-api }
+  ports: [{ name: http, port: 8080, targetPort: http }]

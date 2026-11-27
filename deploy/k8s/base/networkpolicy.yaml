@@ -1,0 +1,73 @@
+# Default deny, then only the flows the platform needs (doc 04).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rdl-default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rdl-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to: [{ namespaceSelector: {}, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+---
+# Web: from the ingress controller; to the API only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rdl-web
+spec:
+  podSelector: { matchLabels: { rdl/role: web } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+      ports: [{ port: 8080 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { rdl/role: api } } }]
+      ports: [{ port: 8080 }]
+---
+# API: from the web pods only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rdl-api-ingress
+spec:
+  podSelector: { matchLabels: { rdl/role: api } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { rdl/role: web } } }]
+      ports: [{ port: 8080 }]
+---
+# API and general workers: database, object storage, catalog, scanner, the
+# identity provider and (when configured) the AI provider, all over TLS
+# ports; never the cloud metadata service. Overlays narrow the CIDRs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rdl-backend-egress
+spec:
+  podSelector: { matchExpressions: [{ key: rdl/role, operator: In, values: [api, worker] }] }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [169.254.169.254/32] } }]
+      ports: [{ port: 5432 }, { port: 443 }, { port: 3310 }]
+---
+# Statistics worker: database, object storage and catalog only. No identity
+# provider, no AI provider, no ingress (KI-027 mitigation).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rdl-stats-egress
+spec:
+  podSelector: { matchLabels: { rdl/role: stats-worker } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [169.254.169.254/32] } }]
+      ports: [{ port: 5432 }, { port: 443 }]

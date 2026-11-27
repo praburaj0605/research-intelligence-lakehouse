@@ -282,8 +282,43 @@ struct Raw {
     max_body_bytes: usize,
 }
 
+/// US-1.5: secrets from files. For every `RDL_<KEY>_FILE=<path>` the file's
+/// contents (one trailing newline removed) become `RDL_<KEY>`, taking
+/// precedence over a plain `RDL_<KEY>`. This is how mounted Kubernetes
+/// secrets, Docker secrets and Vault Agent files are consumed, so secret
+/// values never need to appear in the process environment or manifests.
+pub fn file_secrets(
+    vars: impl IntoIterator<Item = (String, String)>,
+) -> anyhow::Result<std::collections::HashMap<String, String>> {
+    let mut out = std::collections::HashMap::new();
+    for (k, path) in vars {
+        let Some(key) = k
+            .strip_suffix("_FILE")
+            .filter(|key| key.starts_with("RDL_") && key.len() > 4)
+        else {
+            continue;
+        };
+        let v = std::fs::read_to_string(&path)
+            .map_err(|e| anyhow::anyhow!("{k}: cannot read {path}: {e}"))?;
+        let v = v.strip_suffix('\n').unwrap_or(&v);
+        let v = v.strip_suffix('\r').unwrap_or(v);
+        out.insert(key.to_string(), v.to_string());
+    }
+    Ok(out)
+}
+
 impl Settings {
     pub fn load() -> anyhow::Result<Self> {
+        Self::load_from(std::env::vars())
+    }
+
+    /// Load from the given variables instead of the process environment.
+    pub fn load_from(vars: impl IntoIterator<Item = (String, String)>) -> anyhow::Result<Self> {
+        let vars: std::collections::HashMap<String, String> = vars
+            .into_iter()
+            .filter(|(k, _)| k.starts_with("RDL_"))
+            .collect();
+        let from_files = file_secrets(vars.clone())?;
         let c = config::Config::builder()
             .set_default("env", "dev")?
             .set_default("bind_addr", "0.0.0.0:8080")?
@@ -322,7 +357,17 @@ impl Settings {
                     .separator("__")
                     .list_separator(",")
                     .with_list_parse_key("auth.algorithms")
-                    .try_parsing(true),
+                    .try_parsing(true)
+                    .source(Some(vars.into_iter().collect())),
+            )
+            .add_source(
+                config::Environment::with_prefix("RDL")
+                    .prefix_separator("_")
+                    .separator("__")
+                    .list_separator(",")
+                    .with_list_parse_key("auth.algorithms")
+                    .try_parsing(true)
+                    .source(Some(from_files.into_iter().collect())),
             )
             .build()?;
         let r: Raw = c.try_deserialize()?;
@@ -474,6 +519,76 @@ mod tests {
             request_timeout_secs: 30,
             max_body_bytes: 1,
         }
+    }
+
+    /// The Kubernetes base ConfigMap (deploy/k8s) is a valid production
+    /// configuration once its secret files exist: catches misspelled values
+    /// and settings the production checks would refuse.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn kubernetes_base_config_is_a_valid_production_config() {
+        let yaml = include_str!("../../../deploy/k8s/base/configmap.yaml");
+        let dir = tempfile::tempdir().unwrap();
+        let mut vars: Vec<(String, String)> = Vec::new();
+        let mut in_data = false;
+        for line in yaml.lines() {
+            if line.starts_with("data:") {
+                in_data = true;
+                continue;
+            }
+            if !in_data || !line.starts_with("  ") || line.trim_start().starts_with('#') {
+                continue;
+            }
+            let Some((k, v)) = line.trim().split_once(": ") else {
+                continue;
+            };
+            let v = if k.ends_with("_FILE") {
+                let f = dir.path().join(k);
+                std::fs::write(&f, "secret-from-file\n").unwrap();
+                f.to_string_lossy().into_owned()
+            } else {
+                v.trim().trim_matches('"').to_string()
+            };
+            vars.push((k.to_string(), v));
+        }
+        assert!(vars.len() > 15, "parsed {} keys", vars.len());
+        let db = dir.path().join("db");
+        std::fs::write(&db, "postgres://rdl_api@db/rdl").unwrap();
+        vars.push((
+            "RDL_DATABASE_URL_FILE".into(),
+            db.to_string_lossy().into_owned(),
+        ));
+        let s = Settings::load_from(vars.clone()).unwrap();
+        assert_eq!(s.env, Environment::Production);
+        assert_eq!(s.database_url, "postgres://rdl_api@db/rdl");
+        assert_eq!(s.auth.mode, AuthMode::Oidc);
+        assert!(s.stats.enabled);
+        let mut bad = vars;
+        bad.retain(|(k, _)| k != "RDL_SCANNER__MODE");
+        let err = Settings::load_from(bad).unwrap_err().to_string();
+        assert!(err.contains("scanner"), "{err}");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn secrets_can_come_from_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("db");
+        std::fs::write(&f, "postgres://secret@db/rdl\n").unwrap();
+        let got = file_secrets([
+            (
+                "RDL_DATABASE_URL_FILE".to_string(),
+                f.to_string_lossy().into_owned(),
+            ),
+            ("HOME_FILE".to_string(), "/nope".to_string()),
+            ("RDL_FILE".to_string(), "/nope".to_string()),
+        ])
+        .unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got["RDL_DATABASE_URL"], "postgres://secret@db/rdl");
+        let err =
+            file_secrets([("RDL_X_FILE".to_string(), "/does/not/exist".to_string())]).unwrap_err();
+        assert!(err.to_string().contains("RDL_X_FILE"));
     }
 
     // Env vars are process-global, so all env-driven assertions live in one test.

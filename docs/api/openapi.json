@@ -4380,6 +4380,34 @@
         }
       }
     },
+    "/v1/features": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "features",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Features"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/tables/{table_id}/classification": {
       "get": {
         "tags": [
@@ -5565,6 +5593,29 @@
           "plan": {
             "type": "string",
             "description": "Logical and physical plans as text."
+          }
+        }
+      },
+      "Features": {
+        "type": "object",
+        "description": "What this deployment runs (US-1.5): the UI hides what is off.",
+        "required": [
+          "lakehouse",
+          "copilot",
+          "statistics"
+        ],
+        "properties": {
+          "lakehouse": {
+            "type": "boolean",
+            "description": "Silver Iceberg tables and SQL (a lake catalog is configured)."
+          },
+          "copilot": {
+            "type": "boolean",
+            "description": "The AI copilot (a model provider is configured; tenants still opt in)."
+          },
+          "statistics": {
+            "type": "boolean",
+            "description": "Statistical analysis (a statistics engine is configured)."
           }
         }
       },

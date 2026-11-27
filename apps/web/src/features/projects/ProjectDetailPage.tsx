@@ -17,6 +17,7 @@ export function ProjectDetailPage() {
     queryFn: () => api.getProject(tenantId, projectId),
     retry: false,
   });
+  const features = useQuery({ queryKey: ["features"], queryFn: () => api.getFeatures(), staleTime: 5 * 60_000 });
   const access = useQuery({ queryKey: ["project-access", tenantId, projectId], queryFn: () => api.getProjectAccess(tenantId, projectId) });
   if (project.isPending) return <Loading label="Loading project…" />;
   if (project.isError) {
@@ -30,6 +31,8 @@ export function ProjectDetailPage() {
   }
   const p = project.data;
   const canManage = access.data?.can_manage ?? false;
+  // Until known, offer everything; the pages themselves explain what is off.
+  const f = features.data ?? { lakehouse: true, copilot: true, statistics: true };
   return (
     <div className="stack">
       <Link to="/projects">← Projects</Link>
@@ -39,7 +42,14 @@ export function ProjectDetailPage() {
         description={p.description || undefined}
         actions={
           <>
-            <Link to={`/projects/${p.id}/query`}>Query data</Link> · <Link to={`/projects/${p.id}/analyze`}>Analyze</Link> · <Link to={`/projects/${p.id}/reports`}>Reports</Link> · <Link to={`/projects/${p.id}/copilot`}>Ask the copilot</Link>
+            {[
+              f.lakehouse && <Link key="q" to={`/projects/${p.id}/query`}>Query data</Link>,
+              f.statistics && <Link key="a" to={`/projects/${p.id}/analyze`}>Analyze</Link>,
+              <Link key="r" to={`/projects/${p.id}/reports`}>Reports</Link>,
+              f.copilot && <Link key="c" to={`/projects/${p.id}/copilot`}>Ask the copilot</Link>,
+            ]
+              .filter(Boolean)
+              .flatMap((l, i) => (i === 0 ? [l] : [" · ", l]))}
           </>
         }
       />

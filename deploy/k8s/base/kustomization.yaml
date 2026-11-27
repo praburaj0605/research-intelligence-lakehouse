@@ -1,0 +1,31 @@
+# Research Intelligence Lakehouse on Kubernetes (US-1.2, US-10.5; TD-034).
+# Base: one namespace per environment, set by the overlay. Secrets are never
+# in these files: a Secret named `rdl-secrets` (e.g. from External Secrets or
+# Vault) is mounted as files and read through the RDL_*_FILE convention.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: research-intelligence-lakehouse
+    includeSelectors: false
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - migrate-job.yaml
+  - api.yaml
+  - worker.yaml
+  - stats-worker.yaml
+  - web.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - pdb.yaml
+images:
+  - name: rdl-api
+    newName: ghcr.io/praburaj0605/research-intelligence-lakehouse/api
+    newTag: latest
+  - name: rdl-stats
+    newName: ghcr.io/praburaj0605/research-intelligence-lakehouse/stats
+    newTag: latest
+  - name: rdl-web
+    newName: ghcr.io/praburaj0605/research-intelligence-lakehouse/web
+    newTag: latest

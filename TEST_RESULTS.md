@@ -1,5 +1,16 @@
 # Test Results
 
+## Session 5, 2026-11-27: deployment packaging, flags, file secrets
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-api --lib config` | `RDL_X_FILE` secrets; the k8s base ConfigMap is a valid production config, and without the scanner setting it is refused |
+| API | `cargo test -p rdl-api --test sso` | `GET /v1/features` needs auth and reports the configured capabilities |
+| Manifests | `kustomize build … \| kubeconform -strict -kubernetes-version 1.31.0` | base 18, staging 18, production 19, dedicated 18 resources valid; production and dedicated render pinned `v0.1.0` images (a first version rendered `:latest`, found and fixed) |
+| Web entrypoint | dry run | CSP and headers, `/config.js`, `/api/` proxy; invalid upstream, upload limit and non-https authority refused |
+| CI race | `data_is_minimised_and_fenced` in run 45908618133 | failed on a race creating `rdl_policy`; fixed in the test helper (KI-030) |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **165 passed / 0 failed** |
+| Web | typecheck, lint, test | pass; **52 tests** (features hide routes; runtime config) |
+
 ## Session 5, 2026-11-27: SSO role mapping
 | Suite | Command | Result |
 |---|---|---|

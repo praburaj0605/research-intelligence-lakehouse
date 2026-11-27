@@ -885,6 +885,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["features"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/tables/{table_id}/classification": {
         parameters: {
             query?: never;
@@ -1261,6 +1277,15 @@ export interface components {
         ExplainResponse: {
             /** @description Logical and physical plans as text. */
             plan: string;
+        };
+        /** @description What this deployment runs (US-1.5): the UI hides what is off. */
+        Features: {
+            /** @description Silver Iceberg tables and SQL (a lake catalog is configured). */
+            lakehouse: boolean;
+            /** @description The AI copilot (a model provider is configured; tenants still opt in). */
+            copilot: boolean;
+            /** @description Statistical analysis (a statistics engine is configured). */
+            statistics: boolean;
         };
         GroupRole: {
             /** @description Group name exactly as the identity provider sends it. */
@@ -4710,6 +4735,33 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    features: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Features"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

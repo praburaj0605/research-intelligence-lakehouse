@@ -17,6 +17,7 @@ import {
   ProjectAccessView,
   ClassificationView,
   TenantQuotas,
+  Features,
   SsoMapping,
   type Sensitivity,
   type ReportBlock,
@@ -55,6 +56,7 @@ export interface ApiClient {
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
+  getFeatures(): Promise<Features>;
   getQuotas(tenantId: string): Promise<TenantQuotas>;
   setQuotas(tenantId: string, q: TenantQuotas): Promise<TenantQuotas>;
   getSso(tenantId: string): Promise<SsoMapping>;
@@ -204,6 +206,7 @@ export function createApiClient(
     setQuotas: (t, q) => request(TenantQuotas, `/v1/tenants/${t}/quotas`, { method: "PUT", body: JSON.stringify(q) }),
     getSso: (t) => request(SsoMapping, `/v1/tenants/${t}/sso`),
     setSso: (t, m) => request(SsoMapping, `/v1/tenants/${t}/sso`, { method: "PUT", body: JSON.stringify(m) }),
+    getFeatures: () => request(Features, "/v1/features"),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
     setAiPolicy: (t, policy) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`, { method: "PUT", body: JSON.stringify(policy) }),
     askCopilot: (t, p, question) =>

@@ -135,6 +135,23 @@ services:
       RDL_STATS__ENABLED: "true"
     ports: ["8080:8080"]
 
+  # US-1.2: the web UI image (static build + nginx, runtime configuration).
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/web.Dockerfile
+    depends_on:
+      api: { condition: service_started }
+    environment:
+      RDL_API_UPSTREAM: api:8080
+    ports: ["8081:8080"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      retries: 20
+
   worker:
     build:
       context: ../..

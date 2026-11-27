@@ -7,6 +7,7 @@ import { authConfigFrom } from "./auth/config";
 import { createSessionManager, type SessionManager } from "./auth/oidc";
 import { AppRouter } from "./app/router";
 import { runtimeEnv } from "./runtimeConfig";
+import { ThemeProvider } from "./theme/ThemeProvider";
 
 const API_BASE = runtimeEnv().VITE_API_BASE ?? "/api";
 
@@ -41,7 +42,15 @@ export function App({
     [sessionManager, config],
   );
 
-  if (api) return <Shell api={api} queryClient={qc} />;
-  if (manager) return <OidcGate manager={manager}>{(s) => <Authed session={s} queryClient={qc} />}</OidcGate>;
-  return <DevGate>{(s) => <Authed session={s} queryClient={qc} />}</DevGate>;
+  return (
+    <ThemeProvider>
+      {api ? (
+        <Shell api={api} queryClient={qc} />
+      ) : manager ? (
+        <OidcGate manager={manager}>{(s) => <Authed session={s} queryClient={qc} />}</OidcGate>
+      ) : (
+        <DevGate>{(s) => <Authed session={s} queryClient={qc} />}</DevGate>
+      )}
+    </ThemeProvider>
+  );
 }

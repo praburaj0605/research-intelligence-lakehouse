@@ -1,24 +1,37 @@
-/* Design tokens (FE-1). Components use only these variables. */
+/* Design tokens (FE-1, TD-047). Components use only these variables.
+   Five themes (src/theme/themes.css) set the neutral roles and type; the brand roles below are
+   derived from ONE organisation colour, --brand, in OKLCH with lightness clamped so links and
+   focus rings keep >= 4.5:1 on light and dark surfaces whatever colour is chosen. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --brand: #2b59c3;
 
-  /* Colour roles */
-  --color-bg: #f7f8fa;
+  /* Neutral roles (Ledger light; every theme overrides all of them) */
+  --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-muted: #f0f2f5;
-  --color-border: #d9dde3;
-  --color-text: #1b1f24;
-  --color-text-muted: #5b6470;
-  --color-accent: #2554c7;
-  --color-accent-hover: #1d43a3;
-  --color-on-accent: #ffffff;
-  --color-danger: #b42318;
-  --color-danger-surface: #fef3f2;
-  --color-success: #067647;
-  --color-success-surface: #ecfdf3;
-  --color-focus: #2554c7;
-  /* Data viz: categorical slot 1, validated vs. --color-surface (dataviz validator, light). */
-  --color-series-1: #257de0;
+  --color-surface-muted: #f6f7f8;
+  --color-panel: #ffffff;
+  --color-border: #e3e5e8;
+  --color-border-strong: #c9cdd2;
+  --color-text: #0d0f12;
+  --color-text-muted: #565d66;
+  --color-danger: #b3261e;
+  --color-success: #0c7a43;
+
+  /* Brand roles (light) */
+  --color-accent: var(--brand);
+  /* White or black on the brand fill, chosen on WCAG luminance (Y = 0.179 gives equal contrast). */
+  --color-on-accent: color(from var(--brand) srgb-linear
+    round(up, clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1), 1)
+    round(up, clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1), 1)
+    round(up, clamp(0, (0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000, 1), 1));
+  --color-link: oklch(from var(--brand) min(l, 0.46) c h);
+  --color-accent-tint: oklch(from var(--brand) 0.965 min(c, 0.025) h);
+  --color-accent-line: oklch(from var(--brand) 0.8 min(c, 0.09) h);
+  --color-series-1: oklch(from var(--brand) clamp(0.5, l, 0.62) max(c, 0.12) h);
+  --color-focus: var(--color-link);
+  --color-danger-surface: color-mix(in oklab, var(--color-danger) 9%, var(--color-surface));
+  --color-success-surface: color-mix(in oklab, var(--color-success) 9%, var(--color-surface));
 
   /* 4 px spacing scale */
   --space-1: 0.25rem;
@@ -29,39 +42,35 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
-  /* Type scale */
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Type: thin by default; themes set the faces */
+  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --weight-body: 300;
+  --weight-strong: 500;
+  --weight-display: 200;
   --text-sm: 0.8125rem;
   --text-base: 0.9375rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.5rem;
-  --leading: 1.5;
+  --text-lg: 1.25rem;
+  --text-xl: clamp(2rem, 3.6vw, 3rem);
+  --leading: 1.55;
+  --icon-stroke: 1.25;
 
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 6%);
-  --content-max: 72rem;
+  /* Sharp edges everywhere (no radius) */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --shadow-sm: none;
+  --content-max: 82rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #0f1216;
-    --color-surface: #171b21;
-    --color-surface-muted: #1f242b;
-    --color-border: #2e353e;
-    --color-text: #e6e9ed;
-    --color-text-muted: #9aa4b0;
-    --color-accent: #7aa2ff;
-    --color-accent-hover: #9bb9ff;
-    --color-on-accent: #0f1216;
-    --color-danger: #ff8a80;
-    --color-danger-surface: #2a1715;
-    --color-success: #6fd3a0;
-    --color-success-surface: #12261c;
-    --color-focus: #9bb9ff;
-    --color-series-1: #338ced;
-  }
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --color-link: oklch(from var(--brand) max(l, 0.8) min(c, 0.13) h);
+  --color-accent-tint: oklch(from var(--brand) 0.25 min(c, 0.04) h);
+  --color-accent-line: oklch(from var(--brand) 0.45 min(c, 0.09) h);
+  --color-series-1: oklch(from var(--brand) clamp(0.66, l, 0.76) max(c, 0.12) h);
+  --color-danger-surface: color-mix(in oklab, var(--color-danger) 14%, var(--color-surface));
+  --color-success-surface: color-mix(in oklab, var(--color-success) 14%, var(--color-surface));
 }
 
 @media (prefers-reduced-motion: reduce) {

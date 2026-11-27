@@ -1,6 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "./theme/fonts.css";
 import "./design-system/tokens.css";
+import "./theme/themes.css";
 import "./design-system/components.css";
 import { App } from "./App";
 

@@ -3,6 +3,8 @@ import { NavLink, Outlet } from "react-router";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/client";
 import { Alert, Button, Loading } from "../design-system/components";
+import { Icon, type IconName } from "../design-system/Icon";
+import { ThemeSwitch } from "../theme/ThemeSwitch";
 import { TenantProvider } from "./tenant";
 import { useTenant } from "./tenant-context";
 
@@ -19,24 +21,40 @@ export function AppShell({ onSignOut }: { onSignOut?: () => void }) {
   }
   return (
     <TenantProvider me={me.data}>
-      <Header onSignOut={onSignOut} />
-      <main className="shell-main">
-        <Outlet />
-      </main>
+      <div className="shell">
+        <Header onSignOut={onSignOut} />
+        <main className="shell-main">
+          <Outlet />
+        </main>
+      </div>
     </TenantProvider>
   );
 }
+
+const NAV: [string, string, IconName][] = [
+  ["/projects", "Projects", "projects"],
+  ["/search", "Find datasets", "search"],
+  ["/audit", "Audit log", "audit"],
+  ["/settings", "Settings", "settings"],
+];
 
 function Header({ onSignOut }: { onSignOut?: () => void }) {
   const { me, tenantId, setTenantId } = useTenant();
   return (
     <header className="shell-header">
-      <span className="shell-brand">Research Lakehouse</span>
+      <span className="shell-brand" title="Research Lakehouse">
+        <span className="brand-mark" aria-hidden="true">
+          RL
+        </span>
+        <span className="shell-brand-name">Research Lakehouse</span>
+      </span>
       <nav className="shell-nav" aria-label="Main">
-        <NavLink to="/projects">Projects</NavLink>
-        <NavLink to="/search">Find datasets</NavLink>
-        <NavLink to="/audit">Audit log</NavLink>
-        <NavLink to="/settings">Settings</NavLink>
+        {NAV.map(([to, label, icon]) => (
+          <NavLink key={to} to={to} title={label}>
+            <Icon name={icon} />
+            <span className="nav-label">{label}</span>
+          </NavLink>
+        ))}
       </nav>
       <div className="shell-actions">
         {me.tenants.length > 1 && (
@@ -53,6 +71,7 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
             </select>
           </>
         )}
+        <ThemeSwitch />
         {onSignOut && <Button onClick={onSignOut}>Sign out</Button>}
       </div>
     </header>

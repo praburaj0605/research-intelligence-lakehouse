@@ -361,6 +361,15 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-047: Five switchable themes in the web app
+_2026-11-27_
+- **What.** All five directions from `mockups/` (Ledger, Console, Atlas, Blueprint, Monolith) ship as themes, each in light and dark, with the organisation's brand colour applied in all of them. People switch from the header (theme, light/dark) or the new Appearance card on Settings (theme, light/dark/match device, brand colour). Default: Ledger, matching the device.
+- **How.** Preferences live on the root element (`data-theme`, `data-mode`, `--brand`). `src/theme/themes.css` gives every theme the same ten neutral roles in light and dark, its fonts, and its shell layout from 48rem up (Ledger side rail, Console icon bar with panels, Atlas masthead and reading column, Blueprint drafting grid, Monolith brand plane). Below 48rem every theme uses the stacked top bar. Brand roles (fill, text on fill, links, tint, focus, chart series) are derived from `--brand` in `tokens.css`, with text on the fill chosen on WCAG luminance, so any colour stays readable. Pages are unchanged: they already used only the shared tokens and classes. All corners are square.
+- **No flash, no inline script.** `public/theme-init.js` applies the stored choice before the first paint. It is a separate file because the content security policy forbids inline scripts. A unit test runs it against the app's own logic for seven stored states, including invalid values and blocked storage.
+- **Fonts self-hosted.** Eight OFL families (latin subset) are bundled from @fontsource; the browser downloads only the faces the active theme uses. No third-party requests.
+- **Per browser, not per tenant.** Preferences are personal and kept in this browser. A workspace-wide default brand set by admins would need a server setting; that is a follow-up, not part of this change.
+Accepted.
+
 ## TD-046: Hardened, pinned and scanned container images
 _2026-11-27_
 - **Pinned by digest.** Every production base image (`rust:1.97.0-trixie`, `debian:trixie-slim`, `python:3.13-slim-trixie`, `node:24-trixie-slim`, `nginx:1.30-alpine-slim`) and Postgres in dev and CI carries a digest taken from Docker's own records (`docker-library/repo-info`, 27 Nov 2026). The Rust image matches CI's 1.97.0 exactly. `scripts/check-image-pins.sh` fails CI on any unpinned image and on an exception used in a production Dockerfile; this was checked with three deliberate breakages. Four dev/CI-only images are listed exceptions until the `pin-images` workflow pins them (KI-035). Dependabot keeps digests and action SHAs current.

@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 5, 2026-11-27: themes in the web app (TD-047)
+| Check | How | Result |
+|---|---|---|
+| Web suite | typecheck, lint, vitest, production build (Node 24.22.3) | pass; 83 tests (65 + 18 new theme tests) |
+| Theme unit tests | every theme sets all 10 neutral roles in light and dark; no unstyled or unlisted theme; no corner radius anywhere; every named font has a bundled face; boot script = app logic for 7 stored states; switching through both controls applies, persists and stays in step; follows the device; brand colour applies and resets; stored choice restored | pass; 7 deliberate faults (missing token, different boot default, mode not applied, rounded corner, not saved, ignoring device change, missing font) each fail |
+| Real browser | Chrome, production build, real API (dev sign-in, real Postgres with row-level security); switching only through the UI, 5 themes × light/dark | all pass: root attributes, page background = theme token, theme font loaded (and Newsreader display in Atlas), weight ≤ 300, 0 rounded corners, layout per theme (rail / icon bar / top bar / brand plane), no overflow at 1440px or 390px, contrast ≥ 4.5:1 for text, muted text, links, text on brand, danger and success (lowest 5.32), axe 0 violations on Projects and Settings, live switch identical to a fresh load |
+| Brand colours | yellow, purple, green, near-white brands × 5 themes × 2 modes | text on brand, links ≥ 4.5:1 in all 40 |
+| No flash | app bundle blocked; boot script alone | stored theme and mode applied, background already correct |
+| Browser test catches faults | Console layout rule removed and boot script mode broken in the built files | 5 failures reported |
+
 ## Session 5, 2026-11-27: container hardening (TD-046)
 | Check | How | Result |
 |---|---|---|

@@ -1,6 +1,9 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### Themes in the web app (TD-047)
+- Ledger, Console, Atlas, Blueprint and Monolith from the mockups, each light and dark, with the brand colour; header quick switch and Settings Appearance card; saved per browser; applied before first paint; self-hosted thin fonts; Facet nav icons; square corners throughout.
+- Tested in unit tests and in Chrome against the real API (all themes and modes, contrast, axe, phone width, reload parity, brand colours).
 ### Container hardening (TD-046)
 - Production base images pinned by digest (trixie, Node 24, nginx 1.30, Rust 1.97.0); Postgres pinned in dev and CI; four dev/CI exceptions pinned by the new `pin-images` workflow (KI-035).
 - API, worker and stats runtimes are distroless (`FROM scratch` + `assemble-rootfs.sh`), uid 10001, no shell or package manager; verified in a chroot including a real statistics run.

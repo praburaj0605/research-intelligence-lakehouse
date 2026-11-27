@@ -16,7 +16,7 @@ _Last updated: 2026-11-27 (Session 5)_
 | AI copilot | 🟡 Built and tested with a scripted model; off by default; needs a provider key and an evaluation against a real model before use | M4 |
 | Statistics | 🟡 Built and tested against published reference results; reproducible reruns; engine confined by Landlock (TD-040) and hash-pinned (KI-028). To confirm in the container image once CI runs | M5 |
 | Reports | 🟡 Built and tested: frozen final documents with SHA-256, escaped HTML, reproducibility bundle. Sharing beyond project members and PDF are not built | M6 |
-| Frontend | 🟢 | Design system, routing, OIDC login; projects, files, query, copilot, analysis, reports, research design, activity, data suggestions, search, settings; route-level code splitting |
+| Frontend | 🟢 | Design system, routing, OIDC login; projects, files, query, copilot, analysis, reports, research design, activity, data suggestions, search, settings; route-level code splitting; five switchable white-label themes, light/dark (TD-047) |
 | CI/CD | 🟢 CI + release pipeline | CI (fmt, clippy, tests vs Postgres, audits, compose smoke test with web, manifest validation). Release workflow publishes signed images with SBOM and provenance on tags (TD-034); first tag not yet cut; images pinned by digest, distroless, Trivy-gated, actions SHA-pinned (TD-046) |
 | Deployment | 🟡 Packaged, not yet applied | Kustomize staging, production and dedicated overlays, validated against Kubernetes 1.31 in CI; migration Job; runbook with rollback (`deploy/k8s/README.md`). Needs the user's cluster, database, storage, IdP and a backup-restore drill |
 | Observability | 🟢 | OTLP traces + metrics for the API and jobs (`rdl.job.duration`, `rdl.job.queue_wait`), W3C propagation |

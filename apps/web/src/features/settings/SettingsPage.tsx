@@ -5,6 +5,7 @@ import { useApi } from "../../api/context";
 import { useTenant } from "../../app/tenant-context";
 import type { AiPolicy, SsoMapping, SsoRole, TenantQuotas } from "../../api/schemas";
 import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
+import { AppearanceCard } from "../../theme/AppearanceCard";
 
 const ROLE_LABEL: Record<SsoRole, string> = {
   tenant_admin: "Workspace admin",
@@ -184,7 +185,10 @@ export function SettingsPage() {
   const forbidden = sso.error instanceof ApiError && sso.error.status === 403;
   return (
     <div className="stack">
-      <PageHeader title="Workspace settings" description="Policies for everyone in this workspace. Changes are recorded in the audit log." />
+      <PageHeader title="Settings" description="Your appearance, and the policies for everyone in this workspace." />
+      <AppearanceCard />
+      <h2 className="section-title">Workspace policies</h2>
+      <p className="meta">Apply to everyone in this workspace. Changes are recorded in the audit log.</p>
       {forbidden && <Alert>Only workspace admins can view and change these settings.</Alert>}
       {!forbidden && (ai.isPending || quotas.isPending || sso.isPending) && <Loading label="Loading settings…" />}
       {!forbidden && (ai.isError || quotas.isError || (sso.isError && !forbidden)) && <Alert>Could not load the settings.</Alert>}

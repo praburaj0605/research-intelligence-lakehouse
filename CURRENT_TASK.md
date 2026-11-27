@@ -25,7 +25,7 @@ _Last updated: 2026-11-27 (Session 5)_
 - US-3.3 documents (TD-043). Local: 187 Rust + 62 web tests.
 - US-5.3–5.5 column meanings, join suggestions and review (TD-044). Local: 201 Rust + 65 web tests.
 - US-5.6 search by column meaning (TD-044, migration 0028).
-- UI redesign proposal (TD-045): audit, research, brand contract, Facet icons, five clickable directions in `mockups/`; axe WCAG 2.2 AA 0 violations on 30 screens. Awaiting a choice of direction.
+- UI redesign proposal (TD-045): audit, research, brand contract, Facet icons, five clickable directions in `mockups/`; axe WCAG 2.2 AA 0 violations on 30 screens. All five directions are now switchable themes in the app (TD-047); a choice of default can still be made.
 - Container hardening (TD-046): digest pins, distroless runtimes, trixie, Node 24, nginx 1.30, Trivy gates, SHA-pinned actions, Dependabot. Builds verified once CI runs (KI-036).
 
 ## Next

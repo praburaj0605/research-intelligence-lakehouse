@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { fakeApi, T1, W1 } from "../../test/fakeApi";
 
@@ -9,8 +9,9 @@ afterEach(() => window.history.replaceState(null, "", "/"));
 
 const SQL = "SELECT school, avg(score) AS mean_score FROM visits GROUP BY school";
 
-async function setup(opts: { aiAdmin?: boolean } = {}) {
+async function setup(opts: { aiAdmin?: boolean; aiEnabled?: boolean } = {}) {
   const api = fakeApi(opts);
+  if (opts.aiEnabled) api.aiPolicy.enabled = true;
   const p = await api.createProject(T1, W1, { title: "Attendance study" });
   window.history.replaceState(null, "", `/projects/${p.id}/copilot`);
   render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
@@ -45,6 +46,8 @@ describe("CopilotPage", () => {
     );
     const sql = screen.getByLabelText("SQL to run");
     expect(sql).toHaveValue(SQL);
+    // The analysis runs with the SQL unless the researcher says otherwise.
+    expect(screen.getByLabelText(/Also run the\s+statistical analysis/)).toBeChecked();
 
     // An edit that the server refuses is shown, and nothing runs.
     await userEvent.clear(sql);
@@ -84,6 +87,23 @@ describe("CopilotPage", () => {
     expect(screen.getByRole("list", { name: "Limitations" })).toHaveTextContent("3 rows only");
     expect(screen.getByText(/Evidence E2: Compare means \(t-test\) on visits, 8 observations/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Recent analyses" })).toHaveAttribute("href", `/projects/${run.project_id}/analyze`);
+  });
+
+  it("approves the SQL without the proposed analysis", async () => {
+    const { api } = await setup({ aiEnabled: true });
+    await userEvent.type(await screen.findByLabelText("Question"), "Do the schools differ?");
+    await userEvent.click(screen.getByRole("button", { name: "Propose an analysis" }));
+    await screen.findByRole("region", { name: "Do the schools differ?" });
+    const run = api.aiRuns[0]!;
+    Object.assign(run, {
+      status: "awaiting_approval",
+      sql_text: SQL,
+      plan: { understanding: "Means and a test", datasets: ["visits"], steps: [], assumptions: [], expected_output: "", limitations: [],
+              analysis: { type: "ttest", table: "visits", params: {} } },
+    });
+    await userEvent.click(await screen.findByLabelText(/Also run the\s+statistical analysis/, {}, { timeout: 3000 }));
+    await userEvent.click(screen.getByRole("button", { name: "Approve and run" }));
+    await vi.waitFor(() => expect(api.approvals).toEqual([{ id: run.id, sql: undefined, skipAnalysis: true }]));
   });
 
   it("shows why a question cannot be asked while the copilot is off", async () => {

@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 5, 2026-11-27: approving the SQL without its analysis
+| Suite | Command | Result |
+|---|---|---|
+| Copilot | `cargo test -p rdl-ai --test copilot the_sql_can_be_approved_without_its_analysis` | no statistics run exists; the plan loses its analysis; the answer cites E1 only; the audit event records `analysis_skipped` |
+| Web | typecheck (incl. contract), lint, test | pass; **56 tests**; the box is ticked by default; unticking sends `skip_analysis` |
+| UI check | separate agent, three lines | all match; plant (inline style in place of `field`) caught |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **179 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: p-value bounds and readable analysis names
 | Suite | Command | Result |
 |---|---|---|

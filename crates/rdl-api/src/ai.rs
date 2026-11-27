@@ -173,6 +173,9 @@ pub struct ApproveRequest {
     /// Edited SQL to run instead of the proposal (validated again).
     #[serde(default)]
     pub sql: Option<String>,
+    /// Run the SQL without the plan's proposed statistical analysis.
+    #[serde(default)]
+    pub skip_analysis: bool,
 }
 
 #[utoipa::path(post, path = "/v1/tenants/{tenant_id}/copilot/{run_id}/approve", tag = "ai",
@@ -221,7 +224,10 @@ pub async fn approve(
         }
         _ => run.sql_text.clone().unwrap_or_default(),
     };
-    Ok(Json(s.db.approve_ai_run(&scope, run_id, &sql).await?))
+    Ok(Json(
+        s.db.approve_ai_run_with(&scope, run_id, &sql, b.skip_analysis)
+            .await?,
+    ))
 }
 
 #[utoipa::path(post, path = "/v1/tenants/{tenant_id}/copilot/{run_id}/reject", tag = "ai",

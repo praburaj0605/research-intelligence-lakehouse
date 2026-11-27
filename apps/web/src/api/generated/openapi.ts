@@ -1057,6 +1057,8 @@ export interface components {
         ApproveRequest: {
             /** @description Edited SQL to run instead of the proposal (validated again). */
             sql?: string | null;
+            /** @description Run the SQL without the plan's proposed statistical analysis. */
+            skip_analysis?: boolean;
         };
         AskRequest: {
             /** @description The research question, in plain language (1-2000 characters). */

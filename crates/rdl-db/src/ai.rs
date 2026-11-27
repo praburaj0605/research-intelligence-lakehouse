@@ -322,6 +322,18 @@ impl Db {
         id: Uuid,
         sql: &str,
     ) -> DbResult<AiRun> {
+        self.approve_ai_run_with(scope, id, sql, false).await
+    }
+
+    /// Approve, optionally without the plan's proposed analysis: it is
+    /// removed from the plan, so it never runs (TD-035).
+    pub async fn approve_ai_run_with(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+        sql: &str,
+        skip_analysis: bool,
+    ) -> DbResult<AiRun> {
         let run = self.get_ai_run(scope, id).await?;
         if run.status != "awaiting_approval" {
             return Err(DbError::Conflict(format!(
@@ -340,13 +352,15 @@ impl Db {
         )
         .await?;
         let n = sqlx::query(
-            "UPDATE ai_runs SET status = 'executing', sql_text = $3, job_id = $4, updated_at = now()
+            "UPDATE ai_runs SET status = 'executing', sql_text = $3, job_id = $4, updated_at = now(),
+                 plan = CASE WHEN $5 THEN plan - 'analysis' ELSE plan END
              WHERE tenant_id = $1 AND id = $2 AND status = 'awaiting_approval'",
         )
         .bind(scope.tenant_id.as_uuid())
         .bind(id)
         .bind(sql)
         .bind(job)
+        .bind(skip_analysis)
         .execute(&mut *tx)
         .await?;
         if n.rows_affected() == 0 {
@@ -354,7 +368,10 @@ impl Db {
         }
         let edited = run.sql_text.as_deref() != Some(sql);
         let ev = AuditEvent::success("ai.approve", "ai_run", id)
-            .with_metadata(serde_json::json!({ "sql_edited": edited }));
+            .with_metadata(serde_json::json!({
+                "sql_edited": edited,
+                "analysis_skipped": skip_analysis && run.plan.as_ref().is_some_and(|p| p["analysis"].is_object()),
+            }));
         audit::record(
             &mut tx,
             scope.tenant_id.as_uuid(),

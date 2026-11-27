@@ -96,7 +96,7 @@ export interface ApiClient {
   listCopilotRuns(tenantId: string, projectId: string): Promise<AiRun[]>;
   getCopilotRun(tenantId: string, runId: string): Promise<AiRun>;
   listCopilotSteps(tenantId: string, runId: string): Promise<AiStep[]>;
-  approveCopilotRun(tenantId: string, runId: string, sql?: string): Promise<AiRun>;
+  approveCopilotRun(tenantId: string, runId: string, sql?: string, skipAnalysis?: boolean): Promise<AiRun>;
   rejectCopilotRun(tenantId: string, runId: string): Promise<AiRun>;
   runQuery(tenantId: string, projectId: string, sql: string): Promise<QueryResponse>;
   explainQuery(tenantId: string, projectId: string, sql: string): Promise<ExplainResponse>;
@@ -231,8 +231,11 @@ export function createApiClient(
     listCopilotRuns: (t, p) => request(z.array(AiRun), `/v1/tenants/${t}/projects/${p}/copilot`),
     getCopilotRun: (t, r) => request(AiRun, `/v1/tenants/${t}/copilot/${r}`),
     listCopilotSteps: (t, r) => request(z.array(AiStep), `/v1/tenants/${t}/copilot/${r}/steps`),
-    approveCopilotRun: (t, r, sql) =>
-      request(AiRun, `/v1/tenants/${t}/copilot/${r}/approve`, { method: "POST", body: JSON.stringify(sql ? { sql } : {}) }),
+    approveCopilotRun: (t, r, sql, skipAnalysis) =>
+      request(AiRun, `/v1/tenants/${t}/copilot/${r}/approve`, {
+        method: "POST",
+        body: JSON.stringify({ ...(sql ? { sql } : {}), ...(skipAnalysis ? { skip_analysis: true } : {}) }),
+      }),
     rejectCopilotRun: (t, r) => request(AiRun, `/v1/tenants/${t}/copilot/${r}/reject`, { method: "POST" }),
     searchDatasets: (t, q) => request(z.array(DatasetSearchHit), `/v1/tenants/${t}/datasets/search?q=${encodeURIComponent(q)}`),
     listTables: (t, p) => request(z.array(DatasetTable), `/v1/tenants/${t}/projects/${p}/tables`),

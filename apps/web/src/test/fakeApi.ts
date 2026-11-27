@@ -22,7 +22,7 @@ export interface FakeExtras {
   aiRuns: AiRun[];
   exports: (ProjectExport & { project_id: string })[];
   aiSteps: Map<string, AiStep[]>;
-  approvals: { id: string; sql?: string }[];
+  approvals: { id: string; sql?: string; skipAnalysis?: boolean }[];
   statsRuns: StatsRun[];
   reports: Report[];
   access: ProjectAccessView;
@@ -82,7 +82,7 @@ export function fakeApi(
     aiRuns: [] as AiRun[],
     exports: [] as (ProjectExport & { project_id: string })[],
     aiSteps: new Map<string, AiStep[]>(),
-    approvals: [] as { id: string; sql?: string }[],
+    approvals: [] as { id: string; sql?: string; skipAnalysis?: boolean }[],
     statsRuns: [] as StatsRun[],
     reports: [] as Report[],
     access: { visibility: "tenant", my_role: null, can_manage: true, members: [] } as ProjectAccessView,
@@ -353,10 +353,10 @@ export function fakeApi(
       return { ...r };
     },
     listCopilotSteps: async (_t: string, id: string) => extras.aiSteps.get(id) ?? [],
-    approveCopilotRun: async (_t: string, id: string, sql?: string) => {
+    approveCopilotRun: async (_t: string, id: string, sql?: string, skipAnalysis?: boolean) => {
       const r = extras.aiRuns.find((x) => x.id === id)!;
       if (sql?.trim().toUpperCase().startsWith("DELETE")) throw new ApiError(403, "query_forbidden", "Only SELECT queries are allowed.");
-      extras.approvals.push({ id, sql });
+      extras.approvals.push(skipAnalysis ? { id, sql, skipAnalysis } : { id, sql });
       r.status = "executing";
       if (sql) r.sql_text = sql;
       return { ...r };

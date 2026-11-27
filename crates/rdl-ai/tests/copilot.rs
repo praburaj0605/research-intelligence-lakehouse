@@ -687,3 +687,55 @@ async fn runs_use_the_workspaces_named_provider() {
     assert_eq!(gone.status, "failed");
     assert!(gone.error_message.unwrap().contains("retired"));
 }
+
+/// TD-035: the researcher may approve the SQL without the proposed analysis;
+/// then no statistics run exists, the answer cites only E1, and the audit
+/// event says the analysis was skipped.
+#[tokio::test]
+async fn the_sql_can_be_approved_without_its_analysis() {
+    let e = env().await;
+    enable(&e, false).await;
+    upload(&e, "scores.csv", SCORES).await;
+    let analysis = json!({"type": "ttest", "table": "scores",
+                          "params": {"kind": "two_sample", "value": "score", "group": "school"}});
+    let interpretation = json!({"summary": "s", "claims": [
+        {"text": "North's mean score is 80.75.", "kind": "result", "evidence": ["E1"]}], "limitations": [], "next_steps": []}).to_string();
+    let llm = Scripted::new([plan_with(analysis), interpretation]);
+    // Statistics are on; the engine is never needed because nothing runs.
+    let stats = rdl_stats::StatsSettings {
+        enabled: true,
+        ..Default::default()
+    };
+    let run =
+        e.t.db
+            .create_ai_run(&e.scope, e.project, "Do the schools differ?")
+            .await
+            .unwrap();
+    work_with(&e, Some(llm.clone()), Some(&stats)).await;
+    let run = e.t.db.get_ai_run(&e.scope, run.id).await.unwrap();
+    assert!(run.plan.as_ref().unwrap()["analysis"].is_object());
+    e.t.db
+        .approve_ai_run_with(&e.scope, run.id, SCORES_SQL, true)
+        .await
+        .unwrap();
+    work_with(&e, Some(llm), Some(&stats)).await;
+    let done = e.t.db.get_ai_run(&e.scope, run.id).await.unwrap();
+    assert_eq!(done.status, "succeeded", "{:?}", done.error_message);
+    assert!(done.plan.unwrap().get("analysis").is_none());
+    assert!(done.stats_run_id.is_none());
+    assert!(
+        e.t.db
+            .list_stats_runs(&e.scope, e.project, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let answer = done.answer.unwrap();
+    assert_eq!(answer["evidence"].as_array().unwrap().len(), 1);
+    let audit = e.t.db.list_audit(&e.scope, 200, None).await.unwrap();
+    let approve = audit
+        .iter()
+        .find(|a| a.action == "ai.approve" && a.resource_id == Some(run.id))
+        .unwrap();
+    assert_eq!(approve.metadata["analysis_skipped"], true);
+}

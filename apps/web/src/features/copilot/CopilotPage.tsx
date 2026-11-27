@@ -162,6 +162,7 @@ function RunView({ runId }: { runId: string }) {
   const qc = useQueryClient();
   const sqlId = useId();
   const [sql, setSql] = useState<string | null>(null);
+  const [withAnalysis, setWithAnalysis] = useState(true);
   const run = useQuery({
     queryKey: ["copilot-run", tenantId, runId],
     queryFn: () => api.getCopilotRun(tenantId, runId),
@@ -172,7 +173,7 @@ function RunView({ runId }: { runId: string }) {
     void qc.invalidateQueries({ queryKey: ["copilot-runs"] });
   };
   const approve = useMutation({
-    mutationFn: (edited?: string) => api.approveCopilotRun(tenantId, runId, edited),
+    mutationFn: (edited?: string) => api.approveCopilotRun(tenantId, runId, edited, !!run.data?.plan?.analysis && !withAnalysis),
     onSuccess: refresh,
   });
   const reject = useMutation({ mutationFn: () => api.rejectCopilotRun(tenantId, runId), onSuccess: refresh });
@@ -219,6 +220,14 @@ function RunView({ runId }: { runId: string }) {
                   Nothing runs until you approve. You can edit the query first; it is checked again.
                 </span>
               </div>
+              {r.plan.analysis && (
+                <label className="field">
+                  <span>
+                    <input type="checkbox" checked={withAnalysis} onChange={(e) => setWithAnalysis(e.target.checked)} /> Also run the
+                    statistical analysis
+                  </span>
+                </label>
+              )}
               <div>
                 <Button type="submit" variant="primary" disabled={approve.isPending}>
                   Approve and run

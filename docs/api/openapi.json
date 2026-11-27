@@ -5042,6 +5042,10 @@
               "null"
             ],
             "description": "Edited SQL to run instead of the proposal (validated again)."
+          },
+          "skip_analysis": {
+            "type": "boolean",
+            "description": "Run the SQL without the plan's proposed statistical analysis."
           }
         }
       },

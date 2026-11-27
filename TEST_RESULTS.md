@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 5, 2026-11-27: per-tenant AI provider
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-api --lib config` | named providers load from `RDL_AI_PROVIDERS__<NAME>__*`, key from a file; a bad name is refused |
+| Copilot | `cargo test -p rdl-ai --test copilot runs_use_the_workspaces_named_provider` | the run copies the policy's provider; plan and interpretation both go to it (default never called) even after the policy changes; new runs follow the new policy; a removed provider fails the run, naming it |
+| API | `cargo test -p rdl-api --test ai` | `/v1/ai/providers` lists default then named, never the key, needs auth; policy accepts a known name, 422 for unknown; omitted provider = default |
+| Web | typecheck (incl. contract), lint, test | pass; **55 tests** (select hidden with one provider; save and clear the choice) |
+| UI check | separate agent, four checklist lines | all match; plant (bare `<select>`) caught |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **172 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: audit coverage
 | Suite | Command | Result |
 |---|---|---|

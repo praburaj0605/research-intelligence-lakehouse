@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/v1/ai/providers", get(list_ai_providers))
         .route(
             "/v1/tenants/{tenant_id}/ai/policy",
             get(get_ai_policy).put(set_ai_policy),
@@ -64,6 +65,13 @@ pub async fn set_ai_policy(
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     if p.runs_per_day.is_some_and(|n| n <= 0) {
         return Err(ApiError::Invalid("runs_per_day must be positive".into()));
+    }
+    if let Some(name) = &p.provider
+        && !s.settings.ai_providers.contains_key(name)
+    {
+        return Err(ApiError::Invalid(format!(
+            "provider {name} is not available in this deployment (see GET /v1/ai/providers)"
+        )));
     }
     Ok(Json(s.db.set_ai_policy(&scope, &p).await?))
 }
@@ -226,4 +234,37 @@ pub async fn reject(
 ) -> ApiResult<Json<AiRun>> {
     let scope = scope_for(&s, &u, tenant_id, Action::QueryRun).await?;
     Ok(Json(s.db.reject_ai_run(&scope, run_id).await?))
+}
+
+/// An AI provider this deployment offers (US-10.6). Keys are never shown.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct AiProviderOption {
+    /// The name a tenant's policy uses; null for the deployment default.
+    #[schema(required = true)]
+    pub name: Option<String>,
+    /// `anthropic:<model>` or `openai-compatible:<model>`.
+    pub label: String,
+}
+
+#[utoipa::path(get, path = "/v1/ai/providers", tag = "ai",
+    responses((status = 200, description = "The default first (when configured), then the named providers", body = [AiProviderOption]),
+              (status = 401, body = crate::error::ErrorBody)))]
+pub async fn list_ai_providers(
+    State(s): State<AppState>,
+    _u: AuthUser,
+) -> Json<Vec<AiProviderOption>> {
+    let mut v: Vec<AiProviderOption> = s
+        .settings
+        .ai
+        .label()
+        .map(|label| AiProviderOption { name: None, label })
+        .into_iter()
+        .collect();
+    v.extend(s.settings.ai_providers.iter().filter_map(|(n, p)| {
+        p.label().map(|label| AiProviderOption {
+            name: Some(n.clone()),
+            label,
+        })
+    }));
+    Json(v)
 }

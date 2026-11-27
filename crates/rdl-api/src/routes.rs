@@ -371,7 +371,7 @@ async fn cancel_job(
           crate::query::cancel_query_run, crate::query::query_run_results, crate::query::query_run_csv,
           crate::query::preview_table, crate::query::get_quotas, crate::query::set_quotas,
           crate::uploads::update_table, crate::uploads::search_datasets,
-          crate::ai::get_ai_policy, crate::ai::set_ai_policy, crate::ai::ask, crate::ai::list_runs,
+          crate::ai::list_ai_providers, crate::ai::get_ai_policy, crate::ai::set_ai_policy, crate::ai::ask, crate::ai::list_runs,
           crate::ai::get_run, crate::ai::list_steps, crate::ai::approve, crate::ai::reject,
           crate::stats::create_stats_run, crate::stats::list_stats_runs, crate::stats::get_stats_run,
           crate::stats::rerun_stats_run, crate::stats::stats_run_code, crate::stats::stats_run_input_csv,

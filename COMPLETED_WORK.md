@@ -1,6 +1,16 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-10.6: per-tenant AI provider (TD-038), completing M8
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Config | `ai_providers` map, validation, `AiSettings::label`, `valid_provider_name` | unit test |
+| Data | `migrations/0024_ai_providers.sql`; policy and run `provider` | copilot test |
+| Copilot | `Copilot::alternatives`, `llm_for`; worker builds named providers | copilot test |
+| API | `GET /v1/ai/providers`; policy validation | API test |
+| Web | Settings → AI copilot: Model provider | `settings.test.tsx`, separate UI check |
+| Runbook | dedicated deployments: named in-house provider | review |
+
 ### US-10.3: project export archive (TD-036)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

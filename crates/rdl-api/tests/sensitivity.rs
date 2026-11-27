@@ -159,6 +159,7 @@ async fn labels_are_set_by_stewards_and_limit_exports_and_ai() {
                     lake,
                     limits: rdl_ai::CopilotLimits::default(),
                     statistics: false,
+                    alternatives: Default::default(),
                 },
             );
             while w.run_once().await.unwrap().is_some() {}

@@ -156,7 +156,18 @@ kubectl diff -k deploy/k8s/overlays/production
    warehouse and `rdl-secrets`. Do not share any of these with another
    deployment.
 4. Keep `RDL_AI__PROVIDER=disabled` until the institution approves an AI
-   provider. The copilot is then hidden in the web application, because
+   provider. To offer an in-house model next to the default, add a named
+   provider (TD-038), for example:
+
+   ```
+   RDL_AI_PROVIDERS__INHOUSE__PROVIDER=openai_compatible
+   RDL_AI_PROVIDERS__INHOUSE__BASE_URL=https://llm.example-university.edu/v1
+   RDL_AI_PROVIDERS__INHOUSE__MODEL=llama-4-70b
+   RDL_AI_PROVIDERS__INHOUSE__API_KEY_FILE=/run/secrets/rdl/inhouse-llm-key
+   ```
+
+   A workspace admin then chooses it on the settings page. Allow the
+   model's address in the backend egress NetworkPolicy. The copilot is then hidden in the web application, because
    `GET /v1/features` reports it as off.
 5. Release and deploy as described above, using the institution's overlay.
 

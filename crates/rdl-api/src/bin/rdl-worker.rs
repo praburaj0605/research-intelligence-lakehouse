@@ -102,6 +102,14 @@ async fn main() -> anyhow::Result<()> {
             settings.query.job_limits(),
         );
         // M4: AI copilot (needs a model provider and the lake).
+        // US-10.6: the deployment's other named providers, chosen per tenant.
+        let mut alternatives = std::collections::HashMap::new();
+        for (name, p) in &settings.ai_providers {
+            if let Some(llm) = p.build()? {
+                tracing::info!(name = %name, provider = %llm.name(), "named AI provider available");
+                alternatives.insert(name.clone(), llm);
+            }
+        }
         match settings.ai.build()? {
             Some(llm) => {
                 tracing::info!(provider = %llm.name(), "AI copilot enabled");
@@ -112,6 +120,7 @@ async fn main() -> anyhow::Result<()> {
                         lake,
                         limits: rdl_ai::CopilotLimits::default(),
                         statistics: settings.stats.enabled,
+                        alternatives: std::sync::Arc::new(alternatives),
                     },
                 );
             }

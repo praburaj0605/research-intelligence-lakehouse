@@ -44,11 +44,21 @@ function AiSection({ initial }: { initial: AiPolicy }) {
   const [p, setP] = useState(initial);
   const [limit, setLimit] = useState(initial.runs_per_day?.toString() ?? "");
   const save = useMutation({ mutationFn: () => api.setAiPolicy(tenantId, { ...p, runs_per_day: optNumber(limit) }) });
+  const providers = useQuery({ queryKey: ["ai-providers"], queryFn: () => api.listAiProviders() });
   return (
     <Card title="AI copilot">
       <form className="form" aria-label="AI copilot settings" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate())}>
         <Check label="Researchers can use the AI copilot" checked={p.enabled} onChange={(v) => setP({ ...p, enabled: v })} />
         <Check label="The model may see example values (never for sensitive tables)" checked={p.allow_sample_values} onChange={(v) => setP({ ...p, allow_sample_values: v })} />
+        {providers.data && providers.data.length > 1 && (
+          <SelectField label="Model provider" value={p.provider ?? ""} onChange={(e) => setP({ ...p, provider: e.target.value || null })}>
+            {providers.data.map((o) => (
+              <option key={o.name ?? ""} value={o.name ?? ""}>
+                {o.name === null ? `Deployment default (${o.label})` : `${o.name} (${o.label})`}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <TextField label="Questions per day (blank = no limit)" type="number" min={1} value={limit} onChange={(e) => setLimit(e.target.value)} />
         <div>
           <Button type="submit" variant="primary" disabled={save.isPending}>

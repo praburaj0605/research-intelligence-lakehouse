@@ -106,7 +106,26 @@ impl std::fmt::Debug for AiSettings {
     }
 }
 
+/// Names of the deployment's extra providers: `inhouse`, `eu-azure` (lowercase, digits, dashes).
+pub fn valid_provider_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 40
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !name.starts_with('-')
+}
+
 impl AiSettings {
+    /// What people see: `anthropic:claude-…`, `openai-compatible:llama-…`; None when disabled.
+    pub fn label(&self) -> Option<String> {
+        match self {
+            Self::Disabled => None,
+            Self::Anthropic { model, .. } => Some(format!("anthropic:{model}")),
+            Self::OpenaiCompatible { model, .. } => Some(format!("openai-compatible:{model}")),
+        }
+    }
+
     pub fn build(&self) -> Result<Option<Arc<dyn LlmProvider>>, LlmError> {
         let client = |secs: u64| {
             reqwest::Client::builder()

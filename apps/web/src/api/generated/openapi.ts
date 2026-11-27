@@ -517,6 +517,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_ai_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/ai/policy": {
         parameters: {
             query?: never;
@@ -970,6 +986,15 @@ export interface components {
              * @description Copilot questions per UTC day; null = unlimited.
              */
             runs_per_day: number | null;
+            /** @description One of the deployment's named providers (`GET /v1/ai/providers`); null = the deployment default. */
+            provider: string | null;
+        };
+        /** @description An AI provider this deployment offers (US-10.6). Keys are never shown. */
+        AiProviderOption: {
+            /** @description The name a tenant's policy uses; null for the deployment default. */
+            name: string | null;
+            /** @description `anthropic:<model>` or `openai-compatible:<model>`. */
+            label: string;
         };
         AiRun: {
             /** Format: uuid */
@@ -1001,6 +1026,8 @@ export interface components {
              * @description The statistics run of the approved analysis, if the plan proposed one.
              */
             stats_run_id: string | null;
+            /** @description The named AI provider this run uses, fixed when it was asked; null = the deployment default. */
+            provider: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -3478,6 +3505,34 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_ai_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The default first (when configured), then the named providers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProviderOption"][];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

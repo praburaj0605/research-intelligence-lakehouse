@@ -2458,6 +2458,38 @@
         }
       }
     },
+    "/v1/ai/providers": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "operationId": "list_ai_providers",
+        "responses": {
+          "200": {
+            "description": "The default first (when configured), then the named providers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiProviderOption"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/ai/policy": {
       "get": {
         "tags": [
@@ -4756,7 +4788,8 @@
         "required": [
           "enabled",
           "allow_sample_values",
-          "runs_per_day"
+          "runs_per_day",
+          "provider"
         ],
         "properties": {
           "enabled": {
@@ -4774,6 +4807,34 @@
             ],
             "format": "int32",
             "description": "Copilot questions per UTC day; null = unlimited."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the deployment's named providers (`GET /v1/ai/providers`); null = the deployment default."
+          }
+        }
+      },
+      "AiProviderOption": {
+        "type": "object",
+        "description": "An AI provider this deployment offers (US-10.6). Keys are never shown.",
+        "required": [
+          "name",
+          "label"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name a tenant's policy uses; null for the deployment default."
+          },
+          "label": {
+            "type": "string",
+            "description": "`anthropic:<model>` or `openai-compatible:<model>`."
           }
         }
       },
@@ -4793,6 +4854,7 @@
           "error_message",
           "job_id",
           "stats_run_id",
+          "provider",
           "created_at",
           "updated_at"
         ],
@@ -4877,6 +4939,13 @@
             ],
             "format": "uuid",
             "description": "The statistics run of the approved analysis, if the plan proposed one."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The named AI provider this run uses, fixed when it was asked; null = the deployment default."
           },
           "created_at": {
             "type": "string",

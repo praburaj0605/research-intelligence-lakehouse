@@ -70,10 +70,55 @@ async fn ask_plan_approve_answer_through_the_api() {
         api_key: None,
         timeout_secs: 1,
     };
+    settings.ai_providers.insert(
+        "inhouse".into(),
+        rdl_ai::AiSettings::OpenaiCompatible {
+            base_url: "http://llm.internal/v1".into(),
+            model: "llama".into(),
+            api_key: Some("never-shown".into()),
+            timeout_secs: 1,
+        },
+    );
     let s = AppState::new(t.db.clone(), settings)
         .unwrap()
         .with_lake(Some(lake.clone()));
     let (tok, tid, pid) = project(&s, "ai-api").await;
+
+    // US-10.6: the deployment's providers, default first; keys are never shown.
+    let (st, providers) = call(&s, "GET", "/v1/ai/providers", Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        providers,
+        json!([{"name": null, "label": "openai-compatible:m"}, {"name": "inhouse", "label": "openai-compatible:llama"}])
+    );
+    assert!(!providers.to_string().contains("never-shown"));
+    assert_eq!(
+        call(&s, "GET", "/v1/ai/providers", None, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let policy = |provider: Value| json!({"enabled": false, "allow_sample_values": false, "runs_per_day": null, "provider": provider});
+    let (st, p) = call(
+        &s,
+        "PUT",
+        &format!("/v1/tenants/{tid}/ai/policy"),
+        Some(&tok),
+        Some(policy(json!("inhouse"))),
+    )
+    .await;
+    assert_eq!(
+        (st, p["provider"].clone()),
+        (StatusCode::OK, json!("inhouse")),
+        "{p}"
+    );
+    let (st, p) = call(
+        &s,
+        "PUT",
+        &format!("/v1/tenants/{tid}/ai/policy"),
+        Some(&tok),
+        Some(policy(json!("nowhere"))),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{p}");
 
     // Data.
     let csv = b"school,score\nNorth,70\nNorth,90\nSouth,64\n".to_vec();
@@ -123,6 +168,7 @@ async fn ask_plan_approve_answer_through_the_api() {
                     lake,
                     limits: rdl_ai::CopilotLimits::default(),
                     statistics: false,
+                    alternatives: Default::default(),
                 },
             );
             while w.run_once().await.unwrap().is_some() {}
@@ -153,6 +199,8 @@ async fn ask_plan_approve_answer_through_the_api() {
     )
     .await;
     assert_eq!((st, p["enabled"].clone()), (StatusCode::OK, json!(true)));
+    // A client that omits the provider gets the deployment default.
+    assert_eq!(p["provider"], Value::Null);
 
     let (st, run) = call(
         &s,

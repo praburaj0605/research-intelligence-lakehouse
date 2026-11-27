@@ -158,6 +158,9 @@ pub struct Settings {
     pub query: QuerySettings,
     /// AI copilot model provider (M4). `RDL_AI__PROVIDER=disabled|anthropic|openai_compatible`.
     pub ai: rdl_ai::AiSettings,
+    /// Other named providers a tenant may choose instead of `ai` (US-10.6),
+    /// e.g. `RDL_AI_PROVIDERS__INHOUSE__PROVIDER=openai_compatible`.
+    pub ai_providers: std::collections::BTreeMap<String, rdl_ai::AiSettings>,
     /// Statistics engine (M5, TD-028). `RDL_STATS__ENABLED`, `RDL_STATS__PYTHON`, …
     pub stats: rdl_stats::StatsSettings,
     pub log_json: bool,
@@ -275,6 +278,8 @@ struct Raw {
     query: QuerySettings,
     ai: rdl_ai::AiSettings,
     #[serde(default)]
+    ai_providers: std::collections::BTreeMap<String, rdl_ai::AiSettings>,
+    #[serde(default)]
     stats: rdl_stats::StatsSettings,
     log_json: bool,
     otel_enabled: bool,
@@ -384,6 +389,7 @@ impl Settings {
             lake: r.lake,
             query: r.query,
             ai: r.ai,
+            ai_providers: r.ai_providers,
             stats: r.stats,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
@@ -458,6 +464,18 @@ impl Settings {
                 }
             }
         }
+        for (name, p) in &self.ai_providers {
+            if !rdl_ai::valid_provider_name(name) {
+                anyhow::bail!(
+                    "ai_providers.{name}: names are lowercase letters, digits and dashes"
+                );
+            }
+            if p.label().is_none() {
+                anyhow::bail!(
+                    "ai_providers.{name}: a named provider cannot be disabled; remove it instead"
+                );
+            }
+        }
         if matches!(self.env, Environment::Staging | Environment::Production) {
             if self.storage.backend != StorageBackend::S3 {
                 anyhow::bail!("storage.backend must be s3 outside dev/test");
@@ -512,6 +530,7 @@ mod tests {
             },
             lake: Default::default(),
             ai: Default::default(),
+            ai_providers: Default::default(),
             stats: Default::default(),
             query: Default::default(),
             log_json: false,
@@ -567,6 +586,52 @@ mod tests {
         bad.retain(|(k, _)| k != "RDL_SCANNER__MODE");
         let err = Settings::load_from(bad).unwrap_err().to_string();
         assert!(err.contains("scanner"), "{err}");
+    }
+
+    /// US-10.6: named providers load from `RDL_AI_PROVIDERS__<NAME>__…`,
+    /// their keys can come from files, and bad names are refused.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn named_ai_providers_load_from_env() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("k");
+        std::fs::write(&key, "in-house-key\n").unwrap();
+        let base: Vec<(String, String)> = vec![
+            ("RDL_DATABASE_URL".into(), "postgres://x@db/rdl".into()),
+            ("RDL_AUTH__HS256_SECRET".into(), "s".repeat(32)),
+            ("RDL_AI__PROVIDER".into(), "anthropic".into()),
+            ("RDL_AI__API_KEY".into(), "default-key".into()),
+            ("RDL_AI__MODEL".into(), "claude-sonnet-5-5".into()),
+            (
+                "RDL_AI_PROVIDERS__INHOUSE__PROVIDER".into(),
+                "openai_compatible".into(),
+            ),
+            (
+                "RDL_AI_PROVIDERS__INHOUSE__BASE_URL".into(),
+                "http://llm.internal:8000/v1".into(),
+            ),
+            (
+                "RDL_AI_PROVIDERS__INHOUSE__MODEL".into(),
+                "llama-4-70b".into(),
+            ),
+            (
+                "RDL_AI_PROVIDERS__INHOUSE__API_KEY_FILE".into(),
+                key.to_string_lossy().into_owned(),
+            ),
+        ];
+        let s = Settings::load_from(base.clone()).unwrap();
+        assert_eq!(s.ai.label().as_deref(), Some("anthropic:claude-sonnet-5-5"));
+        let inhouse = &s.ai_providers["inhouse"];
+        assert_eq!(
+            inhouse.label().as_deref(),
+            Some("openai-compatible:llama-4-70b")
+        );
+        assert!(
+            matches!(inhouse, rdl_ai::AiSettings::OpenaiCompatible { api_key: Some(k), .. } if k == "in-house-key")
+        );
+        let mut bad = base;
+        bad.push(("RDL_AI_PROVIDERS__-X__PROVIDER".into(), "disabled".into()));
+        assert!(Settings::load_from(bad).is_err());
     }
 
     #[test]

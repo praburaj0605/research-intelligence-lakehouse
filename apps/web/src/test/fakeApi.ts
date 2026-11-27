@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiProviderOption, AiRun, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -18,6 +18,7 @@ export interface FakeExtras {
   queryResults: Map<string, QueryResponse>;
   queryRuns: QueryRun[];
   aiPolicy: AiPolicy;
+  aiProviders: AiProviderOption[];
   aiRuns: AiRun[];
   exports: (ProjectExport & { project_id: string })[];
   aiSteps: Map<string, AiStep[]>;
@@ -76,7 +77,8 @@ export function fakeApi(
     tables: new Map<string, DatasetTable>(),
     queryResults: new Map<string, QueryResponse>(),
     queryRuns: [] as QueryRun[],
-    aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null } as AiPolicy,
+    aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null, provider: null } as AiPolicy,
+    aiProviders: [{ name: null, label: "anthropic:claude-sonnet-5-5" }] as AiProviderOption[],
     aiRuns: [] as AiRun[],
     exports: [] as (ProjectExport & { project_id: string })[],
     aiSteps: new Map<string, AiStep[]>(),
@@ -328,6 +330,7 @@ export function fakeApi(
     },
     getFeatures: async () => ({ ...extras.features }),
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
+    listAiProviders: async () => extras.aiProviders.map((o) => ({ ...o })),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {
       if (opts.aiAdmin === false) throw new ApiError(403, "forbidden", "You do not have permission to do this.");
       extras.aiPolicy = { ...policy };

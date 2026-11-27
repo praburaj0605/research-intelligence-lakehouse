@@ -23,6 +23,10 @@ pub struct AiPolicy {
     /// Copilot questions per UTC day; null = unlimited.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub runs_per_day: Option<i32>,
+    /// One of the deployment's named providers (`GET /v1/ai/providers`); null = the deployment default.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub provider: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
@@ -53,6 +57,9 @@ pub struct AiRun {
     /// The statistics run of the approved analysis, if the plan proposed one.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub stats_run_id: Option<Uuid>,
+    /// The named AI provider this run uses, fixed when it was asked; null = the deployment default.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub provider: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     #[serde(skip)]
@@ -129,7 +136,7 @@ impl Db {
     pub async fn ai_policy(&self, scope: &TenantScope) -> DbResult<AiPolicy> {
         let mut tx = self.tenant_tx(scope).await?;
         let p = sqlx::query_as::<_, AiPolicy>(
-            "SELECT enabled, allow_sample_values, runs_per_day FROM tenant_ai_policy WHERE tenant_id = $1",
+            "SELECT enabled, allow_sample_values, runs_per_day, provider FROM tenant_ai_policy WHERE tenant_id = $1",
         )
         .bind(scope.tenant_id.as_uuid())
         .fetch_optional(&mut *tx)
@@ -141,10 +148,11 @@ impl Db {
     pub async fn set_ai_policy(&self, scope: &TenantScope, p: &AiPolicy) -> DbResult<AiPolicy> {
         let mut tx = self.tenant_tx(scope).await?;
         sqlx::query(
-            "INSERT INTO tenant_ai_policy (tenant_id, enabled, allow_sample_values, runs_per_day, updated_by)
-             VALUES ($1, $2, $3, $4, $5)
+            "INSERT INTO tenant_ai_policy (tenant_id, enabled, allow_sample_values, runs_per_day, updated_by, provider)
+             VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT (tenant_id) DO UPDATE SET enabled = EXCLUDED.enabled,
                  allow_sample_values = EXCLUDED.allow_sample_values, runs_per_day = EXCLUDED.runs_per_day,
+                 provider = EXCLUDED.provider,
                  updated_by = EXCLUDED.updated_by, updated_at = now()",
         )
         .bind(scope.tenant_id.as_uuid())
@@ -152,6 +160,7 @@ impl Db {
         .bind(p.allow_sample_values)
         .bind(p.runs_per_day)
         .bind(scope.actor.as_uuid())
+        .bind(p.provider.as_deref())
         .execute(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -206,8 +215,8 @@ impl Db {
         )
         .await?;
         sqlx::query(
-            "INSERT INTO ai_runs (id, tenant_id, project_id, actor_id, question, status, job_id)
-             VALUES ($1, $2, $3, $4, $5, 'planning', $6)",
+            "INSERT INTO ai_runs (id, tenant_id, project_id, actor_id, question, status, job_id, provider)
+             VALUES ($1, $2, $3, $4, $5, 'planning', $6, (SELECT provider FROM tenant_ai_policy WHERE tenant_id = $2))",
         )
         .bind(id)
         .bind(scope.tenant_id.as_uuid())
@@ -235,7 +244,7 @@ impl Db {
         let mut tx = self.tenant_tx(scope).await?;
         let r = sqlx::query_as::<_, AiRun>(
             "SELECT r.id, r.tenant_id, r.project_id, r.actor_id, r.question, r.category, r.plan, r.sql_text,
-                    r.query_run_id, r.answer, r.error_message, r.job_id, r.stats_run_id, r.draft, r.created_at, r.updated_at,
+                    r.query_run_id, r.answer, r.error_message, r.job_id, r.stats_run_id, r.provider, r.draft, r.created_at, r.updated_at,
                     CASE WHEN r.status IN ('planning', 'executing') AND j.status = 'cancelled' THEN 'cancelled'
                          WHEN r.status IN ('planning', 'executing') AND j.status = 'failed' THEN 'failed'
                          ELSE r.status END AS status

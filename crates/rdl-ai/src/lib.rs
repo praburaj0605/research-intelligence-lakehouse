@@ -7,4 +7,4 @@ pub mod provider;
 pub mod verify;
 
 pub use copilot::{Copilot, CopilotLimits};
-pub use provider::{AiSettings, LlmProvider, Scripted};
+pub use provider::{AiSettings, LlmProvider, Scripted, valid_provider_name};

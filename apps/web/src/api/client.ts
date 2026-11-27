@@ -10,6 +10,7 @@ import {
   QueryRun,
   DatasetSearchHit,
   AiPolicy,
+  AiProviderOption,
   AiRun,
   AiStep,
   StatsRun,
@@ -57,6 +58,7 @@ export interface ApiClient {
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
+  listAiProviders(): Promise<AiProviderOption[]>;
   getFeatures(): Promise<Features>;
   getQuotas(tenantId: string): Promise<TenantQuotas>;
   setQuotas(tenantId: string, q: TenantQuotas): Promise<TenantQuotas>;
@@ -222,6 +224,7 @@ export function createApiClient(
     setSso: (t, m) => request(SsoMapping, `/v1/tenants/${t}/sso`, { method: "PUT", body: JSON.stringify(m) }),
     getFeatures: () => request(Features, "/v1/features"),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
+    listAiProviders: () => request(z.array(AiProviderOption), "/v1/ai/providers"),
     setAiPolicy: (t, policy) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`, { method: "PUT", body: JSON.stringify(policy) }),
     askCopilot: (t, p, question) =>
       request(AiRun, `/v1/tenants/${t}/projects/${p}/copilot`, { method: "POST", body: JSON.stringify({ question }) }),

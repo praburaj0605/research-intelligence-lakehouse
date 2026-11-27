@@ -15,7 +15,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE-V (CI 45765106076): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). The copilot proposes allow-listed analyses, approved with the SQL and cited as evidence E2 (TD-035) |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | DONE-V (CI 45767330325): templates, evidence blocks, generated methods/data versions/caveats, frozen final document with SHA-256, Markdown/HTML/bundle exports (TD-029) |
 | M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
-| M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | IN_PROGRESS: US-3.5, 10.1, 10.2, 10.3, 10.4, 10.5 done; 10.6 per-tenant provider left |
+| M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | DONE (local): US-3.5, 10.1–10.6 |
 
 ## Epic 0: Project bootstrap
 | ID | Item | Status | Depends | Notes |
@@ -105,7 +105,7 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | US-10.3 | Retention, archive, deletion, export workflows | DONE | US-6.x | TD-032: archive (read-only)/restore, title-confirmed erasure, retention sweep. TD-036: project export archive (tables, originals, full history, reports, checksummed manifest; download rules apply; archived projects exportable; audited) |
 | US-10.4 | Institutional SSO and role mapping | DONE-V | ID-004 | TD-033: per-tenant group→role and verified-domain mapping applied at sign-in (join, role change, deprovision); only SSO-created memberships change; Workspace settings page |
 | US-10.5 | Dedicated deployment configuration | DONE | US-1.2 | `deploy/k8s/overlays/dedicated`: own namespace, IdP, bucket, warehouse, egress CIDR, AI off by default; runbook section (TD-034) |
-| US-10.6 | Tenant-configurable AI model/provider policy | PARTIAL: tenant policy (on/off, sample values, daily limit; audited); provider and model are deployment config (`RDL_AI__*`). Per-tenant provider choice TODO | US-7.x |
+| US-10.6 | Tenant AI policy and model-provider configuration | DONE | M4 | Policy: on/off, example values, daily limit (M4). Provider (TD-038): named providers in the deployment (keys stay deployment secrets), tenant picks one on the settings page, each run keeps its provider, removed provider fails the run with a clear message |
 
 ## Decision gates (doc 02 §13): must pass before dependent work
 | ID | Gate | Status |

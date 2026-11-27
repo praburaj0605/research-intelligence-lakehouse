@@ -72,6 +72,8 @@ pub struct Copilot {
     pub limits: CopilotLimits,
     /// The statistics engine is available, so plans may propose an analysis.
     pub statistics: bool,
+    /// The deployment's other named providers a tenant may choose (US-10.6).
+    pub alternatives: Arc<std::collections::HashMap<String, Arc<dyn LlmProvider>>>,
 }
 
 pub fn register(worker: &mut Worker, copilot: Copilot) {
@@ -164,8 +166,20 @@ fn retry<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> JobError
 }
 
 impl Copilot {
+    /// The provider a run uses: the one named when it was asked, else the default.
+    fn llm_for(&self, run: &AiRun) -> Result<Arc<dyn LlmProvider>, String> {
+        match run.provider.as_deref() {
+            None => Ok(self.llm.clone()),
+            Some(name) => self.alternatives.get(name).cloned().ok_or_else(|| {
+                format!("The AI provider chosen for this workspace ({name}) is not available in this deployment.")
+            }),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)] // one model call: every field is part of its trace
     async fn call(
         &self,
+        llm: &Arc<dyn LlmProvider>,
         db: &Db,
         scope: &TenantScope,
         run: Uuid,
@@ -180,7 +194,7 @@ impl Copilot {
             user,
             max_tokens: self.limits.max_output_tokens,
         };
-        let res = self.llm.complete(req).await;
+        let res = llm.complete(req).await;
         let latency = started.elapsed().as_millis() as i32;
         let (ok, json, step_detail, model, tin, tout) = match &res {
             Ok(r) => {
@@ -383,6 +397,13 @@ impl Copilot {
             return Ok(serde_json::json!({ "ai_run_id": run_id, "status": run.status }));
         }
         let project = ProjectId(run.project_id);
+        let llm = match self.llm_for(&run) {
+            Ok(l) => l,
+            Err(m) => {
+                let _ = db.fail_ai_run(scope, run_id, &m).await;
+                return Ok(serde_json::json!({ "ai_run_id": run_id, "status": "failed" }));
+            }
+        };
         let policy = db
             .ai_policy(scope)
             .await
@@ -423,7 +444,7 @@ impl Copilot {
             PLAN_SYSTEM.to_string()
         };
         let mut plan = match self
-            .call(db, scope, run_id, "plan", &system, user.clone())
+            .call(&llm, db, scope, run_id, "plan", &system, user.clone())
             .await
         {
             Ok(p) => p,
@@ -454,7 +475,7 @@ impl Copilot {
                 data(&e.to_string())
             );
             if let Ok(p2) = self
-                .call(db, scope, run_id, "plan_repair", &system, repair)
+                .call(&llm, db, scope, run_id, "plan_repair", &system, repair)
                 .await
             {
                 let sql2 = p2["sql"].as_str().unwrap_or("").trim().to_string();
@@ -843,8 +864,12 @@ impl Copilot {
             data(&table),
             e2_text,
         );
+        let llm = match self.llm_for(run) {
+            Ok(l) => l,
+            Err(m) => return fail(db, scope, run_id, &m).await,
+        };
         let interp = match self
-            .call(db, scope, run_id, "interpret", INTERPRET_SYSTEM, user)
+            .call(&llm, db, scope, run_id, "interpret", INTERPRET_SYSTEM, user)
             .await
         {
             Ok(i) => i,

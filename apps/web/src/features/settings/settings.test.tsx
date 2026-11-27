@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { fakeApi } from "../../test/fakeApi";
 
@@ -41,6 +41,30 @@ describe("Workspace settings", () => {
       enabled: true, group_claim: "realm_access.roles", group_roles: [{ group: "lab-stewards", role: "data_steward" }],
       email_domains: ["uni.edu"], domain_role: "read_only", deprovision: true,
     });
+  });
+
+  it("chooses a named model provider only when the deployment offers one", async () => {
+    const api = fakeApi();
+    open(api);
+    const form = await screen.findByRole("form", { name: "AI copilot settings" });
+    // One provider: nothing to choose.
+    expect(within(form).queryByLabelText("Model provider")).not.toBeInTheDocument();
+  });
+
+  it("saves the workspace's model provider", async () => {
+    const api = fakeApi();
+    api.aiProviders.push({ name: "inhouse", label: "openai-compatible:llama-4-70b" });
+    open(api);
+    const form = await screen.findByRole("form", { name: "AI copilot settings" });
+    const select = await within(form).findByLabelText("Model provider");
+    expect(select).toHaveTextContent("Deployment default (anthropic:claude-sonnet-5-5)");
+    await userEvent.selectOptions(select, "inhouse (openai-compatible:llama-4-70b)");
+    await userEvent.click(within(form).getByRole("button", { name: "Save AI settings" }));
+    expect(await within(form).findByText("Saved.")).toBeInTheDocument();
+    expect(api.aiPolicy.provider).toBe("inhouse");
+    await userEvent.selectOptions(select, "Deployment default (anthropic:claude-sonnet-5-5)");
+    await userEvent.click(within(form).getByRole("button", { name: "Save AI settings" }));
+    await vi.waitFor(() => expect(api.aiPolicy.provider).toBeNull());
   });
 
   it("tells non-admins the settings are for admins", async () => {

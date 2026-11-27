@@ -322,3 +322,11 @@ _2026-11-27_
 - **Not audited.** Reading metadata (lists, schemas, versions) and keyword search are not audited, because they show no data values. Search results show table titles and descriptions, which follow the project's visibility.
 Accepted.
 
+## TD-038: Per-tenant choice of AI provider (US-10.6)
+_2026-11-27_
+- **Named providers, keys in the deployment.** The deployment keeps its default provider (`RDL_AI__*`) and may add named ones (`RDL_AI_PROVIDERS__<NAME>__PROVIDER`, `…__BASE_URL`, `…__MODEL`, `…__API_KEY` or `…__API_KEY_FILE`), for example an in-house OpenAI-compatible model for restricted data. Names are lowercase letters, digits and dashes, and a named provider cannot be `disabled`. Keys stay deployment secrets: tenants never send keys, and the platform never stores them in the database.
+- **Tenant choice.** A tenant admin picks a provider on the workspace settings page (`tenant_ai_policy.provider`, migration 0024). An empty choice means the deployment default. The API refuses names the deployment does not offer. `GET /v1/ai/providers` lists the default first, then the named providers, as name and label (`kind:model`), and never shows keys.
+- **Fixed per run.** A run copies the tenant's choice when it is asked (`ai_runs.provider`), so a plan and its interpretation always use the same model, even if the policy changes in between. If the deployment later removes that provider, the run fails with a message that names it. No other provider is called instead, because that could send data where the tenant did not choose.
+- **Why not tenant-supplied keys.** Storing third-party keys per tenant would need envelope encryption, rotation and a disclosure story. Named providers meet the need (data residency, in-house models) without that. A later decision can add keys when a customer needs one.
+Accepted.
+

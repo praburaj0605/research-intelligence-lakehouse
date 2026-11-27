@@ -124,6 +124,16 @@ fn stats_python() -> Option<String> {
 
 /// As `work`, with the statistics engine when `stats` is given.
 async fn work_with(e: &Env, llm: Option<Arc<Scripted>>, stats: Option<&rdl_stats::StatsSettings>) {
+    work_full(e, llm, stats, &[]).await
+}
+
+/// As `work_with`, with the deployment's named providers (US-10.6).
+async fn work_full(
+    e: &Env,
+    llm: Option<Arc<Scripted>>,
+    stats: Option<&rdl_stats::StatsSettings>,
+    named: &[(&str, Arc<Scripted>)],
+) {
     let mut w = Worker::new(e.t.worker.clone(), WorkerConfig::new("ai"));
     rdl_ingest::register_with(
         &mut w,
@@ -149,6 +159,12 @@ async fn work_with(e: &Env, llm: Option<Arc<Scripted>>, stats: Option<&rdl_stats
                 lake: e.lake.clone(),
                 limits: CopilotLimits::default(),
                 statistics: stats.is_some(),
+                alternatives: Arc::new(
+                    named
+                        .iter()
+                        .map(|(n, l)| (n.to_string(), l.clone() as Arc<dyn rdl_ai::LlmProvider>))
+                        .collect(),
+                ),
             },
         );
     }
@@ -163,6 +179,7 @@ async fn enable(e: &Env, samples: bool) {
                 enabled: true,
                 allow_sample_values: samples,
                 runs_per_day: None,
+                provider: None,
             },
         )
         .await
@@ -602,4 +619,71 @@ async fn copilot_outcomes_are_audited() {
     let fail = find("ai.run", failed.id);
     assert_eq!(fail.len(), 1);
     assert_eq!(fail[0].outcome, "failure");
+}
+
+/// US-10.6: a run uses the provider its workspace chose when it was asked,
+/// keeps it if the policy changes later, and fails clearly when that
+/// provider is no longer offered.
+#[tokio::test]
+async fn runs_use_the_workspaces_named_provider() {
+    let e = env().await;
+    let set = |provider: Option<&str>| AiPolicy {
+        enabled: true,
+        allow_sample_values: false,
+        runs_per_day: None,
+        provider: provider.map(String::from),
+    };
+    e.t.db
+        .set_ai_policy(&e.scope, &set(Some("inhouse")))
+        .await
+        .unwrap();
+    let interpretation = json!({"summary": "s", "claims": [
+        {"text": "North's mean score is 80.", "kind": "result", "evidence": ["E1"]}], "limitations": [], "next_steps": []}).to_string();
+    let default = Scripted::new(Vec::<String>::new());
+    let inhouse = Scripted::new([plan(SQL), interpretation]);
+    let named = [("inhouse", inhouse.clone())];
+    let run =
+        e.t.db
+            .create_ai_run(&e.scope, e.project, "Which school scores higher?")
+            .await
+            .unwrap();
+    assert_eq!(run.provider.as_deref(), Some("inhouse"));
+    work_full(&e, Some(default.clone()), None, &named).await;
+    assert_eq!(
+        e.t.db.get_ai_run(&e.scope, run.id).await.unwrap().status,
+        "awaiting_approval"
+    );
+    // The policy changes back to the default; this run keeps its provider.
+    e.t.db.set_ai_policy(&e.scope, &set(None)).await.unwrap();
+    e.t.db.approve_ai_run(&e.scope, run.id, SQL).await.unwrap();
+    work_full(&e, Some(default.clone()), None, &named).await;
+    let done = e.t.db.get_ai_run(&e.scope, run.id).await.unwrap();
+    assert_eq!(done.status, "succeeded", "{:?}", done.error_message);
+    // Plan and interpretation both went to the chosen provider, none to the default.
+    assert_eq!(inhouse.seen.lock().unwrap().len(), 2);
+    assert!(default.seen.lock().unwrap().is_empty());
+    // New runs follow the policy now.
+    assert!(
+        e.t.db
+            .create_ai_run(&e.scope, e.project, "Again?")
+            .await
+            .unwrap()
+            .provider
+            .is_none()
+    );
+
+    // A provider removed from the deployment: the run fails and says why.
+    e.t.db
+        .set_ai_policy(&e.scope, &set(Some("retired")))
+        .await
+        .unwrap();
+    let gone =
+        e.t.db
+            .create_ai_run(&e.scope, e.project, "And now?")
+            .await
+            .unwrap();
+    work_full(&e, Some(default.clone()), None, &named).await;
+    let gone = e.t.db.get_ai_run(&e.scope, gone.id).await.unwrap();
+    assert_eq!(gone.status, "failed");
+    assert!(gone.error_message.unwrap().contains("retired"));
 }

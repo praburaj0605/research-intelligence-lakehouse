@@ -48,6 +48,7 @@ fn every_api_route_is_documented_and_secured() {
         "/v1/tenants/{tenant_id}/datasets/search",
         "/v1/tenants/{tenant_id}/projects/{project_id}/copilot",
         "/v1/tenants/{tenant_id}/copilot/{run_id}/approve",
+        "/v1/ai/providers",
         "/v1/tenants/{tenant_id}/ai/policy",
         "/v1/tenants/{tenant_id}/projects/{project_id}/stats-runs",
         "/v1/tenants/{tenant_id}/stats-runs/{run_id}/rerun",

@@ -222,8 +222,13 @@ export const AiPolicy = z.object({
   enabled: z.boolean(),
   allow_sample_values: z.boolean(),
   runs_per_day: z.number().nullable(),
+  /** A named provider of this deployment; null = its default (US-10.6). */
+  provider: z.string().nullable().catch(null),
 });
 export type AiPolicy = z.infer<typeof AiPolicy>;
+
+export const AiProviderOption = z.object({ name: z.string().nullable(), label: z.string() });
+export type AiProviderOption = z.infer<typeof AiProviderOption>;
 
 const texts = z.array(z.string()).catch([]);
 /** The proposed analysis plan. Model-shaped JSON: every field tolerates absence. */

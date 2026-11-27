@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en" data-pref-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Console · Research Lakehouse</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<link rel="stylesheet" href="../shared/brand.css">
+<style>
+/* Direction 2 · CONSOLE — dark-first data workbench. IDE grammar: activity bar, explorer tree,
+   tabs, inspector, status bar. Maximum density for expert users; everything a keystroke away. */
+:root{--font-ui:"IBM Plex Sans",system-ui,sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,monospace;--font-display:var(--font-ui);--icon-stroke:1.5;
+  --bg:#f3f4f6;--surface:#ffffff;--panel:#fafbfc;--ink:#111418;--muted:#5a626c;--line:#dfe2e6;--line-2:#c5cad1;--hover:#eceef1;--ok:#0b7a44;--bad:#b3261e;--warn:#8a5a00}
+:root[data-theme=dark]{--bg:#0b0d10;--surface:#111418;--panel:#0e1114;--ink:#e6e9ed;--muted:#8e97a3;--line:#1f242b;--line-2:#2c333c;--hover:#171b21;--ok:#4fd08e;--bad:#ff8a80;--warn:#f2c14e}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--weight-body) 14px/1.5 var(--font-ui);font-variant-numeric:tabular-nums;overflow:hidden}
+a{color:var(--brand-ink);text-decoration:none}
+.ws{display:grid;grid-template-columns:52px 264px minmax(0,1fr) 300px;grid-template-rows:44px minmax(0,1fr) 26px;height:100vh}
+/* Title bar */
+.tb{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.tb .brand-mark{width:24px;height:24px;font-size:10px}
+.tb .name{font-size:13px}
+.palette{margin:0 auto;display:flex;align-items:center;gap:10px;width:min(560px,50vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid var(--line-2);padding:0 10px;height:30px;color:var(--muted);font-size:13px;background:var(--surface)}
+.palette kbd{margin-left:auto;font:400 11px var(--font-mono);color:var(--muted)}
+.tb .av{width:26px;height:26px;display:grid;place-items:center;border:1px solid var(--line-2);font-size:11px}
+/* Activity bar */
+.ab{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px}
+.ab a{width:40px;height:40px;display:grid;place-items:center;color:var(--muted);position:relative}
+.ab a:hover{color:var(--ink);background:var(--hover)}
+.ab a[aria-current=page]{color:var(--ink)}
+.ab a[aria-current=page]::before{content:"";position:absolute;left:-6px;top:8px;bottom:8px;width:2px;background:var(--brand-fill)}
+.ab .sp{flex:1}
+/* Explorer */
+.ex{border-right:1px solid var(--line);background:var(--panel);overflow-y:auto;font-size:13px}
+.ex h2{font:400 11px/1 var(--font-ui);letter-spacing:.06em;color:var(--muted);margin:0;padding:14px 14px 8px}
+.tree{list-style:none;margin:0;padding:0 0 8px}
+.tree a{display:flex;align-items:center;gap:8px;padding:calc(5px*var(--density)) 14px;color:var(--ink);min-height:28px}
+.tree a:hover{background:var(--hover)}
+.tree a.on{background:var(--brand-tint);color:var(--brand-ink);box-shadow:inset 2px 0 0 var(--brand-fill)}
+.tree .d1 a{padding-left:34px;color:var(--muted)}
+.tree .cnt{margin-left:auto;font:400 11px var(--font-mono);color:var(--muted)}
+.tree .cnt.b{background:var(--brand-fill);color:var(--on-brand);padding:0 5px}
+/* Editor */
+.ed{display:grid;grid-template-rows:36px minmax(0,1fr);min-height:0;background:var(--surface)}
+.tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel);overflow-x:auto}
+.tabs a{display:flex;gap:8px;align-items:center;padding:0 14px;border-right:1px solid var(--line);color:var(--muted);font-size:13px;white-space:nowrap}
+.tabs a[aria-current=page]{background:var(--surface);color:var(--ink);box-shadow:inset 0 2px 0 var(--brand-fill)}
+.body{overflow-y:auto;padding:20px 24px 80px}
+.hd{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+h1{font:200 28px/1.15 var(--font-display);letter-spacing:-0.01em;margin:0}
+h3{font:400 11px/1 var(--font-ui);letter-spacing:.06em;color:var(--muted);margin:22px 0 10px}
+.sub{color:var(--muted);font-size:13px}
+.tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.btn{display:inline-flex;gap:6px;align-items:center;font:400 13px/1 var(--font-ui);padding:0 12px;height:32px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);cursor:pointer}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--brand-fill);border-color:var(--brand-fill);color:var(--on-brand)}
+kbd{font:400 11px var(--font-mono);color:var(--muted);border:1px solid var(--line-2);padding:0 4px}
+.btn.primary kbd{color:inherit;border-color:currentColor;opacity:.7}
+/* Grid table */
+.grid{width:100%;border-collapse:collapse;font-size:13px}
+.grid th{position:sticky;top:0;background:var(--panel);font:400 11.5px var(--font-ui);color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line-2);border-right:1px solid var(--line);white-space:nowrap}
+.grid td{padding:calc(7px*var(--density)) 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap}
+.grid tr:hover td{background:var(--hover)}
+.grid tr.on td{background:var(--brand-tint)}
+.tw{overflow-x:auto;border:1px solid var(--line)}.tw .grid td:last-child,.tw .grid th:last-child{border-right:0}
+.grid .num{text-align:right}
+.mono{font-family:var(--font-mono);font-weight:300}
+.pill{display:inline-flex;gap:5px;align-items:center;font-size:12px}
+.pill::before{content:"";width:6px;height:6px;background:currentColor}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--muted)}
+.conf{display:inline-grid;grid-template-columns:repeat(10,4px);gap:1px;vertical-align:middle;margin-right:6px}.conf i{height:9px;background:var(--line-2)}.conf i.f{background:var(--brand-chart)}
+svg .s1{fill:var(--brand-chart)}svg .s2{fill:var(--line-2)}svg .ax{stroke:var(--muted)}svg .grid{stroke:var(--line)}svg .tick{fill:var(--muted);font:300 10.5px var(--font-mono)}
+.s1bg{background:var(--brand-chart)}.s2bg{background:var(--line-2)}
+/* Panels */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.pane{border:1px solid var(--line);background:var(--surface)}
+.pane>header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);background:var(--panel)}
+.pane>div{padding:12px}
+.kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 12px;font-size:13px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+pre{margin:0;font:300 12.5px/1.65 var(--font-mono);overflow-x:auto;counter-reset:ln}
+pre span{display:block;counter-increment:ln}pre span::before{content:counter(ln);display:inline-block;width:28px;color:var(--muted);opacity:.6}
+.kw{color:var(--brand-ink)}
+.claim{display:grid;grid-template-columns:18px minmax(0,1fr) 28px;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.claim .ref{font:400 11px var(--font-mono);color:var(--brand-ink);text-align:right}
+.big{font:200 22px/1.35 var(--font-display);margin:0 0 12px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line)}
+.stats>div{padding:12px;border-right:1px solid var(--line)}.stats>div:last-child{border:0}
+.stats .n{font:200 26px/1 var(--font-display)}.stats .l{font-size:11.5px;color:var(--muted);margin-top:6px}
+.mbars{display:grid;gap:10px}.mbar{display:grid;grid-template-columns:150px minmax(0,1fr) 56px;gap:12px;align-items:center;font-size:13px}.mbar-l small{display:block;color:var(--muted);font-size:11.5px}
+.mbar-t{height:12px;background:var(--hover);position:relative;display:block}.mbar-f{position:absolute;inset:0 auto 0 0}.mbar-v{text-align:right;font:300 15px var(--font-mono)}
+.stages{display:inline-grid;grid-template-columns:repeat(4,20px);gap:2px}.stg{height:5px;background:var(--line-2)}.stg span{display:block;height:100%;background:var(--brand-fill)}
+/* Inspector */
+.in{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;font-size:13px}
+.in section{padding:12px 14px;border-bottom:1px solid var(--line)}
+.in h2{font:400 11px var(--font-ui);letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+.sg{padding:8px 0;border-bottom:1px dashed var(--line)}.sg:last-child{border:0}
+.sg .t{display:flex;gap:6px;align-items:center}.sg .e{color:var(--muted);font-size:12px;margin:4px 0}.sg .a{display:flex;gap:4px}
+.sg .a .btn{height:26px;padding:0 8px;font-size:12px}
+/* Status bar */
+.sb{grid-column:1/-1;display:flex;gap:16px;align-items:center;padding:0 12px;background:var(--brand-fill);color:var(--on-brand);font:400 11.5px var(--font-mono);white-space:nowrap;overflow:hidden}
+.sb span{display:inline-flex;gap:6px;align-items:center}.sb .i{width:13px;height:13px}
+.brand-fab{bottom:36px}
+@media(max-width:1200px){.ws{grid-template-columns:52px 230px minmax(0,1fr)}.in{display:none}}
+@media(max-width:800px){body{overflow:auto}.ws{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;height:auto}.ab{flex-direction:row;justify-content:center;border-right:0;border-bottom:1px solid var(--line)}.ab .sp{display:none}
+ .ex{max-height:220px;border-right:0;border-bottom:1px solid var(--line)}.palette{width:auto;flex:1;min-width:0}.palette kbd{display:none}.sb{overflow-x:auto;min-height:30px}.sb span{flex:none}.tb .name{display:none}.body{padding:16px 12px 80px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mbar{grid-template-columns:minmax(0,1fr) 56px}.mbar-t{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="ws">
+  <header class="tb"><span data-brand-mark></span><span class="name" data-brand-name>Northfield University</span>
+    <div class="palette" role="search"><span id="pi"></span>Go to table, run, column or command…<kbd>Ctrl K</kbd></div><span class="av">AL</span></header>
+  <nav class="ab" id="ab" aria-label="Main"></nav>
+  <aside class="ex" aria-label="Project explorer" id="ex"></aside>
+  <main class="ed"><div class="tabs" id="tabs"></div><div class="body" id="main"></div></main>
+  <aside class="in" aria-label="Inspector" id="in"></aside>
+  <footer class="sb" id="sb"></footer>
+</div>
+<script src="../shared/icons.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/brand.js"></script>
+<script>
+{
+  const D = DEMO, I = Facet.icon, C = Charts, pct = (x) => Math.round(x * 100) + "%";
+  const R = [["projects", "Start", "grid"], ["workspace", "Project", "home"], ["dataset", "students", "table"], ["copilot", "Copilot", "copilot"], ["analysis", "t-test #14", "analysis"], ["brand", "Brand", "brand"]];
+  document.getElementById("pi").innerHTML = I("command", { size: 15 });
+  const st = (s) => `<span class="pill ${/Ready|Finished|Answered|Accepted|Supported/.test(s) ? "ok" : /Scanning|Proposed|Unverified/.test(s) ? "warn" : "mu"}">${s}</span>`;
+  const conf = (c) => `<span class="conf" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(c * 10) ? "f" : ""}"></i>`).join("")}</span>${pct(c)}`;
+  const sql = (t) => t.split("\n").map((l) => `<span>${l.replace(/\b(SELECT|FROM|JOIN|USING|GROUP BY|CASE|WHEN|THEN|ELSE|END|AS|avg|count)\b/g, '<b class="kw" style="font-weight:400">$1</b>')}</span>`).join("");
+
+  const V = {
+    projects: () => `<div class="hd"><div><h1>Start</h1><div class="sub">Recent projects in <span data-brand-name></span></div></div><div class="tools"><button class="btn primary">${I("plus", { size: 15 })}New project <kbd>N</kbd></button><button class="btn">${I("upload", { size: 15 })}Import</button></div></div>
+      <div class="tw" tabindex="0"><table class="grid"><thead><tr><th>Project</th><th>Stage</th><th>Domain</th><th class="num">Tables</th><th class="num">Runs</th><th>Access</th><th>Updated</th></tr></thead><tbody>
+      ${D.projects.map((p, i) => `<tr class="${i ? "" : "on"}"><td><a href="#workspace">${p.title}</a></td><td>${C.stages(p.progress)} <span class="mu">${p.stage}</span></td><td class="mu">${p.domain}</td><td class="num mono">${p.tables}</td><td class="num mono">${p.runs}</td><td>${p.sensitivity}</td><td class="mu">${p.updated}</td></tr>`).join("")}</tbody></table></div>
+      <h3>Shortcuts</h3><div class="cols">${[["copilot", "Ask the copilot", "A"], ["code", "New SQL query", "Q"], ["analysis", "New analysis", "S"], ["report", "New report", "R"]].map(([ic, t, k]) => `<div class="pane"><div style="display:flex;gap:10px;align-items:center">${I(ic)}${t}<kbd style="margin-left:auto">${k}</kbd></div></div>`).join("")}</div>`,
+
+    workspace: () => `<div class="hd"><div><div class="sub">Project</div><h1>${D.project.title}</h1></div><div class="tools"><a class="btn primary" href="#copilot">${I("copilot", { size: 15 })}Ask <kbd>A</kbd></a><button class="btn">${I("code", { size: 15 })}Query <kbd>Q</kbd></button><a class="btn" href="#analysis">${I("analysis", { size: 15 })}Analyse <kbd>S</kbd></a></div></div>
+      <div class="cols">
+        <div class="pane"><header>${I("info", { size: 15 })}About</header><div><p style="margin:0 0 10px">${D.project.description}</p><dl class="kv"><dt>Questions</dt><dd>${D.project.questions.join("<br>")}</dd><dt>Tags</dt><dd>${D.project.tags.join(", ")}</dd><dt>Members</dt><dd>4 · restricted</dd></dl></div></div>
+        <div class="pane"><header>${I("hypothesis", { size: 15 })}Hypotheses</header><div>${D.project.hypotheses.map((h) => `<div style="padding:6px 0;border-bottom:1px solid var(--line)">${st(h.status)}<div>${h.title}</div><div class="mu" style="font-size:12px">${h.test}</div></div>`).join("")}</div></div>
+        <div class="pane"><header>${I("history", { size: 15 })}Activity</header><div>${D.activity.slice(0, 4).map((a) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:5px 0;font-size:12.5px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${a.text}</span><span class="mu">${a.when}</span></div>`).join("")}</div></div>
+      </div>
+      <h3>Files</h3><div class="tw" tabindex="0"><table class="grid"><thead><tr><th>Name</th><th>Kind</th><th>Status</th><th class="num">Rows</th><th class="num">Cols</th><th>Label</th><th class="num">Size</th></tr></thead><tbody>
+      ${D.files.map((f, i) => `<tr class="${i ? "" : "on"}"><td>${I(f.kind === "Document" ? "report" : "table", { size: 15 })} <a href="#dataset">${f.name}</a></td><td class="mu">${f.kind}</td><td>${st(f.status)}</td><td class="num mono">${f.rows ? f.rows.toLocaleString() : "—"}</td><td class="num mono">${f.cols ?? "—"}</td><td>${f.sensitivity}</td><td class="num mono">${f.size}</td></tr>`).join("")}</tbody></table></div>`,
+
+    dataset: () => `<div class="hd"><div><div class="sub mono">lakehouse · students @ 4832917730125519874</div><h1>students</h1></div><div class="tools"><button class="btn">${I("eye", { size: 15 })}Rows</button><button class="btn">${I("code", { size: 15 })}Query</button><button class="btn">${I("download", { size: 15 })}Original</button></div></div>
+      <div class="stats">${[["1,240", "rows"], ["5", "columns"], ["0", "duplicates"], ["2.5%", "max missing"], ["Confidential", "label"]].map(([n, l]) => `<div><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}</div>
+      <h3>Columns</h3><div class="tw" tabindex="0"><table class="grid"><thead><tr><th>#</th><th>Column</th><th>Type</th><th>Meaning</th><th>Confidence</th><th class="num">Missing</th><th class="num">Distinct</th><th>Distribution</th><th>Summary</th></tr></thead><tbody>
+      ${D.columns.map((c, i) => `<tr class="${c.name === "weight_kg" ? "on" : ""}"><td class="mono mu">${i + 1}</td><td class="mono">${c.name}${c.sensitive ? ` <span class="bad">${I("lock", { size: 13 })}</span>` : ""}</td><td class="mu mono">${c.type}</td><td>${Facet.roleIcon(c.role)} ${D.roleLabel[c.role]}${c.unit ? ` <span class="mu">${c.unit}</span>` : ""}</td><td>${conf(c.confidence)}</td><td class="num mono">${c.missing.toFixed(1)}%</td><td class="num mono">${c.distinct.toLocaleString()}</td><td>${C.spark(c.spark, 88, 18)}</td><td class="mu">${c.summary}</td></tr>`).join("")}</tbody></table></div>`,
+
+    copilot: () => { const cp = D.copilot; return `<div class="hd"><div><div class="sub">Copilot · run 7 · approved by Ana Lima</div><h1>${cp.question}</h1></div><div class="tools"><button class="btn">${I("report", { size: 15 })}Add to report</button></div></div>
+      <div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+        <div class="pane"><header>${I("code", { size: 15 })}plan.sql <span class="ok" style="margin-left:auto">approved</span></header><div><pre tabindex="0">${sql(cp.plan.sql)}</pre></div></div>
+        <div class="pane"><header>${I("copilot", { size: 15 })}Answer <span class="mu" style="margin-left:auto">3/4 checked</span></header><div><p class="big">${cp.answer.summary}</p>
+          ${cp.answer.claims.map((c) => `<div class="claim"><span class="${c.checked ? "ok" : "bad"}">${I(c.checked ? "check" : "warning", { size: 15 })}</span><span>${c.text}${c.checked ? "" : ' <span class="bad" style="font-size:12px">no evidence</span>'}</span><span class="ref">${c.ev}</span></div>`).join("")}</div></div>
+      </div>
+      <h3>Plan</h3><div class="cols"><div class="pane"><header>Steps</header><div><ol style="margin:0;padding-left:18px">${cp.plan.steps.map((s) => `<li>${s}</li>`).join("")}</ol></div></div>
+      <div class="pane"><header>Statistical analysis</header><div>${cp.plan.analysis}</div></div><div class="pane"><header>Limitations</header><div class="mu">${cp.answer.limitations[0]}</div></div></div>`; },
+
+    analysis: () => { const s = D.stats; return `<div class="hd"><div><div class="sub">Analysis · reproducible run</div><h1>${s.title}</h1></div><div class="tools"><button class="btn">${I("run", { size: 15 })}Rerun</button><button class="btn">${I("code", { size: 15 })}Code</button><button class="btn">${I("download", { size: 15 })}Input</button></div></div>
+      <p class="sub" style="margin:-6px 0 14px">${s.summary}</p>
+      <div class="stats">${s.key.map(([l, n]) => `<div><div class="n">${n.split(" ·")[0]}</div><div class="l">${l}</div></div>`).join("")}</div>
+      <div class="cols" style="margin-top:12px"><div class="pane"><header>${I("histogram", { size: 15 })}Distribution · <span class="s2bg" style="width:8px;height:8px;display:inline-block"></span> not mentored <span class="s1bg" style="width:8px;height:8px;display:inline-block"></span> mentored</header><div>${C.hist(s.histogram.edges, s.histogram.a, s.histogram.b, 520, 200)}</div></div>
+        <div class="pane"><header>${I("analysis", { size: 15 })}Group means</header><div>${C.meanBars(s.groups)}</div></div></div>
+      <h3>Assumptions</h3><div class="tw" tabindex="0"><table class="grid"><tbody>${s.assumptions.map(([n, t, p, ok]) => `<tr><td>${n}</td><td class="mu">${t}</td><td class="num mono">${p}</td><td>${ok ? '<span class="pill ok">met</span>' : '<span class="pill bad">not met · Welch is robust</span>'}</td></tr>`).join("")}</tbody></table></div>`; },
+
+    brand: () => `<div class="hd"><div><div class="sub">Workspace · white-label</div><h1>Brand</h1></div></div><div style="max-width:760px" id="bp-inline"></div>`,
+  };
+
+  function inspector(id) {
+    const sug = D.suggestions.map((s) => `<div class="sg"><div class="t">${I(s.kind === "join" ? "join" : "tag", { size: 14 })}<span class="mono" style="font-size:12px">${s.kind === "join" ? s.left + " → " + s.right.split(".")[0] : s.subject}</span></div>
+      <div class="e">${s.kind === "join" ? s.cardinality : D.roleLabel[s.role] + (s.unit ? " · " + s.unit : "")} · ${conf(s.confidence)}</div>
+      <div class="a">${s.status === "Proposed" ? `<button class="btn">${I("check", { size: 13 })}Accept</button><button class="btn">${I("close", { size: 13 })}Reject</button>` : `<span class="pill ok">accepted</span>`}</div></div>`).join("");
+    const ev = D.copilot.answer.evidence.map((e) => `<div class="sg"><div class="t"><b class="mono" style="font-weight:400;color:var(--brand-ink)">${e.id}</b> ${e.what}</div><div class="e mono">${e.detail}</div><div class="e mono">sha256 ${e.hash}</div></div>`).join("");
+    const rep = Object.entries(D.stats.reproduce).map(([k, v]) => `<div class="sg"><div class="e">${k}</div><div class="mono" style="font-size:12px">${v}</div></div>`).join("");
+    return `<section><h2>${id === "copilot" ? "EVIDENCE" : id === "analysis" ? "REPRODUCE" : "SUGGESTIONS"}</h2>${id === "copilot" ? ev : id === "analysis" ? rep : sug}</section>
+      <section><h2>SELECTION</h2><dl class="kv" style="grid-template-columns:90px minmax(0,1fr)"><dt>Table</dt><dd class="mono">students</dd><dt>Column</dt><dd class="mono">weight_kg</dd><dt>Meaning</dt><dd>Measure · kg</dd><dt>Label</dt><dd>Confidential</dd></dl></section>`;
+  }
+
+  function render() {
+    const id = location.hash.slice(1) || "workspace";
+    const r = R.find((x) => x[0] === id) || R[1];
+    document.getElementById("ab").innerHTML = [["projects", "grid", "Start"], ["workspace", "home", "Project"], ["dataset", "table", "Data"], ["copilot", "copilot", "Copilot"], ["analysis", "analysis", "Analysis"]].map(([k, ic, t]) => `<a href="#${k}" title="${t}" aria-label="${t}"${k === r[0] ? ' aria-current="page"' : ""}>${I(ic, { size: 20 })}</a>`).join("") + `<span class="sp"></span><a href="#brand" title="Brand" aria-label="Brand"${r[0] === "brand" ? ' aria-current="page"' : ""}>${I("settings", { size: 20 })}</a>`;
+    document.getElementById("ex").innerHTML = `<h2>MENTORING AND ATTENDANCE</h2><ul class="tree">
+      <li><a href="#workspace" class="${r[0] === "workspace" ? "on" : ""}">${I("home", { size: 15 })}Overview</a></li>
+      <li><a href="#dataset">${I("lake", { size: 15 })}Tables<span class="cnt">2</span></a></li>
+      ${["student_id", "school", "mentored", "weight_kg", "guardian_email"].map((c) => `<li class="d1"><a href="#dataset" class="${r[0] === "dataset" && c === "weight_kg" ? "on" : ""}">${I("columns", { size: 14 })}${c}</a></li>`).join("")}
+      <li><a href="#dataset">${I("table", { size: 15 })}visits<span class="cnt">18,652</span></a></li>
+      <li><a href="#workspace">${I("report", { size: 15 })}Documents<span class="cnt">1</span></a></li>
+      <li><a href="#copilot" class="${r[0] === "copilot" ? "on" : ""}">${I("copilot", { size: 15 })}Copilot runs<span class="cnt">7</span></a></li>
+      <li><a href="#analysis" class="${r[0] === "analysis" ? "on" : ""}">${I("analysis", { size: 15 })}Analyses<span class="cnt">14</span></a></li>
+      <li><a href="#workspace">${I("tag", { size: 15 })}Suggestions<span class="cnt b">3</span></a></li>
+      <li><a href="#workspace">${I("report", { size: 15 })}Reports<span class="cnt">1</span></a></li></ul>`;
+    document.getElementById("tabs").innerHTML = R.filter((x) => x[0] !== "brand" || r[0] === "brand").map(([k, t, ic]) => `<a href="#${k}"${k === r[0] ? ' aria-current="page"' : ""}>${I(ic, { size: 14 })}${t}</a>`).join("");
+    document.getElementById("main").innerHTML = V[r[0]]();
+    document.getElementById("in").innerHTML = inspector(r[0]);
+    document.getElementById("sb").innerHTML = `<span>${I("lake")}lakehouse · connected</span><span>${I("history")}snapshot 4832…9874</span><span>${I("lock")}Confidential</span><span>${I("settings")}engine 1 · SciPy 1.18.1</span><span style="margin-left:auto">${I("user")}Ana Lima · Researcher</span>`;
+    if (r[0] === "brand") Brand.mount(document.getElementById("bp-inline"), "inline");
+    Brand.apply();
+  }
+  addEventListener("hashchange", render);
+  render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><link rel="stylesheet" href="../shared/brand.css"><style>:root{--bg:#ffffff}:root[data-theme=dark]{--bg:#0d0f12}</style></head><body><h1 style="font:16px system-ui">Brand contrast sweep: 600 random brand colours per theme. Fails must be empty.</h1><pre id="out"></pre><script>
+const cv=document.createElement("canvas");cv.width=cv.height=1;const ctx=cv.getContext("2d",{willReadFrequently:true});
+const rgb=(el,prop)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=getComputedStyle(el)[prop];ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data.slice(0,3)]};
+const lum=c=>{const l=c.map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4});return .2126*l[0]+.7152*l[1]+.0722*l[2]};
+const ratio=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return(x+.05)/(y+.05)};
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const res={light:{ink:9,on:9,fails:[]},dark:{ink:9,on:9,fails:[]}};
+for(const theme of ["light","dark"]){document.documentElement.dataset.theme=theme;
+ for(let i=0;i<600;i++){const hex="#"+Math.floor(rnd()*0xffffff).toString(16).padStart(6,"0");
+  document.documentElement.style.setProperty("--brand",hex);const d=document.createElement("div");
+  const ink=document.createElement("span");ink.style.color="var(--brand-ink)";const on=document.createElement("span");on.style.color="var(--on-brand)";on.style.background="var(--brand-fill)";const bg=document.createElement("span");bg.style.color="var(--bg)";
+  d.append(ink,on,bg);document.body.append(d);
+  const a=ratio(rgb(ink,"color"),rgb(bg,"color")),b=ratio(rgb(on,"color"),rgb(on,"backgroundColor"));
+  const r=res[theme];r.ink=Math.min(r.ink,a);r.on=Math.min(r.on,b);if(a<4.5||b<4.5)r.fails.push(hex+" "+a.toFixed(2)+" "+b.toFixed(2));d.remove();}}
+document.getElementById("out").textContent=JSON.stringify(res);
+</script></body></html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Atlas · Research Lakehouse</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<link rel="stylesheet" href="../shared/brand.css">
+<style>
+/* Direction 3 · ATLAS — the project as a living research paper. Contents column, a reading
+   measure, margin notes for evidence and suggestions, numbered figures and tables, footnoted
+   claims. Thin Newsreader display over Figtree; the brand colour marks references and notes. */
+:root{--font-ui:"Figtree",system-ui,sans-serif;--font-display:"Newsreader",Georgia,serif;--icon-stroke:1.25;
+  --bg:#fcfcfd;--surface:#ffffff;--ink:#16181b;--muted:#5b616a;--line:#e4e5e8;--line-2:#cfd2d6;--wash:#f4f5f7;--ok:#0d7a45;--bad:#b3261e}
+:root[data-theme=dark]{--bg:#121315;--surface:#17191c;--ink:#ecedef;--muted:#a1a7af;--line:#2a2d32;--line-2:#3b3f45;--wash:#1c1e22;--ok:#63d39c;--bad:#ff8f86}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--weight-body) 16px/1.65 var(--font-ui);font-variant-numeric:tabular-nums}
+a{color:var(--brand-ink);text-decoration-thickness:1px;text-underline-offset:3px}
+/* Masthead */
+.mast{display:flex;align-items:center;gap:20px;padding:16px max(4vw,16px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.mast .org{display:flex;gap:12px;align-items:center;font-size:14px}
+.mast nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.mast nav a{color:var(--ink);text-decoration:none;padding:8px 12px;font-size:14px;min-height:40px;display:inline-flex;align-items:center;gap:8px}
+.mast nav a[aria-current=page]{box-shadow:inset 0 -2px 0 var(--brand-fill);color:var(--brand-ink)}
+/* Three-column page: contents · text · margin */
+.page{display:grid;grid-template-columns:220px minmax(0,680px) minmax(0,300px);gap:56px;justify-content:center;padding:48px max(4vw,16px) 120px}
+.toc{position:sticky;top:24px;align-self:start;font-size:14px}
+.toc h2{font:400 12px var(--font-ui);color:var(--muted);margin:0 0 12px}
+.toc ol{list-style:none;margin:0;padding:0;counter-reset:t}.toc li{counter-increment:t}
+.toc a{display:grid;grid-template-columns:28px minmax(0,1fr);padding:6px 0;color:var(--ink);text-decoration:none;border-top:1px solid var(--line)}
+.toc a::before{content:counter(t,decimal-leading-zero);color:var(--muted);font-size:12px;padding-top:2px}
+.toc a:hover{color:var(--brand-ink)}
+.text{min-width:0}
+.eyebrow{font-size:13px;color:var(--muted);margin:0 0 14px}
+h1{font:200 clamp(36px,4.6vw,56px)/1.04 var(--font-display);letter-spacing:-0.02em;margin:0 0 18px;text-wrap:balance}
+h1 em{font-style:italic}
+h2{font:300 28px/1.15 var(--font-display);letter-spacing:-0.01em;margin:56px 0 14px;scroll-margin-top:24px}
+h2 .no{font:400 13px var(--font-ui);color:var(--muted);display:block;margin-bottom:6px}
+.abstract{font:300 20px/1.55 var(--font-display);color:var(--ink);margin:0;border-left:2px solid var(--brand-fill);padding-left:20px}
+.byline{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:20px 0 0}
+p{margin:0 0 14px}
+.muted{color:var(--muted)}
+/* Margin notes */
+.margin{font-size:14px;line-height:1.55;align-self:start;position:sticky;top:24px;display:grid;gap:16px}
+.note{border-top:1px solid var(--brand-line);padding-top:10px}
+.note .k{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--brand-ink);margin-bottom:4px}
+.note .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+/* Figures and tables */
+figure{margin:24px 0;padding:0}
+figcaption{font-size:13.5px;color:var(--muted);margin-top:10px;max-width:60ch}
+figcaption b{font-weight:500;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+caption{caption-side:top;text-align:left;font-size:13.5px;color:var(--muted);padding-bottom:8px}
+caption b{font-weight:500;color:var(--ink)}
+thead th{font:400 12.5px var(--font-ui);color:var(--muted);text-align:left;padding:8px 10px 8px 0;border-top:2px solid var(--ink);border-bottom:1px solid var(--ink)}
+td{padding:calc(10px*var(--density)) 10px calc(10px*var(--density)) 0;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child td{border-bottom:2px solid var(--ink)}
+.num{text-align:right}
+.tw{overflow-x:auto}
+/* Controls */
+.btn{display:inline-flex;gap:8px;align-items:center;font:400 14px/1 var(--font-ui);padding:0 14px;min-height:40px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none}
+.btn.primary{background:var(--brand-fill);border-color:var(--brand-fill);color:var(--on-brand)}
+.btn.sm{min-height:32px;font-size:13px;padding:0 10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.lab{display:inline-block;font-size:12.5px;padding:1px 8px;border:1px solid var(--line-2)}
+.lab.ok{color:var(--ok);border-color:currentColor}.lab.bad{color:var(--bad);border-color:currentColor}
+/* Lists */
+.hyp{list-style:none;margin:0;padding:0}.hyp li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;padding:14px 0;border-top:1px solid var(--line);align-items:start}
+.hyp .h{font:300 22px/1 var(--font-display);color:var(--brand-ink)}
+.log{list-style:none;margin:0;padding:0;font-size:14.5px}.log li{display:grid;grid-template-columns:96px 20px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.log time{color:var(--muted);font-size:13px}
+/* Library */
+.lib{list-style:none;margin:0;padding:0;counter-reset:l}.lib li{counter-increment:l;display:grid;grid-template-columns:56px minmax(0,1fr);gap:16px;padding:24px 0;border-top:1px solid var(--line)}
+.lib li::before{content:counter(l,decimal-leading-zero);font:200 32px/1 var(--font-display);color:var(--muted)}
+.lib h3{font:300 26px/1.15 var(--font-display);margin:0 0 6px}.lib h3 a{color:var(--ink);text-decoration:none}.lib h3 a:hover{color:var(--brand-ink)}
+.lib .q{font:italic 300 18px/1.4 var(--font-display);color:var(--muted);margin:0 0 10px}
+.lib .m{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);align-items:center}
+.stages{display:inline-grid;grid-template-columns:repeat(4,24px);gap:3px}.stg{height:3px;background:var(--line-2)}.stg span{display:block;height:100%;background:var(--brand-fill)}
+/* Dictionary entries */
+.entry{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:16px;padding:18px 0;border-top:1px solid var(--line)}
+.entry h3{font:300 22px/1.2 var(--font-display);margin:0 0 4px;display:flex;gap:10px;align-items:center}
+.entry .def{font-size:14.5px;color:var(--muted)}
+.entry .def b{font-weight:400;color:var(--ink)}
+.cbar{height:2px;background:var(--line);margin-top:8px;position:relative}.cbar i{position:absolute;inset:0 auto 0 0;background:var(--brand-fill)}
+svg .s1{fill:var(--brand-chart)}svg .s2{fill:var(--line-2)}svg .ax{stroke:var(--ink)}svg .grid{stroke:var(--line)}svg .tick{fill:var(--muted);font:300 11px var(--font-ui)}
+.s1bg{background:var(--brand-chart)}.s2bg{background:var(--line-2)}
+.mbars{display:grid;gap:14px}.mbar{display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:14px;align-items:center;font-size:14px}.mbar-l small{display:block;color:var(--muted);font-size:12px}
+.mbar-t{height:10px;background:var(--wash);position:relative;display:block}.mbar-f{position:absolute;inset:0 auto 0 0}.mbar-v{text-align:right;font:200 24px/1 var(--font-display)}
+/* Findings */
+.finding{font:200 30px/1.3 var(--font-display);letter-spacing:-0.01em;margin:0 0 24px}
+.claims p{font-size:16.5px}
+.claims sup a{font-size:11px;text-decoration:none;padding:0 2px}
+.unchecked{text-decoration:underline wavy var(--bad);text-underline-offset:4px;text-decoration-thickness:1px}
+.fn{font-size:13.5px;color:var(--muted);border-top:1px solid var(--ink);padding-top:12px;margin-top:28px}
+.fn li{margin-bottom:8px}
+pre{font:300 13px/1.65 ui-monospace,Menlo,monospace;background:var(--wash);padding:14px;overflow-x:auto;margin:0}
+@media(max-width:1180px){.page{grid-template-columns:minmax(0,680px) minmax(0,280px);gap:40px}.toc{display:none}}
+@media(max-width:860px){.page{grid-template-columns:minmax(0,1fr);padding-top:28px}.margin{position:static}.mast nav{margin-left:0}.entry{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.mbar{grid-template-columns:minmax(0,1fr) 60px}.mbar-t{grid-column:1/-1}.log li{grid-template-columns:minmax(0,1fr)}.log li .i{display:none}.hyp li{grid-template-columns:36px minmax(0,1fr)}.hyp li>:last-child{grid-column:2}}
+</style>
+</head>
+<body>
+<header class="mast"><div class="org"><span data-brand-mark></span><span><span data-brand-name>Northfield University</span><span class="muted"> · Research Lakehouse</span></span></div><nav id="nav" aria-label="Main"></nav></header>
+<div class="page" id="page"></div>
+<script src="../shared/icons.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/brand.js"></script>
+<script>
+{
+  const D = DEMO, I = Facet.icon, C = Charts, pct = (x) => Math.round(x * 100) + "%";
+  const lab = (s) => `<span class="lab ${/Ready|Finished|Answered|Accepted|Supported/.test(s) ? "ok" : ""}">${s}</span>`;
+  const R = [["projects", "Library", "projects"], ["workspace", "Project", "report"], ["dataset", "Data dictionary", "table"], ["copilot", "Findings", "copilot"], ["analysis", "Results", "analysis"], ["brand", "Brand", "brand"]];
+  const toc = (items) => `<aside class="toc" aria-label="Contents"><h2>Contents</h2><ol>${items.map(([id, t]) => `<li><a href="#${location.hash.slice(1) || "workspace"}" data-jump="${id}">${t}</a></li>`).join("")}</ol></aside>`;
+
+  const V = {
+    projects: () => [toc([["lib", "All projects"]]), `<article class="text"><p class="eyebrow">Library · <span data-brand-name></span></p><h1>Research in <em>progress</em></h1>
+      <p class="muted">Every project keeps its data, decisions and results together, in the order they happened.</p>
+      <ol class="lib" id="lib">${D.projects.map((p) => `<li><div><h3><a href="#workspace">${p.title}</a></h3><p class="q">${p.question}</p>
+        <div class="m"><span>${p.domain}</span><span>${C.stages(p.progress)} ${p.stage}</span><span>${p.tables} tables · ${p.runs} runs</span><span>${p.sensitivity}</span><span>${p.updated}</span></div></div></li>`).join("")}</ol></article>`,
+      `<aside class="margin"><div class="note"><div class="k">${I("plus", { size: 14 })}Start</div><p>Begin with a question; data, analysis and the report follow from it.</p><button class="btn primary">${I("plus", { size: 16 })}New project</button></div></aside>`].join(""),
+
+    workspace: () => [toc([["abs", "Abstract"], ["qs", "Questions and hypotheses"], ["data", "Data"], ["log", "Lab log"]]), `<article class="text">
+      <p class="eyebrow">Project · Education · Confidential · 4 members</p><h1>${D.project.title}</h1>
+      <p class="abstract" id="abs">${D.project.description}</p>
+      <div class="byline"><span>Ana Lima, Ben Okafor and 2 others</span><span>Started 14 March 2026</span><span>Last change 12 minutes ago</span></div>
+      <div class="acts" style="margin-top:24px"><a class="btn primary" href="#copilot">${I("copilot", { size: 16 })}Ask a question of the data</a><a class="btn" href="#analysis">${I("analysis", { size: 16 })}Analyse</a><button class="btn">${I("upload", { size: 16 })}Add data</button></div>
+      <h2 id="qs"><span class="no">Section 1</span>Questions and hypotheses</h2>
+      <ol style="padding-left:20px;margin:0 0 18px">${D.project.questions.map((q) => `<li>${q}</li>`).join("")}</ol>
+      <ul class="hyp">${D.project.hypotheses.map((h, i) => `<li><span class="h">H${i + 1}</span><div>${h.title}<div class="muted" style="font-size:14px">Proposed test: ${h.test}</div></div>${lab(h.status)}</li>`).join("")}</ul>
+      <h2 id="data"><span class="no">Section 2</span>Data</h2>
+      <div class="tw" tabindex="0"><table><caption><b>Table 1.</b> Files in this project. Data files become versioned tables; documents are kept as uploaded.</caption>
+      <thead><tr><th>File</th><th>Status</th><th class="num">Rows</th><th class="num">Columns</th><th>Label</th></tr></thead><tbody>
+      ${D.files.map((f) => `<tr><td><a href="#dataset">${f.name}</a>${f.kind === "Document" ? ' <span class="muted">· document</span>' : ""}</td><td>${lab(f.status)}</td><td class="num">${f.rows ? f.rows.toLocaleString() : "—"}</td><td class="num">${f.cols ?? "—"}</td><td>${f.sensitivity}</td></tr>`).join("")}</tbody></table></div>
+      <h2 id="log"><span class="no">Section 3</span>Lab log</h2>
+      <ul class="log">${D.activity.map((a) => `<li><time>${a.when}</time>${I({ analysis: "analysis", copilot: "copilot", query: "code", report: "report", upload: "upload" }[a.kind], { size: 18 })}<div>${a.text}<div class="muted" style="font-size:13px">${a.who} · ${a.status}</div></div></li>`).join("")}</ul></article>`,
+      `<aside class="margin" aria-label="Notes on this project"><div class="note"><div class="k">${I("tag", { size: 14 })}Margin notes · 3 suggestions</div><p class="muted" style="margin:0">Found by comparing the tables. Only accepted notes are given to the copilot.</p></div>
+      ${D.suggestions.map((s) => `<div class="note"><div class="k">${I(s.kind === "join" ? "join" : "tag", { size: 14 })}${s.kind === "join" ? "Join" : "Meaning"} · ${pct(s.confidence)}</div>
+        <div>${s.kind === "join" ? `${s.left} = ${s.right} <span class="muted">(${s.cardinality.toLowerCase()})</span>` : `${s.subject} is a ${D.roleLabel[s.role].toLowerCase()}${s.unit ? ` in ${s.unit}` : ""}`}</div>
+        <div class="muted" style="font-size:13px">${s.evidence[0]}${s.evidence.length > 1 ? `; ${s.evidence[1]}` : ""}.</div>
+        <div class="acts">${s.status === "Proposed" ? `<button class="btn sm">${I("check", { size: 14 })}Accept</button><button class="btn sm">${I("close", { size: 14 })}Reject</button><button class="btn sm">Correct</button>` : lab("Accepted")}</div></div>`).join("")}</aside>`].join(""),
+
+    dataset: () => [toc(D.columns.map((c) => [c.name, c.name])), `<article class="text"><p class="eyebrow">Data dictionary · students.csv · 1,240 rows · version 4832…9874</p><h1>students</h1>
+      <p class="muted">One row per student in the 2024 and 2025 cohorts. Each entry says what the column probably means, how sure that is, and how the values are spread.</p>
+      <div class="acts" style="margin:20px 0 8px"><button class="btn">${I("download", { size: 16 })}Download the original</button><button class="btn">${I("eye", { size: 16 })}Preview rows</button></div>
+      ${D.columns.map((c) => `<div class="entry" id="${c.name}"><div><h3>${Facet.roleIcon(c.role)}${c.name}${c.sensitive ? ' <span class="lab bad">sensitive</span>' : ""}</h3>
+        <div class="def"><b>${D.roleLabel[c.role]}${c.unit ? ` in ${c.unit}` : ""}</b> · ${c.type} · ${c.distinct.toLocaleString()} distinct · ${c.missing.toFixed(1)}% missing</div><div class="def">${c.summary}</div>
+        <div class="def" style="font-size:12.5px;margin-top:6px">Confidence ${pct(c.confidence)}<div class="cbar"><i style="width:${pct(c.confidence)}"></i></div></div></div>
+        <figure style="margin:0">${C.spark(c.spark, 120, 40)}</figure></div>`).join("")}</article>`,
+      `<aside class="margin"><div class="note"><div class="k">${I("lock", { size: 14 })}Confidential</div><p style="margin:0">Downloads are recorded. <b style="font-weight:400">guardian_email</b> is kept out of AI context and AI-written queries.</p></div>
+      <div class="note"><div class="k">${I("join", { size: 14 })}Linked</div><p style="margin:0">visits.student_id refers to this table (many-to-one, accepted).</p></div></aside>`].join(""),
+
+    copilot: () => { const cp = D.copilot; return [toc([["find", "Finding"], ["meth", "Method"], ["fn", "Evidence"]]), `<article class="text"><p class="eyebrow">Findings · asked by Ana Lima · plan approved before anything ran</p><h1>${cp.question}</h1>
+      <p class="finding" id="find">${cp.answer.summary}</p>
+      <div class="claims">${cp.answer.claims.map((c) => `<p class="${c.checked ? "" : "unchecked"}">${c.text}${c.checked ? `<sup><a href="#copilot" data-jump="fn">[${c.ev}]</a></sup>` : ' <span class="lab bad">not checked against the data</span>'}</p>`).join("")}</div>
+      <p class="muted"><i>${cp.answer.limitations[0]}</i></p>
+      <h2 id="meth"><span class="no">Method</span>How the copilot answered</h2><p>${cp.plan.understanding}</p>
+      <ol style="padding-left:20px">${cp.plan.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
+      <figure><pre tabindex="0">${cp.plan.sql}</pre><figcaption><b>Listing 1.</b> The query you approved. It ran read-only against pinned table versions.</figcaption></figure>
+      <ol class="fn" id="fn">${cp.answer.evidence.map((e) => `<li><b style="font-weight:500">[${e.id}]</b> ${e.what}. ${e.detail}. Result hash ${e.hash}.</li>`).join("")}</ol></article>`,
+      `<aside class="margin"><div class="note"><div class="k">${I("check", { size: 14 })}Checked</div><p style="margin:0">3 of 4 claims match the evidence. The underlined claim is not supported and should not be quoted.</p></div>
+      <div class="note"><div class="k">${I("report", { size: 14 })}Use it</div><div class="acts"><button class="btn sm">Add to report</button><button class="btn sm">Ask a follow-up</button></div></div></aside>`].join(""); },
+
+    analysis: () => { const s = D.stats; return [toc([["res", "Result"], ["fig1", "Figure 1"], ["t2", "Table 2"], ["app", "Methods appendix"]]), `<article class="text"><p class="eyebrow">Results · Compare means · run 14</p><h1>${s.title}</h1>
+      <p class="abstract" id="res">${s.summary}</p>
+      <figure id="fig1">${C.hist(s.histogram.edges, s.histogram.a, s.histogram.b, 640, 240)}<figcaption><b>Figure 1.</b> Attendance rate per student. Grey: not mentored (n = 607). <span style="color:var(--brand-ink)">Brand colour</span>: mentored (n = 602).</figcaption></figure>
+      <figure>${C.meanBars(s.groups)}<figcaption><b>Figure 2.</b> Mean attendance rate by group.</figcaption></figure>
+      <div class="tw" id="t2" tabindex="0"><table><caption><b>Table 2.</b> Test statistics.</caption><tbody>${s.key.map(([l, v]) => `<tr><td>${l}</td><td class="num">${v}</td></tr>`).join("")}</tbody></table></div>
+      <h2 id="app"><span class="no">Appendix</span>Methods and reproduction</h2>
+      <p>${s.assumptions.map(([n, t, p, ok]) => `${n} (${t}, ${p}) ${ok ? "was met" : "was not met"}`).join("; ")}. Welch's test does not assume equal variances.</p>
+      <p class="muted">Data ${s.reproduce.data}. ${s.reproduce.engine}. Output hash ${s.reproduce.hash}</p>
+      <div class="acts"><button class="btn">${I("run", { size: 16 })}Rerun on the same data</button><button class="btn">${I("download", { size: 16 })}Download code and input</button></div></article>`,
+      `<aside class="margin"><div class="note"><div class="k">${I("evidence", { size: 14 })}Reproducible</div><p style="margin:0">Rerunning on the same versions gives the same output hash.</p></div><div class="note"><div class="k">${I("warning", { size: 14 })}Caution</div><p style="margin:0">Mentoring was not randomly assigned.</p></div></aside>`].join(""); },
+
+    brand: () => `${toc([["b", "Brand"]])}<article class="text"><p class="eyebrow">Workspace settings</p><h1>Your institution's <em>imprint</em></h1><p class="muted">Name, colour, logo and typeface apply to the app, report covers and exported PDFs.</p><div id="bp-inline" style="margin-top:28px"></div></article><aside class="margin"><div class="note"><div class="k">${I("contrast", { size: 14 })}Contrast</div><p style="margin:0">Text and link colours are derived from your colour and kept at 4.5:1 or more.</p></div></aside>`,
+  };
+
+  function render() {
+    const id = location.hash.slice(1) || "workspace";
+    const r = R.find((x) => x[0] === id) || R[1];
+    document.getElementById("nav").innerHTML = R.map(([k, t, ic]) => `<a href="#${k}"${k === r[0] ? ' aria-current="page"' : ""}>${I(ic, { size: 18 })}${t}</a>`).join("");
+    document.getElementById("page").innerHTML = V[r[0]]();
+    if (r[0] === "brand") Brand.mount(document.getElementById("bp-inline"), "inline");
+    Brand.apply();
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener("click", (e) => { const j = e.target.closest("[data-jump]"); if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior: "smooth" }); } });
+  addEventListener("hashchange", render);
+  render();
+}
+</script>
+</body>
+</html>

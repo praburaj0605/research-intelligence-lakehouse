@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Research Lakehouse · five UI directions</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="shared/brand.css">
+<style>
+/* VOICE: a design review board, plain and exact.
+   IDEA: a contact sheet of five directions, each a row with its screens.
+   PICTURE: the real rendered screens, large.
+   COLOUR and TYPE: white, ink, one brand accent (switchable); Hanken Grotesk thin.
+   LAYOUT: title, the brand switcher, five rows of screens that scroll sideways. */
+:root{--font-ui:"Hanken Grotesk",system-ui,sans-serif;--bg:#ffffff;--surface:#ffffff;--ink:#0d0f12;--muted:#565d66;--line:#e3e5e8;--icon-stroke:1.25}
+:root[data-theme=dark]{--bg:#0d0f12;--surface:#121418;--ink:#eef0f2;--muted:#a3aab3;--line:#262a30}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--weight-body) 16px/1.55 var(--font-ui);overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(4vw,16px);max-width:1400px;margin:0 auto}
+h1{font:200 clamp(36px,5vw,64px)/1.02 var(--font-ui);letter-spacing:-.03em;margin:0 0 16px;text-wrap:balance}
+h2{font:200 36px/1.05 var(--font-ui);letter-spacing:-.02em;margin:0}
+.lede{max-width:72ch;color:var(--muted);margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:0;margin-top:28px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.facts div{padding:14px 24px 14px 0;margin-right:24px}
+.facts b{display:block;font:200 32px/1 var(--font-ui)}.facts span{font-size:13px;color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.btn{display:inline-flex;gap:8px;align-items:center;font:400 14px/1 var(--font-ui);padding:0 16px;min-height:44px;border:1px solid var(--ink);background:var(--surface);color:var(--ink);text-decoration:none}
+.btn.primary{background:var(--brand-fill);border-color:var(--brand-fill);color:var(--on-brand)}
+.dir{border-top:1px solid var(--ink);padding-top:20px;margin-top:48px}
+.dir-h{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:20px;align-items:start}
+.dir-h .no{font:200 56px/0.9 var(--font-ui);color:var(--muted)}
+.dir-h p{margin:6px 0 0;color:var(--muted);max-width:70ch}
+.dir-h dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:13px;margin:10px 0 0}
+.dir-h dt{color:var(--muted)}.dir-h dd{margin:0}
+.strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:20px 0 12px;margin-top:8px}
+.strip a{flex:0 0 min(560px,82vw);scroll-snap-align:start;color:var(--ink);text-decoration:none;display:grid;gap:8px}
+.strip .shot{height:340px;overflow:hidden;border:1px solid var(--line);background:var(--surface)}
+.strip img{display:block;width:100%;height:auto}
+.strip .phone{flex-basis:200px}
+.strip span{font-size:13px;color:var(--muted)}
+.nav{display:flex;gap:6px}
+.nav button{width:44px;height:44px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:grid;place-items:center}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0;border-top:1px solid var(--line);margin-top:24px}
+.docs a{padding:18px 18px 18px 0;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+.docs b{font-weight:400;display:flex;gap:8px;align-items:center}.docs span{display:block;font-size:13.5px;color:var(--muted);margin-top:4px}
+footer{color:var(--muted);font-size:13px}
+main.band{padding-top:0}
+@media(max-width:700px){.dir-h{grid-template-columns:minmax(0,1fr)}.dir-h .no{font-size:40px}.strip .shot{height:240px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <p class="lede" style="margin-bottom:12px"><span data-brand-mark style="vertical-align:middle;margin-right:10px"></span><span data-brand-name>Northfield University</span> · Research Lakehouse</p>
+  <h1>Five directions for the Research Lakehouse interface</h1>
+  <p class="lede">Each is a complete, clickable mockup of the same six screens: projects, project workspace, dataset profile, AI copilot, statistical analysis and brand settings. All five use thin type, sharp edges, icons drawn from scratch, and one white-label brand contract. Use "Brand this app" (bottom right) to see any of them in another institution's colours, name and logo; your choice carries across all five.</p>
+  <div class="facts"><div><b>5</b><span>directions</span></div><div><b>30</b><span>screens</span></div><div><b>62</b><span>custom icons</span></div><div><b>0</b><span>axe WCAG 2.2 AA violations</span></div><div><b>1,200</b><span>brand colours contrast-tested</span></div></div>
+  <div class="docs">
+    <a href="AUDIT.md"><b><span id="i1"></span>Audit</b><span>Where the current UI stands: 46/100 and why</span></a>
+    <a href="RESEARCH.md"><b><span id="i2"></span>Research</b><span>WCAG 2.2, W3C design tokens, OKLCH, AI trust patterns, thin type</span></a>
+    <a href="DESIGN-SYSTEM.md"><b><span id="i3"></span>Design system</b><span>Brand contract, tokens, icons, components</span></a>
+    <a href="icons.html"><b><span id="i4"></span>Icon sheet</b><span>All 62 Facet icons at three stroke weights</span></a>
+  </div>
+</header>
+<main class="band" id="dirs"></main>
+<footer class="band">Sample content only: the people, numbers and results are made up. Fonts are self-hosted (SIL OFL 1.1, licences in fonts/).</footer>
+<script src="shared/icons.js"></script>
+<script src="shared/brand.js"></script>
+<script>
+{
+  const I = Facet.icon;
+  ["i1", "i2", "i3", "i4"].forEach((id, k) => (document.getElementById(id).innerHTML = I(["audit", "search", "layers", "grid"][k], { size: 18 })));
+  const dirs = [
+    ["01-ledger", "Ledger", "Swiss typographic. A text rail, a 12-column hairline grid, very large thin figures; the brand is one accent rule and the primary action.", "Hanken Grotesk", "A general-purpose default for formal institutions"],
+    ["02-console", "Console", "Dark-first data workbench in the grammar of a code editor: activity bar, explorer tree, tabs, inspector and status bar.", "IBM Plex Sans + Plex Mono", "Power users who live in the tool"],
+    ["03-atlas", "Atlas", "The project as a living research paper: contents, a reading measure, margin notes for evidence and suggestions, numbered figures and footnoted claims.", "Newsreader + Figtree", "Academic, narrative, report-heavy work"],
+    ["04-blueprint", "Blueprint", "A technical drawing: the project's lineage from files to tables to runs to the report on a measured grid, with a title block for details.", "Space Grotesk + JetBrains Mono", "Provenance, reproducibility, audit"],
+    ["05-monolith", "Monolith", "Bauhaus colour fields: the brand as full planes, a mosaic of tiles, the workflow as stage bands and enormous thin numerals.", "Jost", "Bold brands, summaries, onboarding"],
+  ];
+  const screens = [["workspace", "Project workspace"], ["dataset", "Dataset profile"], ["copilot", "Copilot"], ["analysis", "Analysis"], ["projects", "Projects"], ["brand", "Brand settings"]];
+  document.getElementById("dirs").innerHTML = dirs.map(([slug, name, text, type, fit], i) => `<section class="dir" aria-labelledby="${slug}-h">
+    <div class="dir-h"><span class="no">0${i + 1}</span><div><h2 id="${slug}-h">${name}</h2><p>${text}</p><dl><dt>Type</dt><dd>${type}</dd><dt>Best for</dt><dd>${fit}</dd></dl></div>
+      <div class="links"><a class="btn primary" href="${slug}/index.html">Open ${name} ${I("arrowRight", { size: 16 })}</a></div></div>
+    <div class="strip" id="${slug}-s" tabindex="0" aria-label="${name} screens">${screens.map(([r, t]) => `<a href="${slug}/index.html#${r}"><div class="shot"><img src="screens/${slug}-${r}.png" alt="${name}: ${t}" loading="lazy"></div><span>${t}</span></a>`).join("")}
+      <a class="phone" href="${slug}/index.html#workspace"><div class="shot"><img src="screens/${slug}-phone.png" alt="${name} on a phone" loading="lazy"></div><span>Phone</span></a></div>
+    <div class="nav"><button type="button" aria-label="Previous ${name} screens" data-s="${slug}-s" data-d="-1">${I("arrowLeft", { size: 18 })}</button><button type="button" aria-label="Next ${name} screens" data-s="${slug}-s" data-d="1">${I("arrowRight", { size: 18 })}</button></div></section>`).join("");
+  document.getElementById("dirs").addEventListener("click", (e) => { const b = e.target.closest("[data-s]"); if (b) document.getElementById(b.dataset.s).scrollBy({ left: Number(b.dataset.d) * 572, behavior: "smooth" }); });
+}
+</script>
+</body>
+</html>

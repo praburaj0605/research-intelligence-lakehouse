@@ -361,6 +361,15 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-045: UI redesign directions and white-label brand contract (proposal)
+_2026-11-27_
+- **Why.** The audit (`mockups/AUDIT.md`) scores the current UI 46/100. It has no brand layer, no icons, one long-page layout, too few components for a data product, and regular-weight rounded styling where the brief asks for thin and sharp.
+- **What.** Five complete clickable directions in `mockups/` (Ledger, Console, Atlas, Blueprint, Monolith). Each covers the same six screens, and all share one brand contract, one custom icon set (Facet, 62 icons) and one set of component rules (`mockups/DESIGN-SYSTEM.md`).
+- **White-label.** An organisation sets one colour, a name, a logo, a typeface, a body weight and a density (`mockups/tokens/brand.tokens.json`, W3C Design Tokens 2025.10). Every colour role is derived in CSS. Text on brand fills switches between white and black on WCAG relative luminance (Y = 0.179), so it is at least 4.58:1 for any colour; brand text is clamped in OKLCH. This was measured over 1,200 random colours with no failures. An earlier lightness-only rule failed for two presets, which is why the switch uses luminance.
+- **Thin type, safely.** Weights 200 and 300 for display and body, with body weight as a brand token (300 or 400) and near-black or near-white ink. Fonts are self-hosted (no third-party requests).
+- **Status.** Proposal only; `apps/web` is unchanged. The next step is choosing a direction, then rebuilding `apps/web/src/design-system` from it screen by screen behind the existing tests.
+Proposed.
+
 ## TD-044: Column meanings and join suggestions, reviewed by researchers (US-5.3–5.5)
 _2026-11-27_
 - **Meanings are rules, not a model (US-5.3).** Profiling gives each column a `semantic` block: a role (identifier, date, measure, category, yes/no flag, contact detail, free text, other), a unit when one is found, a confidence and the evidence in words. The rules use the column name (tokens such as `_id`, `_kg`, `pct`, `year`), the type, the statistics, and pattern shares over the first 5 000 text values (dates, email addresses, a number followed by a unit). The rules are deterministic, need no provider key, and the evidence never contains a value. A model can improve the wording later; the review step stays the same.

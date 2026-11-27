@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Blueprint · Research Lakehouse</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<link rel="stylesheet" href="../shared/brand.css">
+<style>
+/* Direction 4 · BLUEPRINT — the project as a technical drawing. A measured grid, lineage drawn
+   with orthogonal connectors (files → tables → runs → report), dashed lines for proposed joins,
+   an engineering title block for details. The brand colour is the drawing ink. */
+:root{--font-ui:"Space Grotesk",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;--font-display:var(--font-ui);--icon-stroke:1;
+  --bg:#f7f8fa;--surface:#ffffff;--ink:#121417;--muted:#59606a;--line:#dde1e6;--line-2:#b9c0c8;--grid:rgb(18 20 23 / 5%);--grid-2:rgb(18 20 23 / 9%);--ok:#0c7a43;--bad:#b3261e}
+:root[data-theme=dark]{--bg:#0e1114;--surface:#13171b;--ink:#e6eaee;--muted:#98a1ac;--line:#252b32;--line-2:#3a424c;--grid:rgb(230 234 238 / 4%);--grid-2:rgb(230 234 238 / 8%);--ok:#58d095;--bad:#ff8a80}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--weight-body) 15px/1.5 var(--font-ui);font-variant-numeric:tabular-nums}
+.paper{background-color:var(--bg);background-image:linear-gradient(var(--grid-2) 1px,transparent 1px),linear-gradient(90deg,var(--grid-2) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:120px 120px,120px 120px,24px 24px,24px 24px}
+a{color:var(--brand-ink)}
+.mono{font-family:var(--font-mono);font-weight:300}
+/* Frame */
+.frame{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:100vh}
+.bar{display:flex;align-items:center;gap:16px;padding:0 20px;height:56px;background:var(--surface);border-bottom:1px solid var(--ink)}
+.bar .org{display:flex;gap:10px;align-items:center;font-size:14px}
+.bar nav{display:flex;margin-left:24px;height:100%}
+.bar nav a{display:flex;gap:8px;align-items:center;padding:0 16px;color:var(--muted);text-decoration:none;font-size:14px;border-left:1px solid var(--line)}
+.bar nav a:last-child{border-right:1px solid var(--line)}
+.bar nav a[aria-current=page]{color:var(--ink);background:var(--bg);box-shadow:inset 0 -3px 0 var(--brand-fill)}
+.bar .sheet{margin-left:auto;font:300 12px var(--font-mono);color:var(--muted)}
+.ruler{height:22px;background:var(--surface);border-bottom:1px solid var(--line-2);background-image:linear-gradient(90deg,var(--line-2) 1px,transparent 1px),linear-gradient(90deg,var(--muted) 1px,transparent 1px);background-size:24px 6px,120px 12px;background-repeat:repeat-x;background-position:0 100%,0 100%;font:300 10px var(--font-mono);color:var(--muted);position:relative;overflow:hidden}
+.ruler span{position:absolute;top:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:0}
+.canvas{padding:32px;overflow:auto}
+.block{border-left:1px solid var(--ink);background:var(--surface);display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-self:stretch}
+.block h2{font:400 12px var(--font-mono);margin:0;padding:10px 14px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between}
+.tb{display:grid;grid-template-columns:110px minmax(0,1fr);font-size:13.5px}
+.tb dt,.tb dd{margin:0;padding:8px 14px;border-bottom:1px solid var(--line)}
+.tb dt{font:300 11.5px var(--font-mono);color:var(--muted);border-right:1px solid var(--line)}
+.block .sec{padding:14px;border-bottom:1px solid var(--line)}
+.block h3{font:300 11.5px var(--font-mono);color:var(--muted);margin:0 0 8px}
+.stamp{margin:14px;border:2px solid var(--brand-ink);color:var(--brand-ink);padding:10px 12px;font:400 12px var(--font-mono);display:grid;gap:2px;transform:rotate(-2deg);width:auto;max-width:calc(100% - 28px);margin-bottom:84px;overflow-wrap:anywhere}
+h1{font:300 clamp(28px,3vw,40px)/1.1 var(--font-display);letter-spacing:-0.02em;margin:0 0 6px}
+.cap{font:300 12px var(--font-mono);color:var(--muted);margin:0 0 20px}
+/* Controls */
+.btn{display:inline-flex;gap:8px;align-items:center;font:400 13.5px/1 var(--font-ui);padding:0 14px;min-height:38px;border:1px solid var(--ink);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none}
+.btn.primary{background:var(--brand-fill);color:var(--on-brand);border-color:var(--brand-fill)}
+.btn.sm{min-height:30px;font-size:12.5px;padding:0 10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+/* Lineage drawing */
+.lineage{position:relative;min-width:1040px;height:600px}
+.lineage svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wires path{fill:none;stroke:var(--ink);stroke-width:1}
+.wires path.prop{stroke:var(--brand-ink);stroke-dasharray:6 4;stroke-width:1.25}
+.wires path.acc{stroke:var(--brand-ink);stroke-width:1.5}
+.wires circle{fill:var(--surface);stroke:var(--ink)}
+.col-h{position:absolute;top:0;font:300 11.5px var(--font-mono);color:var(--muted)}
+.node{position:absolute;width:200px;background:var(--surface);border:1px solid var(--ink);font-size:13px}
+.node header{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+.node .b{padding:6px 10px;font:300 11.5px var(--font-mono);color:var(--muted);display:flex;justify-content:space-between}
+.node.sel{outline:2px solid var(--brand-ink);outline-offset:3px}
+.node .st{width:8px;height:8px;background:var(--ok);margin-left:auto}.node .st.w{background:transparent;border:1px solid var(--muted)}
+.callout{position:absolute;width:250px;background:var(--surface);border:1px dashed var(--brand-ink);padding:10px;font-size:12.5px}
+.callout .k{font:400 11px var(--font-mono);color:var(--brand-ink);margin-bottom:4px}
+/* Sheets (projects) */
+.sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:24px}
+.sheetcard{background:var(--surface);border:1px solid var(--ink);display:grid;grid-template-rows:150px auto}
+.sheetcard .pv{border-bottom:1px solid var(--ink);position:relative;overflow:hidden}
+.sheetcard .tbk{display:grid;grid-template-columns:minmax(0,1fr) 80px;font-size:13px}
+.sheetcard .tbk>div{padding:8px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sheetcard .tbk>div:nth-child(2n){border-right:0}
+.sheetcard h3{font:400 16px/1.25 var(--font-ui);margin:0}.sheetcard h3 a{color:var(--ink);text-decoration:none}
+.lbl{font:300 10.5px var(--font-mono);color:var(--muted);display:block}
+/* Spec sheet (dataset) */
+.spec{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px}
+.part{background:var(--surface);border:1px solid var(--ink);position:relative}
+.part header{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);font:400 14px var(--font-mono)}
+.part .bd{padding:10px 12px;display:grid;gap:8px;font-size:13px}
+.part .dim{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;font:300 11px var(--font-mono);color:var(--muted)}
+.part .dim i{height:1px;background:var(--muted);position:relative}.part .dim i::before,.part .dim i::after{content:"";position:absolute;top:-4px;width:1px;height:9px;background:var(--muted)}.part .dim i::after{right:0}
+.part .no{position:absolute;top:-11px;right:10px;background:var(--bg);font:300 11px var(--font-mono);padding:0 6px}
+.unit{display:inline-block;border:1px solid var(--brand-ink);color:var(--brand-ink);font:400 11px var(--font-mono);padding:0 5px}
+svg .s1{fill:var(--brand-chart)}svg .s2{fill:var(--line-2)}svg .ax{stroke:var(--ink)}svg .grid{stroke:var(--line)}svg .tick{fill:var(--muted);font:300 10.5px var(--font-mono)}
+.s1bg{background:var(--brand-chart)}.s2bg{background:var(--line-2)}
+.mbars{display:grid;gap:12px}.mbar{display:grid;grid-template-columns:150px minmax(0,1fr) 60px;gap:12px;align-items:center;font-size:13px}.mbar-l small{display:block;font:300 11px var(--font-mono);color:var(--muted)}
+.mbar-t{height:12px;border:1px solid var(--ink);position:relative;display:block}.mbar-f{position:absolute;inset:0 auto 0 0}.mbar-v{text-align:right;font:300 18px var(--font-mono)}
+/* Procedure (copilot) */
+.proc{list-style:none;margin:0;padding:0;counter-reset:p}.proc li{counter-increment:p;display:grid;grid-template-columns:40px minmax(0,1fr);border:1px solid var(--line-2);border-top:0;background:var(--surface)}
+.proc li:first-child{border-top:1px solid var(--line-2)}
+.proc li::before{content:counter(p);display:grid;place-items:center;border-right:1px solid var(--line-2);font:300 13px var(--font-mono)}
+.proc li span{padding:9px 12px}
+.panel{background:var(--surface);border:1px solid var(--ink);margin-bottom:20px}
+.panel>header{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--ink);font:400 12px var(--font-mono)}
+.panel>div{padding:14px}
+pre{margin:0;font:300 12.5px/1.65 var(--font-mono);overflow-x:auto}
+.mk{display:inline-grid;place-items:center;width:20px;height:20px;border:1px solid var(--brand-ink);color:var(--brand-ink);font:400 11px var(--font-mono);margin-right:8px;flex:none}
+.cl{display:flex;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
+.cl.no{color:var(--bad)}.cl.no .mk{border-color:var(--bad);color:var(--bad)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--ink);background:var(--surface);margin-bottom:20px}
+.keys>div{padding:12px;border-right:1px solid var(--line)}.keys>div:last-child{border:0}.keys .n{font:300 24px/1 var(--font-mono)}
+.ci{position:relative;height:56px;margin:8px 0 4px}.ci .line{position:absolute;top:24px;height:1px;background:var(--brand-ink)}.ci .line::before,.ci .line::after{content:"";position:absolute;top:-6px;width:1px;height:13px;background:var(--brand-ink)}.ci .line::after{right:0}
+.ci .pt{position:absolute;top:19px;width:11px;height:11px;background:var(--brand-fill);transform:translateX(-5px)}.ci .zero{position:absolute;top:6px;bottom:6px;width:1px;background:var(--ink)}
+.ci small{position:absolute;top:36px;font:300 10.5px var(--font-mono);color:var(--muted);transform:translateX(-50%)}
+@media(max-width:1100px){.stage{grid-template-columns:minmax(0,1fr)}.block{border-left:0;border-top:1px solid var(--ink)}.two{grid-template-columns:minmax(0,1fr)}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.bar{height:auto;flex-wrap:wrap;padding:8px 12px}.bar nav{margin-left:0;overflow-x:auto;max-width:100%}.bar nav a{min-height:44px}.bar .sheet{display:none}.canvas{padding:16px}.mbar{grid-template-columns:minmax(0,1fr) 56px}.mbar-t{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="frame">
+  <header class="bar"><div class="org"><span data-brand-mark></span><span data-brand-name>Northfield University</span></div><nav id="nav" aria-label="Main"></nav><span class="sheet" id="sheetno"></span></header>
+  <div class="ruler" aria-hidden="true" id="ruler"></div>
+  <div class="stage paper"><main class="canvas" id="main"></main><aside class="block" id="block" aria-label="Title block"></aside></div>
+</div>
+<script src="../shared/icons.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/brand.js"></script>
+<script>
+{
+  const D = DEMO, I = Facet.icon, C = Charts, pct = (x) => Math.round(x * 100) + "%";
+  const R = [["projects", "Register", "grid", "A-000"], ["workspace", "Lineage", "layers", "A-101"], ["dataset", "Spec", "table", "A-201"], ["copilot", "Procedure", "copilot", "A-301"], ["analysis", "Plot", "analysis", "A-401"], ["brand", "Brand", "brand", "Z-900"]];
+  document.getElementById("ruler").innerHTML = Array.from({ length: 20 }, (_, i) => `<span style="left:${i * 120 + 3}px">${i * 5}</span>`).join("");
+  const tb = (rows) => `<dl class="tb">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+
+  // Lineage layout: columns = stage; x,y in px.
+  const N = [
+    { id: "f1", x: 0, y: 40, ic: "files", t: "students.csv", b: ["1,240 rows", "csv"], ok: 1 },
+    { id: "f2", x: 0, y: 160, ic: "files", t: "visits.csv", b: ["18,652 rows", "csv"], ok: 1 },
+    { id: "f3", x: 0, y: 280, ic: "report", t: "consent-form.pdf", b: ["document", "pdf"], ok: 1 },
+    { id: "f4", x: 0, y: 400, ic: "files", t: "survey-2026.xlsx", b: ["scanning", "xlsx"], ok: 0 },
+    { id: "t1", x: 260, y: 40, ic: "table", t: "students", b: ["v1", "Confidential"], ok: 1, sel: 1 },
+    { id: "t2", x: 260, y: 160, ic: "table", t: "visits", b: ["v3", "Internal"], ok: 1 },
+    { id: "r1", x: 520, y: 40, ic: "copilot", t: "Copilot run 7", b: ["answered", "3/4 checked"], ok: 1 },
+    { id: "r2", x: 520, y: 160, ic: "analysis", t: "t-test #14", b: ["p = 0.005", "n = 1,209"], ok: 1 },
+    { id: "r3", x: 520, y: 280, ic: "code", t: "Query 22", b: ["2 rows", "38 ms"], ok: 1 },
+    { id: "p1", x: 780, y: 100, ic: "report", t: "Interim findings", b: ["draft", "3 blocks"], ok: 0 },
+  ];
+  const W = [["f1", "t1"], ["f2", "t2"], ["t1", "r1"], ["t2", "r1"], ["t1", "r2"], ["t2", "r3"], ["r1", "p1"], ["r2", "p1"]];
+  const pos = (id) => N.find((n) => n.id === id);
+  const wire = ([a, b], cls = "") => { const A = pos(a), B = pos(b); const x1 = A.x + 200, y1 = A.y + 46, x2 = B.x, y2 = B.y + 46, mx = x1 + (x2 - x1) / 2;
+    return `<path class="${cls}" d="M${x1} ${y1} H${mx} V${y2} H${x2}"/><circle cx="${x1}" cy="${y1}" r="3"/><circle cx="${x2}" cy="${y2}" r="3"/>`; };
+
+  const V = {
+    projects: () => `<h1>Drawing register</h1><p class="cap">4 projects · sheet A-000 · <span data-brand-name></span></p>
+      <div class="sheets">${D.projects.map((p, i) => `<article class="sheetcard"><div class="pv paper">
+        <svg viewBox="0 0 300 150" width="100%" height="150" aria-hidden="true">${[0, 1, 2, 3].map((s) => `<rect x="${20 + s * 70}" y="${40 + (s % 2) * 30}" width="50" height="26" fill="var(--surface)" stroke="var(--ink)"/><rect x="${20 + s * 70}" y="${40 + (s % 2) * 30}" width="${50 * p.progress[s]}" height="3" fill="var(--brand-fill)"/>`).join("")}
+        <path d="M70 53 H90 V83 H110 M160 83 H180 V53 H200 M230 53 H250 V83" fill="none" stroke="var(--ink)"/></svg></div>
+        <div class="tbk"><div><span class="lbl">TITLE</span><h3><a href="#workspace">${p.title}</a></h3></div><div><span class="lbl">SHEET</span><span class="mono">P-${String(i + 1).padStart(3, "0")}</span></div>
+        <div><span class="lbl">STAGE</span>${p.stage} · ${p.domain}</div><div><span class="lbl">REV</span><span class="mono">${p.runs}</span></div>
+        <div><span class="lbl">CLASS</span>${p.sensitivity}</div><div><span class="lbl">DATE</span><span class="mono" style="font-size:11px">${p.updated}</span></div></div></article>`).join("")}</div>`,
+
+    workspace: () => `<div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end"><div><h1>${D.project.title}</h1><p class="cap">Lineage · files → tables → runs → report · drag nothing: select a part to inspect it</p></div>
+      <div class="acts" style="margin-bottom:20px"><a class="btn primary" href="#copilot">${I("copilot", { size: 16 })}Ask</a><a class="btn" href="#analysis">${I("analysis", { size: 16 })}Analyse</a><button class="btn">${I("upload", { size: 16 })}Add data</button></div></div>
+      <div class="lineage" role="group" aria-label="Lineage of the project: four files feed two tables, which feed a copilot run, a t-test and a query; two runs feed the interim report. A proposed join links visits to students.">
+        ${["01 · COLLECT", "02 · TABLES", "03 · ANALYSE", "04 · REPORT"].map((t, i) => `<span class="col-h" style="left:${i * 260}px">${t}</span>`).join("")}
+        <svg class="wires" aria-hidden="true">${W.map((w) => wire(w)).join("")}<path class="acc" d="M460 206 H490 V100 H460"/><text x="494" y="150" fill="var(--brand-ink)" font-family="JetBrains Mono" font-size="10.5" font-weight="300">JOIN</text></svg>
+        ${N.map((n) => `<div class="node ${n.sel ? "sel" : ""}" style="left:${n.x}px;top:${n.y + 24}px"><header>${I(n.ic, { size: 16 })}<span>${n.t}</span><span class="st ${n.ok ? "" : "w"}" title="${n.ok ? "ready" : "in progress"}"></span></header><div class="b"><span>${n.b[0]}</span><span>${n.b[1]}</span></div></div>`).join("")}
+        <div class="callout" style="left:260px;top:430px"><div class="k">PROPOSED · MEANING · 85%</div>students.weight_kg is a measure in <span class="unit">kg</span><div class="acts" style="margin-top:8px"><button class="btn sm">${I("check", { size: 13 })}Accept</button><button class="btn sm">${I("close", { size: 13 })}Reject</button></div></div>
+        <div class="callout" style="left:780px;top:300px"><div class="k">PROPOSED · MEANING · 95%</div>students.guardian_email is a contact detail (personal data)<div class="acts" style="margin-top:8px"><button class="btn sm">${I("check", { size: 13 })}Accept</button><button class="btn sm">${I("close", { size: 13 })}Reject</button></div></div>
+      </div>`,
+
+    dataset: () => `<h1>students · specification</h1><p class="cap">1,240 rows · 5 columns · 0 duplicates · version 4832917730125519874 · Confidential</p>
+      <div class="acts" style="margin-bottom:24px"><button class="btn">${I("download", { size: 16 })}Download the original</button><button class="btn">${I("eye", { size: 16 })}Preview rows</button></div>
+      <div class="spec">${D.columns.map((c, i) => `<section class="part"><span class="no">C-${String(i + 1).padStart(2, "0")}</span><header>${Facet.roleIcon(c.role)}${c.name}${c.sensitive ? ` <span style="color:var(--bad)">${I("lock", { size: 14 })}</span>` : ""}</header>
+        <div class="bd"><div>${D.roleLabel[c.role]} ${c.unit ? `<span class="unit">${c.unit}</span>` : ""} <span class="mono" style="color:var(--muted);font-size:11.5px">· ${pct(c.confidence)} sure</span></div>
+        ${C.spark(c.spark, 236, 36)}
+        ${["measure", "identifier"].includes(c.role) ? '<div class="dim"><span>min</span><i></i><span>max</span></div>' : ""}<div class="mono" style="font-size:12px">${c.summary}</div>
+        <div class="mono" style="font-size:11.5px;color:var(--muted)">${c.type} · ${c.distinct.toLocaleString()} distinct · ${c.missing.toFixed(1)}% missing</div></div></section>`).join("")}</div>`,
+
+    copilot: () => { const cp = D.copilot; return `<h1>${cp.question}</h1><p class="cap">Procedure · copilot run 7 · approved before execution</p>
+      <div class="two"><div><div class="panel"><header><span>PROCEDURE</span><span>4 STEPS</span></header><div><ol class="proc">${cp.plan.steps.map((s) => `<li><span>${s}</span></li>`).join("")}</ol></div></div>
+        <div class="panel"><header><span>QUERY · READ-ONLY</span><span>PINNED VERSIONS</span></header><div><pre tabindex="0">${cp.plan.sql}</pre></div></div></div>
+      <div><div class="panel"><header><span>RESULT</span><span>3 / 4 CHECKED</span></header><div><p style="font:300 22px/1.35 var(--font-ui);margin:0 0 14px">${cp.answer.summary}</p>
+        ${cp.answer.claims.map((c, i) => `<div class="cl ${c.checked ? "" : "no"}"><span class="mk">${i + 1}</span><span>${c.text} <span class="mono" style="font-size:11px;color:var(--brand-ink)">${c.checked ? c.ev : "NO EVIDENCE"}</span></span></div>`).join("")}</div></div>
+        <div class="panel"><header><span>EVIDENCE</span><span>HASHED</span></header><div>${cp.answer.evidence.map((e) => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="mk">${e.id.slice(1)}</span>${e.what}<div class="mono" style="font-size:11.5px;color:var(--muted);margin-left:28px">${e.detail} · ${e.hash}</div></div>`).join("")}</div></div></div></div>`; },
+
+    analysis: () => { const s = D.stats; return `<h1>${s.title}</h1><p class="cap">${s.summary}</p>
+      <div class="keys">${s.key.map(([l, v]) => `<div><span class="lbl">${l.toUpperCase()}</span><div class="n">${v.split(" ·")[0]}</div></div>`).join("")}</div>
+      <div class="two"><div class="panel"><header><span>FIG 1 · DISTRIBUTION</span><span><span class="s2bg" style="display:inline-block;width:8px;height:8px"></span> NOT MENTORED <span class="s1bg" style="display:inline-block;width:8px;height:8px"></span> MENTORED</span></header><div>${C.hist(s.histogram.edges, s.histogram.a, s.histogram.b, 520, 220)}</div></div>
+      <div><div class="panel"><header><span>FIG 2 · GROUP MEANS</span><span>%</span></header><div>${C.meanBars(s.groups)}</div></div>
+        <div class="panel"><header><span>FIG 3 · DIFFERENCE, 95% CI</span><span>PP</span></header><div><div class="ci" role="img" aria-label="Mean difference 3.7 percentage points, 95% interval 1.1 to 6.3; zero is outside the interval">
+          <span class="zero" style="left:8%"></span><small style="left:8%">0</small><span class="line" style="left:22%;width:66%"></span><span class="pt" style="left:55%"></span><small style="left:22%">1.1</small><small style="left:55%">3.7</small><small style="left:88%">6.3</small></div></div></div></div></div>`; },
+
+    brand: () => `<h1>Brand</h1><p class="cap">Workspace settings · the drawing ink is your colour</p><div class="panel" style="max-width:760px"><header><span>WHITE-LABEL</span><span>APPLIES EVERYWHERE</span></header><div id="bp-inline"></div></div>`,
+  };
+
+  const BLOCK = {
+    projects: [["PROJECTS", "4"], ["TABLES", "17"], ["RUNS", "134"], ["REVIEW", "2 reports"]],
+    workspace: [["SELECTED", "students (table)"], ["SOURCE", "students.csv"], ["VERSION", '<span class="mono">v1 · 4832…9874</span>'], ["CLASS", "Confidential"], ["USED BY", "Copilot run 7, t-test #14"], ["JOINS", "visits.student_id → student_id (accepted)"]],
+    dataset: [["TABLE", "students"], ["ROWS", "1,240"], ["COLUMNS", "5"], ["SENSITIVE", "guardian_email"], ["CHECKSUM", '<span class="mono">9f9f…9f9f</span>']],
+    copilot: [["ASKED BY", "Ana Lima"], ["APPROVED", "Ana Lima, 09:14"], ["TABLES", "visits, students"], ["CHECKED", "3 of 4 claims"]],
+    analysis: [["METHOD", "Welch t-test"], ["DATA", '<span class="mono">students @ 4832…9874</span>'], ["ENGINE", "SciPy 1.18.1"], ["HASH", '<span class="mono">c3c3…c3c3</span>']],
+    brand: [["SCOPE", "Workspace"], ["APPLIES TO", "App, reports, PDFs"], ["CONTRAST", "≥ 4.5:1 kept"]],
+  };
+
+  function render() {
+    const id = location.hash.slice(1) || "workspace";
+    const r = R.find((x) => x[0] === id) || R[1];
+    document.getElementById("nav").innerHTML = R.map(([k, t, ic]) => `<a href="#${k}"${k === r[0] ? ' aria-current="page"' : ""}>${I(ic, { size: 16 })}${t}</a>`).join("");
+    document.getElementById("sheetno").textContent = `SHEET ${r[3]} · REV 14 · SCALE 1:1`;
+    document.getElementById("main").innerHTML = V[r[0]]();
+    document.getElementById("block").innerHTML = `<h2><span>TITLE BLOCK</span><span>${r[3]}</span></h2><div>${tb(BLOCK[r[0]])}
+      ${r[0] === "workspace" ? `<div class="sec"><h3>MILESTONES</h3>${D.project.milestones.map((m) => `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px">${I(m.done ? "check" : "milestone", { size: 15 })}<span>${m.title}</span><span class="mono" style="margin-left:auto;font-size:11px;color:var(--muted)">${m.due}</span></div>`).join("")}</div>` : ""}</div>
+      <div class="stamp"><span>APPROVED FOR ANALYSIS</span><span data-brand-name></span><span>A. LIMA · 2026-11-27</span></div>`;
+    if (r[0] === "brand") Brand.mount(document.getElementById("bp-inline"), "inline");
+    Brand.apply();
+  }
+  addEventListener("hashchange", render);
+  render();
+}
+</script>
+</body>
+</html>

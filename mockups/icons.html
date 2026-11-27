@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Facet icons · Research Lakehouse</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="shared/brand.css">
+<style>
+:root{--font-ui:"Hanken Grotesk",system-ui,sans-serif;--bg:#fff;--surface:#fff;--ink:#0d0f12;--muted:#565d66;--line:#e3e5e8}
+:root[data-theme=dark]{--bg:#0d0f12;--surface:#121418;--ink:#eef0f2;--muted:#a3aab3;--line:#262a30}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 15px/1.5 var(--font-ui);padding:40px max(4vw,16px) 96px}
+h1{font:200 44px/1.05 var(--font-ui);letter-spacing:-.02em;margin:0 0 10px}
+p{color:var(--muted);max-width:70ch;margin:0 0 24px}
+.ctl{display:flex;gap:0;border:1px solid var(--line);width:fit-content;margin-bottom:24px}
+.ctl button{font:400 14px var(--font-ui);padding:0 16px;min-height:40px;border:0;background:var(--surface);color:var(--ink);cursor:pointer}
+.ctl button+button{border-left:1px solid var(--line)}
+.ctl button[aria-pressed=true]{background:var(--brand-fill);color:var(--on-brand)}
+.sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:18px 8px 10px;display:grid;justify-items:center;gap:10px}
+.cell .i{width:48px;height:48px}
+.cell code{font:300 12px ui-monospace,Menlo,monospace;color:var(--muted)}
+.grid48{position:relative;width:48px;height:48px;background-image:linear-gradient(color-mix(in oklch,var(--brand-ink) 12%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in oklch,var(--brand-ink) 12%,transparent) 1px,transparent 1px);background-size:4px 4px}
+</style>
+</head>
+<body>
+<h1>Facet icons</h1>
+<p>Drawn from scratch for the Research Lakehouse on a 24 × 24 grid. Only straight segments: circles become octagons and curves become 45° facets. Square caps, mitred joins, no fills. The stroke weight is a token, so one drawing serves every direction.</p>
+<div class="ctl" role="group" aria-label="Stroke weight"><button type="button" data-s="1" aria-pressed="false">1.0 · Blueprint</button><button type="button" data-s="1.25" aria-pressed="true">1.25 · Ledger, Atlas, Monolith</button><button type="button" data-s="1.5" aria-pressed="false">1.5 · Console</button></div>
+<div class="sheet" id="sheet"></div>
+<script src="shared/icons.js"></script>
+<script src="shared/brand.js"></script>
+<script>
+{
+  document.getElementById("sheet").innerHTML = Facet.names.map((n) => `<div class="cell"><span class="grid48">${Facet.icon(n, { size: 48 })}</span><code>${n}</code></div>`).join("");
+  const set = (v) => { document.documentElement.style.setProperty("--icon-stroke", v); document.querySelectorAll("[data-s]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s === v))); };
+  document.querySelector(".ctl").addEventListener("click", (e) => { const b = e.target.closest("[data-s]"); if (b) set(b.dataset.s); });
+  set("1.25");
+}
+</script>
+</body>
+</html>

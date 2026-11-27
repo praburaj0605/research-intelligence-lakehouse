@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Ledger · Research Lakehouse</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<link rel="stylesheet" href="../shared/brand.css">
+<style>
+/* Direction 1 · LEDGER — Swiss typographic. Hairline rules on white, a 12-column grid,
+   text-first navigation, very large thin figures, brand colour used as a single accent rule. */
+:root{--font-ui:"Hanken Grotesk",system-ui,sans-serif;--font-display:var(--font-ui);--icon-stroke:1.25;
+  --bg:#ffffff;--surface:#ffffff;--ink:#0d0f12;--muted:#565d66;--line:#e3e5e8;--line-2:#c9cdd2;--wash:#f6f7f8;--ok:#0c7a43;--bad:#b3261e;--warn:#8a5a00}
+:root[data-theme=dark]{--bg:#0d0f12;--surface:#121418;--ink:#eef0f2;--muted:#a3aab3;--line:#262a30;--line-2:#3a4048;--wash:#171a1f;--ok:#5fd39a;--bad:#ff8f86;--warn:#f2c14e}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--weight-body) 15px/1.55 var(--font-ui);font-variant-numeric:tabular-nums}
+a{color:var(--brand-ink)}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+/* Rail */
+.rail{border-right:1px solid var(--line);padding:20px 0;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.org{display:flex;gap:12px;align-items:center;padding:0 20px 20px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.org b{font-weight:400;font-size:14px;line-height:1.25}
+.org small{display:block;color:var(--muted);font-size:12px}
+.rail h6{margin:16px 20px 6px;font:400 12px/1 var(--font-ui);color:var(--muted)}
+.nav a{display:flex;gap:12px;align-items:center;padding:calc(9px*var(--density)) 20px;color:var(--ink);text-decoration:none;border-left:2px solid transparent;min-height:40px}
+.nav a:hover{background:var(--wash)}
+.nav a[aria-current=page]{border-left-color:var(--brand-fill);background:var(--brand-tint);color:var(--brand-ink)}
+.rail .foot{margin-top:auto;padding:16px 20px 0;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+.av{width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--line-2);font-size:11px;color:var(--ink)}
+/* Top */
+.top{display:flex;align-items:center;gap:16px;padding:14px 40px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.crumbs{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px;flex-wrap:wrap}
+.crumbs b{font-weight:400;color:var(--ink)}
+.cmd{margin-left:auto;display:flex;gap:10px;align-items:center;border:1px solid var(--line-2);padding:8px 12px;min-width:280px;color:var(--muted);font-size:14px;min-height:40px}
+.cmd kbd{margin-left:auto;font:400 12px var(--font-ui);border:1px solid var(--line);padding:1px 6px}
+main{padding:40px 40px 96px;max-width:1320px}
+/* Type */
+.kicker{font-size:13px;color:var(--muted);margin:0 0 10px}
+h1{font:200 clamp(32px,3.6vw,48px)/1.05 var(--font-display);letter-spacing:-0.02em;margin:0 0 12px;text-wrap:balance}
+h2{font:300 22px/1.2 var(--font-display);letter-spacing:-0.01em;margin:0}
+h3{font:400 13px/1.3 var(--font-ui);color:var(--muted);margin:0 0 12px}
+.lede{max-width:70ch;color:var(--muted);margin:0}
+/* Grid + sections */
+.g12{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0 32px}
+.span8{grid-column:span 8}.span4{grid-column:span 4}.span6{grid-column:span 6}.span12{grid-column:1/-1}
+.sec{border-top:1px solid var(--ink);padding-top:14px;margin-top:40px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
+/* Figures row */
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:32px}
+.fig{padding:20px 20px 18px 0}.fig+.fig{padding-left:20px;border-left:1px solid var(--line)}
+.fig .n{font:200 clamp(36px,4vw,56px)/1 var(--font-display);letter-spacing:-0.03em}
+.fig .l{font-size:13px;color:var(--muted);margin-top:8px}
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font:400 12px/1.3 var(--font-ui);color:var(--muted);text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line-2)}
+td{padding:calc(12px*var(--density)) 12px calc(12px*var(--density)) 0;border-bottom:1px solid var(--line);vertical-align:middle}
+td.num,th.num{text-align:right}
+tr.sel td{background:var(--brand-tint)}
+.t-title{display:flex;gap:10px;align-items:center}
+/* Controls */
+.btn{display:inline-flex;gap:8px;align-items:center;font:400 14px/1 var(--font-ui);padding:0 16px;min-height:40px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--brand-fill);color:var(--on-brand);border-color:var(--brand-fill)}
+.btn.quiet{border-color:transparent;padding:0 10px}
+.btn.quiet:hover{background:var(--wash)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 8px;border:1px solid var(--line-2);color:var(--ink);font-weight:400;white-space:nowrap}
+.tag.ok{border-color:currentColor;color:var(--ok)}.tag.bad{border-color:currentColor;color:var(--bad)}.tag.br{border-color:var(--brand-line);color:var(--brand-ink);background:var(--brand-tint)}
+.dot{width:7px;height:7px;background:currentColor;display:inline-block}
+.meta{font-size:13px;color:var(--muted)}
+/* Stages + meters */
+.stages{display:inline-grid;grid-template-columns:repeat(4,28px);gap:3px}.stg{height:4px;background:var(--line)}.stg span{display:block;height:100%;background:var(--brand-fill)}
+.meter{display:inline-flex;align-items:center;gap:8px;font-size:13px}.meter i{width:64px;height:3px;background:var(--line);display:block;position:relative}.meter i b{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+svg .s1{fill:var(--brand-chart)}svg .s2{fill:var(--line-2)}svg .ax{stroke:var(--ink);stroke-width:1}svg .grid{stroke:var(--line);stroke-width:1}svg .tick{fill:var(--muted);font:300 11px var(--font-ui)}
+.s1bg{background:var(--brand-chart)}.s2bg{background:var(--line-2)}
+/* Lists */
+.list{list-style:none;margin:0;padding:0}.list li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
+.list li .i{margin-top:2px;color:var(--muted)}
+.sugg{border:1px solid var(--line);padding:16px;display:grid;gap:10px}
+.sugg+.sugg{border-top:0}
+.sugg .head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sugg ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
+/* Copilot */
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0;border-top:1px solid var(--ink)}
+.split>section{padding:20px 28px 28px 0}.split>section+section{padding-left:28px;border-left:1px solid var(--line)}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s}ol.steps li{counter-increment:s;display:grid;grid-template-columns:28px minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--line)}
+ol.steps li::before{content:counter(s,decimal-leading-zero);color:var(--muted);font-size:12.5px;padding-top:2px}
+pre{font:300 13px/1.6 ui-monospace,"SF Mono",Menlo,monospace;background:var(--wash);border:1px solid var(--line);padding:14px;margin:0;overflow-x:auto;white-space:pre}
+.claim{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.claim sup{font-size:12px;color:var(--brand-ink)}
+.ev{display:grid;grid-template-columns:40px minmax(0,1fr);gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.ev b{font-weight:400;color:var(--brand-ink)}
+.answer{font:200 26px/1.3 var(--font-display);letter-spacing:-0.01em;margin:0 0 16px;max-width:30ch}
+/* Analysis */
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--ink)}
+.keys>div{padding:16px 16px 16px 0}.keys>div+div{padding-left:16px;border-left:1px solid var(--line)}
+.keys .n{font:200 34px/1 var(--font-display)}.keys .l{font-size:12.5px;color:var(--muted);margin-top:8px}
+.mbars{display:grid;gap:14px}.mbar{display:grid;grid-template-columns:160px minmax(0,1fr) 64px;gap:16px;align-items:center}
+.mbar-l small{display:block;color:var(--muted);font-size:12px}.mbar-t{height:14px;background:var(--wash);display:block;position:relative}.mbar-f{position:absolute;inset:0 auto 0 0}.mbar-v{text-align:right;font:200 22px/1 var(--font-display)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+@media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}.rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:12px}
+ .rail h6,.rail .foot,.org small{display:none}.org{border:0;padding:0 12px 0 0;margin:0}.nav{display:flex;flex-wrap:wrap}.nav a{border-left:0;border-bottom:2px solid transparent;padding:8px 12px}.nav a[aria-current=page]{border-bottom-color:var(--brand-fill)}
+ .top{padding:12px 16px;position:static}.cmd{min-width:0;flex:1}main{padding:24px 16px 96px}.span8,.span4,.span6{grid-column:1/-1}.split{grid-template-columns:minmax(0,1fr)}.split>section+section{padding-left:0;border-left:0;border-top:1px solid var(--line)}
+ .figs,.keys{grid-template-columns:repeat(2,minmax(0,1fr))}.fig:nth-child(3),.keys>div:nth-child(3),.keys>div:nth-child(5){padding-left:0;border-left:0}}
+@media(max-width:600px){.top{flex-wrap:wrap}.cmd{flex-basis:100%;margin-left:0}.cmd kbd{display:none}.hide-s{display:none}.mbar{grid-template-columns:minmax(0,1fr) 56px}.mbar-t{grid-column:1/-1;order:3}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail" aria-label="Main">
+    <div class="org"><span data-brand-mark></span><div><b data-brand-name>Northfield University</b><small>Research Lakehouse</small></div></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="foot"><span class="av">AL</span><span>Ana Lima · Researcher</span></div>
+  </aside>
+  <div>
+    <header class="top"><div class="crumbs" id="crumbs"></div>
+      <div class="cmd" role="search"><span id="cmd-i"></span><span>Search data, runs, people</span><kbd>⌘K</kbd></div></header>
+    <main id="main"></main>
+  </div>
+</div>
+<script src="../shared/icons.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/brand.js"></script>
+<script>
+{
+  const D = DEMO, I = Facet.icon, C = Charts, pct = (x) => Math.round(x * 100) + "%";
+  const tone = (s) => (/Ready|Finished|Answered|Accepted|Supported/.test(s) ? "ok" : /Rejected/.test(s) ? "bad" : "");
+  const status = (s) => `<span class="tag ${tone(s)}"><span class="dot"></span>${s}</span>`;
+  const ROUTES = [
+    ["projects", "Projects", "projects", "Workspace"],
+    ["workspace", "Overview", "home", "Project"],
+    ["dataset", "Data", "table", "Project"],
+    ["copilot", "Copilot", "copilot", "Project"],
+    ["analysis", "Analysis", "analysis", "Project"],
+    ["brand", "Brand and settings", "settings", "Workspace"],
+  ];
+  document.getElementById("cmd-i").innerHTML = I("search", { size: 18 });
+  const meter = (c) => `<span class="meter"><i><b style="width:${pct(c)}"></b></i>${pct(c)}</span>`;
+
+  const V = {
+    projects: () => `
+      <p class="kicker">Workspace</p><h1>Research projects</h1>
+      <p class="lede">Four active projects across education, public health, economics and ecology.</p>
+      <div class="figs">${[["4", "Active projects"], ["17", "Tables in the lakehouse"], ["134", "Reproducible runs"], ["2", "Reports awaiting review"]].map(([n, l]) => `<div class="fig"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("")}</div>
+      <div class="sec"><div class="sec-h"><h2>All projects</h2><div class="row"><button class="btn quiet">${I("filter", { size: 18 })}Filter</button><button class="btn primary">${I("plus", { size: 18 })}New project</button></div></div>
+      <table><thead><tr><th>Project</th><th class="hide-s">Domain</th><th>Stage</th><th class="hide-s">Sensitivity</th><th class="num hide-s">Tables</th><th class="num hide-s">Runs</th><th class="hide-s">Updated</th></tr></thead><tbody>
+      ${D.projects.map((p, i) => `<tr class="${i === 0 ? "sel" : ""}"><td><div class="t-title">${I("projects", { size: 18 })}<div><a href="#workspace">${p.title}</a><div class="meta">${p.question}</div></div></div></td>
+        <td class="hide-s">${p.domain}</td><td><div class="meta">${p.stage}</div>${C.stages(p.progress)}</td><td class="hide-s">${p.sensitivity}</td><td class="num hide-s">${p.tables}</td><td class="num hide-s">${p.runs}</td><td class="hide-s meta">${p.updated}</td></tr>`).join("")}
+      </tbody></table></div>`,
+
+    workspace: () => `
+      <p class="kicker">${D.project.tags.join(" · ")}</p><h1>${D.project.title}</h1><p class="lede">${D.project.description}</p>
+      <div class="row" style="margin-top:20px"><a class="btn primary" href="#copilot">${I("copilot", { size: 18 })}Ask the copilot</a><a class="btn" href="#analysis">${I("analysis", { size: 18 })}Analyse</a><button class="btn">${I("code", { size: 18 })}Query</button><button class="btn quiet">${I("upload", { size: 18 })}Upload</button></div>
+      <div class="g12">
+        <div class="span8">
+          <div class="sec"><div class="sec-h"><h2>Data</h2><span class="meta">2 tables · 1 document · 1 scanning</span></div>
+          <table><thead><tr><th>File</th><th>Status</th><th class="num">Rows</th><th class="num hide-s">Columns</th><th class="hide-s">Sensitivity</th><th class="num hide-s">Size</th></tr></thead><tbody>
+          ${D.files.map((f) => `<tr><td><div class="t-title">${I(f.kind === "Document" ? "report" : "table", { size: 18 })}<a href="#dataset">${f.name}</a>${f.kind === "Document" ? '<span class="meta">Document</span>' : ""}</div></td><td>${status(f.status)}</td>
+            <td class="num">${f.rows ? f.rows.toLocaleString() : "—"}</td><td class="num hide-s">${f.cols ?? "—"}</td><td class="hide-s">${f.sensitivity}</td><td class="num hide-s">${f.size}</td></tr>`).join("")}</tbody></table></div>
+          <div class="sec"><div class="sec-h"><h2>Data suggestions</h2><button class="btn quiet">${I("search", { size: 18 })}Find suggestions</button></div>
+          ${D.suggestions.map((s) => `<div class="sugg"><div class="head">${I(s.kind === "join" ? "join" : "tag", { size: 18 })}<b style="font-weight:400">${s.kind === "join" ? `${s.left} = ${s.right}` : s.subject}</b>${status(s.status)}<span class="meta">${s.kind === "join" ? s.cardinality : D.roleLabel[s.role] + (s.unit ? ` (${s.unit})` : "")}</span><span style="margin-left:auto">${meter(s.confidence)}</span></div>
+            <ul>${s.evidence.map((e) => `<li>${e}</li>`).join("")}</ul>
+            ${s.status === "Proposed" ? `<div class="row"><button class="btn">${I("check", { size: 16 })}Accept</button><button class="btn">${I("close", { size: 16 })}Reject</button><button class="btn quiet">Correct</button></div>` : `<div class="row"><button class="btn quiet">Undo</button></div>`}</div>`).join("")}</div>
+        </div>
+        <div class="span4">
+          <div class="sec"><h3>Research questions</h3><ol style="margin:0;padding-left:18px">${D.project.questions.map((q) => `<li style="padding:4px 0">${q}</li>`).join("")}</ol></div>
+          <div class="sec"><h3>Hypotheses</h3><ul class="list">${D.project.hypotheses.map((h) => `<li>${I("hypothesis", { size: 18 })}<div>${h.title}<div class="meta">${h.test}</div></div>${status(h.status)}</li>`).join("")}</ul></div>
+          <div class="sec"><h3>Milestones</h3><ul class="list">${D.project.milestones.map((m) => `<li>${I(m.done ? "check" : "milestone", { size: 18 })}<div>${m.title}</div><span class="meta">${m.due}</span></li>`).join("")}</ul></div>
+          <div class="sec"><h3>Activity</h3><ul class="list">${D.activity.map((a) => `<li>${I({ analysis: "analysis", copilot: "copilot", query: "code", report: "report", upload: "upload" }[a.kind], { size: 18 })}<div><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${a.text}</div><div class="meta">${a.who} · ${a.when}</div></div><span></span></li>`).join("")}</ul></div>
+        </div>
+      </div>`,
+
+    dataset: () => `
+      <p class="kicker">Table · students · version 4832…9874</p><h1>students.csv</h1>
+      <div class="row"><span class="tag">1,240 rows</span><span class="tag">5 columns</span><span class="tag">0 duplicate rows</span><span class="tag br">${I("lock", { size: 14 })}Confidential</span><span class="meta">SHA-256 9f9f…9f9f</span></div>
+      <div class="row" style="margin-top:20px"><button class="btn">${I("download", { size: 18 })}Download the original</button><button class="btn">${I("eye", { size: 18 })}Preview rows</button><button class="btn quiet">${I("history", { size: 18 })}Versions</button></div>
+      <div class="sec"><div class="sec-h"><h2>Column profile</h2><span class="meta">Meanings are suggestions until a researcher accepts them</span></div>
+      <table><thead><tr><th>Column</th><th class="hide-s">Type</th><th>Meaning</th><th class="hide-s">Confidence</th><th class="num hide-s">Missing</th><th class="num">Distinct</th><th class="hide-s">Distribution</th><th class="hide-s">Summary</th></tr></thead><tbody>
+      ${D.columns.map((c) => `<tr><td><div class="t-title">${Facet.roleIcon(c.role)}${c.name}${c.sensitive ? `<span class="tag bad">${I("lock", { size: 12 })}Sensitive</span>` : ""}</div></td><td class="hide-s meta">${c.type}</td>
+        <td>${D.roleLabel[c.role]}${c.unit ? ` <span class="meta">(${c.unit})</span>` : ""}</td><td class="hide-s">${meter(c.confidence)}</td><td class="num hide-s">${c.missing.toFixed(1)}%</td><td class="num">${c.distinct.toLocaleString()}</td>
+        <td class="hide-s">${C.spark(c.spark)}</td><td class="hide-s meta">${c.summary}</td></tr>`).join("")}</tbody></table></div>`,
+
+    copilot: () => {
+      const cp = D.copilot;
+      return `<p class="kicker">Copilot · answered 40 min ago · reviewed by Ana Lima</p><h1>${cp.question}</h1>
+      <div class="split" style="margin-top:28px">
+        <section aria-labelledby="plan-h"><div class="sec-h"><h2 id="plan-h">Plan you approved</h2><span class="tag ok"><span class="dot"></span>Approved</span></div>
+          <p>${cp.plan.understanding}</p><h3>Steps</h3><ol class="steps">${cp.plan.steps.map((s) => `<li>${s}</li>`).join("")}</ol>
+          <h3 style="margin-top:20px">SQL that ran</h3><pre tabindex="0">${cp.plan.sql}</pre>
+          <h3 style="margin-top:20px">Statistical analysis</h3><p class="meta" style="margin:0">${cp.plan.analysis}</p>
+          <h3 style="margin-top:20px">Known limitations</h3><p class="meta" style="margin:0">${cp.plan.limitations[0]}</p></section>
+        <section aria-labelledby="ans-h"><div class="sec-h"><h2 id="ans-h">Answer</h2><span class="tag">3 of 4 claims checked</span></div>
+          <p class="answer">${cp.answer.summary}</p>
+          ${cp.answer.claims.map((c) => `<div class="claim">${c.checked ? `<span class="tag ok">${I("check", { size: 14 })}Checked</span>` : `<span class="tag bad">${I("warning", { size: 14 })}Not checked</span>`}<span>${c.text}</span><sup>${c.ev}</sup></div>`).join("")}
+          <h3 style="margin-top:24px">Evidence</h3>${cp.answer.evidence.map((e) => `<div class="ev"><b>${e.id}</b><span>${e.what}</span><span></span><span class="meta">${e.detail} · result ${e.hash}</span></div>`).join("")}
+          <h3 style="margin-top:24px">Limitations</h3><p class="meta" style="margin:0">${cp.answer.limitations[0]}</p>
+          <div class="row" style="margin-top:20px"><button class="btn">${I("report", { size: 18 })}Add to report</button><button class="btn quiet">${I("history", { size: 18 })}How this was produced</button></div></section>
+      </div>`;
+    },
+
+    analysis: () => {
+      const s = D.stats;
+      return `<p class="kicker">Analysis · Compare means</p><h1>${s.title}</h1><p class="lede">${s.summary}</p>
+      <div class="keys" style="margin-top:28px">${s.key.map(([l, n]) => `<div><div class="n">${n.split(" ·")[0]}</div><div class="l">${l}${n.includes("·") ? " · " + n.split("· ")[1] : ""}</div></div>`).join("")}</div>
+      <div class="g12"><div class="span6"><div class="sec"><div class="sec-h"><h2>Mean attendance by group</h2></div>${C.meanBars(s.groups)}</div></div>
+      <div class="span6"><div class="sec"><div class="sec-h"><h2>Distribution</h2><div class="legend"><span><i class="s2bg"></i>Not mentored</span><span><i class="s1bg"></i>Mentored</span></div></div>${C.hist(s.histogram.edges, s.histogram.a, s.histogram.b)}</div></div></div>
+      <div class="g12"><div class="span6"><div class="sec"><h3>Assumption checks</h3><table><tbody>${s.assumptions.map(([n, t, p, ok]) => `<tr><td>${n}</td><td class="meta hide-s">${t}</td><td class="num">${p}</td><td>${ok ? '<span class="tag ok">Met</span>' : '<span class="tag bad">Not met</span>'}</td></tr>`).join("")}</tbody></table>
+        <p class="meta">Welch's test does not assume equal variances.</p></div></div>
+      <div class="span6"><div class="sec"><h3>Reproduce</h3><ul class="list"><li>${I("lake", { size: 18 })}<div>Data<div class="meta">${s.reproduce.data}</div></div><span></span></li><li>${I("settings", { size: 18 })}<div>Engine<div class="meta">${s.reproduce.engine}</div></div><span></span></li><li>${I("evidence", { size: 18 })}<div>Output hash<div class="meta">${s.reproduce.hash}</div></div><span></span></li></ul>
+        <div class="row" style="margin-top:16px"><button class="btn">${I("run", { size: 16 })}Rerun on the same data</button><button class="btn">${I("download", { size: 16 })}Download code</button></div></div></div></div>`;
+    },
+
+    brand: () => `<p class="kicker">Workspace settings</p><h1>Brand and settings</h1><p class="lede">Make the app your institution's own. One colour, a name, a logo and a typeface; every other colour is derived with contrast kept at WCAG AA.</p>
+      <div class="g12"><div class="span8"><div class="sec"><div id="bp-inline"></div></div></div>
+      <div class="span4"><div class="sec"><h3>What the brand changes</h3><ul class="list">${[["brand", "Navigation highlight, primary buttons, links and focus rings"], ["analysis", "Chart series and data highlights"], ["report", "Report covers and exported PDFs"], ["user", "Sign-in page and emails"]].map(([i, t]) => `<li>${I(i, { size: 18 })}<div>${t}</div><span></span></li>`).join("")}</ul></div></div></div>`,
+  };
+
+  function render() {
+    const id = (location.hash.slice(1) || "workspace");
+    const r = ROUTES.find((x) => x[0] === id) || ROUTES[1];
+    const groups = ["Workspace", "Project"];
+    document.getElementById("nav").innerHTML = groups.map((g) => `<h6>${g === "Project" ? "Mentoring and attendance" : g}</h6>` + ROUTES.filter((x) => x[3] === g).map(([k, t, ic]) => `<a href="#${k}"${k === r[0] ? ' aria-current="page"' : ""}>${I(ic, { size: 18 })}${t}</a>`).join("")).join("");
+    document.getElementById("crumbs").innerHTML = `<span data-brand-name></span>${I("chevronRight", { size: 14 })}${r[3] === "Project" ? `<span>Mentoring and attendance</span>${I("chevronRight", { size: 14 })}` : ""}<b>${r[1]}</b>`;
+    document.getElementById("main").innerHTML = V[r[0]]();
+    if (r[0] === "brand") Brand.mount(document.getElementById("bp-inline"), "inline");
+    Brand.apply();
+    window.scrollTo(0, 0);
+  }
+  addEventListener("hashchange", render);
+  render();
+}
+</script>
+</body>
+</html>

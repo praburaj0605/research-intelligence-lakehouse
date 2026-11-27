@@ -25,6 +25,7 @@ _Last updated: 2026-11-27 (Session 5)_
 - US-3.3 documents (TD-043). Local: 187 Rust + 62 web tests.
 - US-5.3–5.5 column meanings, join suggestions and review (TD-044). Local: 201 Rust + 65 web tests.
 - US-5.6 search by column meaning (TD-044, migration 0028).
+- UI redesign proposal (TD-045): audit, research, brand contract, Facet icons, five clickable directions in `mockups/`; axe WCAG 2.2 AA 0 violations on 30 screens. Awaiting a choice of direction.
 
 ## Next
 1. Confirm CI for the copilot-statistics commit and the conditional attestation.

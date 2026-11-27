@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Monolith · Research Lakehouse</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<link rel="stylesheet" href="../shared/brand.css">
+<style>
+/* Direction 5 · MONOLITH — Bauhaus colour fields. The brand colour becomes large flat planes;
+   a mosaic grid of tiles; enormous thin numerals; the research workflow as full-width stage bands.
+   Bold at a distance, calm up close: tiles hold one idea each. */
+:root{--font-ui:"Jost",system-ui,sans-serif;--font-display:var(--font-ui);--icon-stroke:1.25;
+  --bg:#ffffff;--surface:#ffffff;--ink:#0b0b0c;--muted:#55585e;--line:#e2e3e5;--line-2:#c4c6ca;--tile:#f3f3f4;--ok:#0c7a43;--bad:#b3261e}
+:root[data-theme=dark]{--bg:#0b0b0c;--surface:#141416;--ink:#f1f1f2;--muted:#a4a7ad;--line:#26272a;--line-2:#3a3c40;--tile:#18191b;--ok:#5fd39a;--bad:#ff8f86}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--weight-body) 16px/1.5 var(--font-ui);font-variant-numeric:tabular-nums}
+a{color:inherit}
+/* Top: brand plane */
+.top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:stretch;background:var(--brand-fill);color:var(--on-brand);min-height:64px}
+.top .org{display:flex;align-items:center;gap:14px;padding:0 24px;font-size:15px}
+.top .org .brand-mark{background:var(--on-brand);color:var(--brand-fill)}
+.top nav{display:flex;align-items:stretch;overflow-x:auto}
+.top nav a{display:flex;gap:8px;align-items:center;padding:0 20px;text-decoration:none;font-size:15px;white-space:nowrap;opacity:.82}
+.top nav a:hover{opacity:1}
+.top nav a[aria-current=page]{opacity:1;background:var(--bg);color:var(--ink)}
+.top .me{display:flex;align-items:center;gap:10px;padding:0 24px;font-size:14px}
+.top .av{width:32px;height:32px;display:grid;place-items:center;border:1px solid currentColor;font-size:12px}
+.wrap{max-width:1360px;margin:0 auto;padding:40px 24px 120px}
+h1{font:200 clamp(40px,6vw,88px)/0.98 var(--font-display);letter-spacing:-0.03em;margin:0 0 16px;text-wrap:balance}
+h2{font:300 26px/1.15 var(--font-display);margin:0 0 14px}
+.lead{font:300 20px/1.45 var(--font-ui);color:var(--muted);max-width:60ch;margin:0}
+.muted{color:var(--muted)}
+/* Mosaic */
+.mosaic{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin-top:32px}
+.tile{background:var(--tile);padding:24px;min-height:180px;display:flex;flex-direction:column;gap:10px;position:relative}
+.tile.brand{background:var(--brand-fill);color:var(--on-brand)}
+.tile.brand .muted{color:inherit;opacity:.8}
+.tile.ink{background:var(--ink);color:var(--bg)}
+.tile.ink .muted{color:inherit;opacity:.7}
+.tile.line{background:var(--surface);outline:1px solid var(--line);outline-offset:-1px}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:1/-1}.r2{grid-row:span 2}
+.big{font:200 clamp(48px,6vw,96px)/0.9 var(--font-display);letter-spacing:-0.04em}
+.mid{font:200 40px/1 var(--font-display);letter-spacing:-0.02em}
+.tl{font:400 13px/1.2 var(--font-ui);display:flex;gap:8px;align-items:center}
+.tile h3{font:300 24px/1.15 var(--font-display);margin:0}
+.tile h3 a{text-decoration:none}
+.tile .foot{margin-top:auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
+/* Stage bands */
+.bands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:32px}
+.band{padding:18px 20px;background:var(--tile);display:grid;gap:4px}
+.band.on{background:var(--brand-fill);color:var(--on-brand)}
+.band.done{background:var(--ink);color:var(--bg)}
+.band .n{font:200 44px/1 var(--font-display)}
+.band .t{font-size:14px;display:flex;gap:8px;align-items:center}
+/* Controls */
+.btn{display:inline-flex;gap:10px;align-items:center;font:400 15px/1 var(--font-ui);padding:0 20px;min-height:48px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none}
+.btn.primary{background:var(--brand-fill);color:var(--on-brand);border-color:var(--brand-fill)}
+.btn.inv{border-color:currentColor;color:inherit}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;gap:6px;align-items:center;font-size:13px;padding:2px 10px;border:1px solid currentColor}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font:400 13px var(--font-ui);color:var(--muted);text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--ink)}
+td{padding:calc(14px*var(--density)) 12px calc(14px*var(--density)) 0;border-bottom:1px solid var(--line)}
+.num{text-align:right}
+.tw{overflow-x:auto}
+.stages{display:inline-grid;grid-template-columns:repeat(4,22px);gap:2px}.stg{height:6px;background:color-mix(in oklch,currentColor 22%,transparent)}.stg span{display:block;height:100%;background:currentColor}
+svg .s1{fill:var(--brand-chart)}svg .s2{fill:var(--line-2)}svg .ax{stroke:var(--ink)}svg .grid{stroke:var(--line)}svg .tick{fill:var(--muted);font:300 12px var(--font-ui)}
+.tile.ink svg .tick{fill:var(--bg)}.tile.ink svg .ax{stroke:var(--bg)}.tile.ink svg .grid{stroke:color-mix(in oklch,var(--bg) 20%,transparent)}
+.s1bg{background:var(--brand-chart)}.s2bg{background:var(--line-2)}
+.mbars{display:grid;gap:16px}.mbar{display:grid;grid-template-columns:170px minmax(0,1fr) 128px;gap:16px;align-items:center}.mbar-l small{display:block;font-size:13px;opacity:.7}
+.mbar-t{height:28px;background:color-mix(in oklch,currentColor 10%,transparent);position:relative;display:block}.mbar-f{position:absolute;inset:0 auto 0 0}.mbar-v{text-align:right;font:200 36px/1 var(--font-display)}
+.claimrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:4px}
+.claim{padding:20px;background:var(--tile);display:grid;gap:10px;align-content:start;min-height:160px}
+.claim.no{outline:2px solid var(--bad);outline-offset:-2px}
+pre{margin:0;font:300 13px/1.65 ui-monospace,Menlo,monospace;overflow-x:auto;white-space:pre}
+@media(max-width:1000px){.c3,.c4,.c5{grid-column:span 6}.c6,.c7,.c8{grid-column:1/-1}.r2{grid-row:auto}.claimrow{grid-template-columns:repeat(2,minmax(0,1fr))}.top{grid-template-columns:auto minmax(0,1fr)}.top .me{display:none}}
+@media(max-width:640px){.c3,.c4,.c5,.c6{grid-column:1/-1}.bands{grid-template-columns:repeat(2,minmax(0,1fr))}.claimrow{grid-template-columns:minmax(0,1fr)}.mbar{grid-template-columns:minmax(0,1fr) 80px}.mbar-t{grid-column:1/-1}.top{grid-template-columns:minmax(0,1fr)}.top .org{padding:12px 16px}.top nav a{min-height:48px}.wrap{padding:28px 16px 120px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="org"><span data-brand-mark></span><span data-brand-name>Northfield University</span></div><nav id="nav" aria-label="Main"></nav><div class="me"><span class="av">AL</span>Ana Lima</div></header>
+<main class="wrap" id="main"></main>
+<script src="../shared/icons.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="../shared/data.js"></script>
+<script src="../shared/brand.js"></script>
+<script>
+{
+  const D = DEMO, I = Facet.icon, C = Charts, pct = (x) => Math.round(x * 100) + "%";
+  const R = [["projects", "Projects", "grid"], ["workspace", "Project", "home"], ["dataset", "Data", "table"], ["copilot", "Copilot", "copilot"], ["analysis", "Analysis", "analysis"], ["brand", "Brand", "brand"]];
+  const chip = (s) => `<span class="chip ${/Ready|Finished|Answered|Accepted|Supported/.test(s) ? "ok" : ""}">${s}</span>`;
+
+  const V = {
+    projects: () => `<h1>Good morning, Ana.</h1><p class="lead">Two projects need you today: a report to review and three data suggestions to decide.</p>
+      <div class="mosaic">
+        <a class="tile brand c6 r2" href="#workspace" style="text-decoration:none"><span class="tl">${I("projects", { size: 16 })}${D.projects[0].domain} · ${D.projects[0].stage}</span><h3 style="font-size:36px;font-weight:200">${D.projects[0].title}</h3><p class="muted" style="margin:0">${D.projects[0].question}</p>
+          <div class="foot">${C.stages(D.projects[0].progress)}<span>${D.projects[0].tables} tables · ${D.projects[0].runs} runs</span><span style="margin-left:auto">${I("arrowRight", { size: 22 })}</span></div></a>
+        <div class="tile ink c3"><span class="tl">${I("analysis", { size: 16 })}Runs this month</span><div class="big">134</div><span class="muted">all reproducible</span></div>
+        <div class="tile line c3"><span class="tl">${I("tag", { size: 16 })}Awaiting your decision</span><div class="big">3</div><a href="#workspace" class="muted">Review suggestions</a></div>
+        ${D.projects.slice(1).map((p, i) => `<a class="tile ${i === 1 ? "line" : ""} c${i === 2 ? 6 : 3}" href="#workspace" style="text-decoration:none"><span class="tl">${p.domain} · ${p.stage}</span><h3>${p.title}</h3><div class="foot">${C.stages(p.progress)}<span class="muted">${p.updated}</span></div></a>`).join("")}
+        <div class="tile line c6"><span class="tl">${I("plus", { size: 16 })}Start something</span><h3>Every project begins with a question.</h3><div class="foot"><button class="btn primary">${I("plus", { size: 18 })}New project</button><button class="btn">${I("upload", { size: 18 })}Import data</button></div></div>
+      </div>`,
+
+    workspace: () => `<span class="tl muted">${I("projects", { size: 16 })}Education · Confidential · 4 members</span><h1>${D.project.title}</h1><p class="lead">${D.project.description}</p>
+      <div class="bands" aria-label="Workflow">${[["Collect", "4 files", "files", "done"], ["Explore", "2 tables", "table", "done"], ["Analyse", "14 runs", "analysis", "on"], ["Report", "1 draft", "report", ""]].map(([t, n, ic, c]) => `<div class="band ${c}"><span class="t">${I(ic, { size: 16 })}${t}</span><span class="n">${n.split(" ")[0]}</span><span class="t">${n.split(" ")[1]}</span></div>`).join("")}</div>
+      <div class="acts" style="margin-top:24px"><a class="btn primary" href="#copilot">${I("copilot", { size: 18 })}Ask the copilot</a><a class="btn" href="#analysis">${I("analysis", { size: 18 })}Analyse</a><button class="btn">${I("upload", { size: 18 })}Add data</button></div>
+      <div class="mosaic">
+        <div class="tile line c8"><h2>Data</h2><div class="tw" tabindex="0"><table><thead><tr><th>File</th><th>Status</th><th class="num">Rows</th><th>Label</th></tr></thead><tbody>${D.files.map((f) => `<tr><td><a href="#dataset">${f.name}</a>${f.kind === "Document" ? ' <span class="muted">· document</span>' : ""}</td><td>${chip(f.status)}</td><td class="num">${f.rows ? f.rows.toLocaleString() : "—"}</td><td>${f.sensitivity}</td></tr>`).join("")}</tbody></table></div></div>
+        <div class="tile ink c4"><span class="tl">${I("hypothesis", { size: 16 })}Hypotheses</span>${D.project.hypotheses.map((h, i) => `<div style="border-top:1px solid color-mix(in oklch,var(--bg) 25%,transparent);padding-top:10px"><span class="mid">H${i + 1}</span> <span>${h.title}</span><div class="muted" style="font-size:14px">${h.status} · ${h.test}</div></div>`).join("")}</div>
+        ${D.suggestions.map((s, i) => `<div class="tile ${i === 0 ? "brand" : "line"} c3"><span class="tl">${I(s.kind === "join" ? "join" : "tag", { size: 16 })}${s.kind === "join" ? "Join" : "Meaning"} · ${pct(s.confidence)}</span>
+          <h3>${s.kind === "join" ? `${s.left.split(".")[0]} → ${s.right.split(".")[0]}` : s.subject.split(".")[1]}</h3><p class="muted" style="margin:0;font-size:14px">${s.kind === "join" ? s.cardinality : D.roleLabel[s.role] + (s.unit ? ` in ${s.unit}` : "")}. ${s.evidence[0]}.</p>
+          <div class="foot">${s.status === "Proposed" ? `<button class="btn sm">${I("check", { size: 15 })}Accept</button><button class="btn sm">${I("close", { size: 15 })}Reject</button>` : `<span class="chip">${I("check", { size: 13 })}Accepted</span><button class="btn sm inv">Undo</button>`}</div></div>`).join("")}
+      </div>`,
+
+    dataset: () => `<span class="tl muted">${I("table", { size: 16 })}Table · version 4832…9874 · Confidential</span><h1>students</h1>
+      <div class="mosaic">${[["1,240", "rows"], ["5", "columns"], ["0", "duplicates"]].map(([n, l], i) => `<div class="tile ${i ? "line" : "ink"} c4" style="min-height:140px"><div class="big">${n}</div><span class="muted">${l}</span></div>`).join("")}
+        ${D.columns.map((c, i) => `<div class="tile ${c.role === "measure" ? "brand" : "line"} ${i < 2 ? "c6" : "c4"}"><span class="tl">${Facet.roleIcon(c.role)}${D.roleLabel[c.role]}${c.unit ? ` · ${c.unit}` : ""} · ${pct(c.confidence)} sure</span>
+          <h3 style="font-size:30px;font-weight:200">${c.name}${c.sensitive ? ` <span class="chip bad">${I("lock", { size: 13 })}sensitive</span>` : ""}</h3>${C.spark(c.spark, 280, 48)}
+          <div class="foot"><span>${c.summary}</span><span class="muted">${c.distinct.toLocaleString()} distinct · ${c.missing.toFixed(1)}% missing</span></div></div>`).join("")}</div>`,
+
+    copilot: () => { const cp = D.copilot; return `<span class="tl muted">${I("copilot", { size: 16 })}Copilot · plan approved by Ana Lima</span><h1>${cp.question}</h1>
+      <div class="mosaic"><div class="tile brand c8" style="min-height:220px"><span class="tl">Answer</span><p style="font:200 clamp(28px,3vw,40px)/1.2 var(--font-display);margin:0">${cp.answer.summary}</p><div class="foot"><span>${I("check", { size: 16 })} 3 of 4 claims checked against the data</span></div></div>
+        <div class="tile ink c4"><span class="tl">${I("warning", { size: 16 })}Limitation</span><p style="font:300 20px/1.4 var(--font-ui);margin:0">${cp.answer.limitations[0]}</p></div></div>
+      <div class="claimrow">${cp.answer.claims.map((c) => `<div class="claim ${c.checked ? "" : "no"}"><span class="tl ${c.checked ? "ok" : "bad"}">${I(c.checked ? "check" : "warning", { size: 16 })}${c.checked ? `Checked · ${c.ev}` : "Not checked"}</span><span style="font:300 19px/1.35 var(--font-ui)">${c.text}</span></div>`).join("")}</div>
+      <div class="mosaic"><div class="tile line c7"><h2>What ran</h2><pre tabindex="0">${cp.plan.sql}</pre></div><div class="tile line c5"><h2>Evidence</h2>${cp.answer.evidence.map((e) => `<div style="padding:8px 0;border-top:1px solid var(--line)"><b style="font-weight:400">${e.id}</b> · ${e.what}<div class="muted" style="font-size:13.5px">${e.detail} · ${e.hash}</div></div>`).join("")}<div class="foot"><button class="btn sm">${I("report", { size: 15 })}Add to report</button></div></div></div>`; },
+
+    analysis: () => { const s = D.stats; return `<span class="tl muted">${I("analysis", { size: 16 })}Analysis · run 14 · reproducible</span><h1>${s.title}</h1><p class="lead">${s.summary}</p>
+      <div class="mosaic"><div class="tile brand c4"><span class="tl">p-value</span><div class="big">0.005</div><span class="muted">significant at 0.05</span></div>
+        <div class="tile ink c4"><span class="tl">Difference</span><div class="big">+3.7</div><span class="muted">percentage points · 95% CI 1.1 to 6.3</span></div>
+        <div class="tile line c4"><span class="tl">Effect size (Hedges' g)</span><div class="big">0.16</div><span class="muted">small</span></div>
+        <div class="tile line c12"><h2>Mean attendance by group</h2>${C.meanBars(s.groups)}</div>
+        <div class="tile line c8"><h2>Distribution <span class="muted" style="font-size:14px"><span class="s2bg" style="display:inline-block;width:10px;height:10px"></span> not mentored <span class="s1bg" style="display:inline-block;width:10px;height:10px"></span> mentored</span></h2>${C.hist(s.histogram.edges, s.histogram.a, s.histogram.b, 760, 240)}</div>
+        <div class="tile line c4"><h2>Checks</h2>${s.assumptions.map(([n, t, p, ok]) => `<div style="padding:8px 0;border-top:1px solid var(--line)"><span class="chip ${ok ? "ok" : "bad"}">${ok ? "Met" : "Not met"}</span> ${n}<div class="muted" style="font-size:13.5px">${t} · ${p}</div></div>`).join("")}<div class="foot"><button class="btn sm">${I("run", { size: 15 })}Rerun</button><button class="btn sm">${I("code", { size: 15 })}Code</button></div></div></div>`; },
+
+    brand: () => `<span class="tl muted">${I("brand", { size: 16 })}Workspace settings</span><h1>Your colour, everywhere.</h1><p class="lead">Pick one colour. It becomes the planes, buttons, charts and focus rings, with text kept readable on every one.</p>
+      <div class="mosaic"><div class="tile line c8"><div id="bp-inline"></div></div><div class="tile brand c4"><span class="tl">Live</span><div data-brand-mark style="width:96px;height:96px;font-size:32px;background:var(--on-brand);color:var(--brand-fill)"></div><h3 data-brand-name></h3><span class="muted">Text on this plane switches between black and white automatically.</span></div></div>`,
+  };
+
+  function render() {
+    const id = location.hash.slice(1) || "workspace";
+    const r = R.find((x) => x[0] === id) || R[1];
+    document.getElementById("nav").innerHTML = R.map(([k, t, ic]) => `<a href="#${k}"${k === r[0] ? ' aria-current="page"' : ""}>${I(ic, { size: 18 })}${t}</a>`).join("");
+    document.getElementById("main").innerHTML = V[r[0]]();
+    if (r[0] === "brand") Brand.mount(document.getElementById("bp-inline"), "inline");
+    Brand.apply();
+    window.scrollTo(0, 0);
+  }
+  addEventListener("hashchange", render);
+  render();
+}
+</script>
+</body>
+</html>

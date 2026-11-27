@@ -1,0 +1,25 @@
+# Build context allow-list (TD-049). Without this file every image build sent the whole folder
+# to Docker, including Rust build output (target/, many GB), node_modules and local secrets.
+# Only what the Dockerfiles in deploy/docker COPY is sent; scripts/check-docker-context.mjs checks it.
+*
+!Cargo.toml
+!Cargo.lock
+!clippy.toml
+!crates/
+!services/stats/
+!apps/web/
+!deploy/docker/
+
+# Never send build output, installed dependencies, caches or secrets, wherever they appear.
+**/target
+**/node_modules
+**/dist
+**/coverage
+**/__pycache__
+**/*.pyc
+**/.venv
+**/.pytest_cache
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

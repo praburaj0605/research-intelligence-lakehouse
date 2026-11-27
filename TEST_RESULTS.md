@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 5, 2026-11-27: local build cost and Docker context (TD-049)
+| Check | How | Result |
+|---|---|---|
+| Docker context before | Docker matching rules over the repository, no `.dockerignore` | 45,919 files, 11.5 GB per build |
+| Docker context after | same, with the allow-list | 298 files, 2.7 MB; every COPY source present; nothing forbidden |
+| Check catches faults | allow-list without `services/stats` | fails: `COPY services/stats would find nothing` |
+| Release build cost | clean `cargo build --release --jobs 3` (rdl-api, rdl-worker), compiler memory sampled every 2 s | 620 crates, 2,244 s on 2 cores, peak 2.7 GB |
+
 ## Session 5, 2026-11-27: workspace brand (TD-048)
 | Check | How | Result |
 |---|---|---|

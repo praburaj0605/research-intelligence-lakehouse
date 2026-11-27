@@ -361,6 +361,13 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-049: Docker build context allow-list
+_2026-11-27_
+- **Fault.** There was no `.dockerignore`, so every image build sent the entire repository folder to Docker. That included Rust build output (`target/`), `node_modules`, `dist` and any local `.env`. On a development copy this measured 11.5 GB across 45,919 files per build, and the dev stack runs four builds. On Windows, Docker Desktop copies that context from the host drive into its Linux VM, which is slow and memory-hungry. It was a major cause of a local bring-up that ran for over 30 minutes and froze the laptop. It also meant `web.Dockerfile`'s `COPY apps/web ./` copied the host's `node_modules` (Windows packages) over the Linux ones it had just installed, and that a local `.env` could end up in a build layer.
+- **Fix.** `.dockerignore` is an allow-list: only the paths the Dockerfiles copy are sent, and build output, dependencies, caches, keys and `.env` files are always excluded. The context is now 2.7 MB (298 files). `scripts/check-docker-context.mjs` applies Docker's own matching rules (@balena/dockerignore 1.0.2) to check three things: every `COPY` source is present, nothing forbidden is sent, and the context stays under 50 MB. It runs in CI's supply-chain job. A deliberate fault (dropping `services/stats`) fails the check.
+- **Measured build cost.** A clean release build of `rdl-api` and `rdl-worker` compiles 620 crates (DataFusion, Arrow/Parquet, Iceberg, AWS signing, OpenTelemetry). With 3 jobs it took 37 minutes on 2 cores, and the compiler peaked at 2.7 GB of memory. This is normal for this stack but too heavy to repeat on a laptop. Next steps: cache dependencies between builds (BuildKit cache mounts), and pull the published release images for day-to-day local use.
+Accepted.
+
 ## TD-048: Workspace-wide brand colour
 _2026-11-27_
 - The brand colour belongs to the workspace, not the browser. A workspace admin sets it under Workspace settings → Workspace policies; every member sees it in all five themes and both modes. Theme and light/dark stay personal (TD-047).

@@ -209,6 +209,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Image pins
         run: scripts/check-image-pins.sh
+      - name: Docker build context (TD-049)
+        run: |
+          npm install --prefix /tmp/di --no-save --ignore-scripts @balena/dockerignore@1.0.2
+          NODE_PATH=/tmp/di/node_modules node scripts/check-docker-context.mjs
       - name: Install Trivy and kustomize
         run: |
           set -euo pipefail

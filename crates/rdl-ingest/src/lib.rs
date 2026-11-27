@@ -14,6 +14,7 @@ pub mod detect;
 pub mod maintenance;
 pub mod profile;
 pub mod scan;
+pub mod semantic;
 
 use bytes::Bytes;
 use futures::{Stream, StreamExt};

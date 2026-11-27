@@ -269,6 +269,71 @@ impl Copilot {
             .await;
     }
 
+    /// Joins and column meanings the researchers accepted (US-5.5), as data.
+    /// Anything on a table the AI may not see, or on a sensitive column, is
+    /// left out; proposed and rejected suggestions are never shown.
+    async fn suggestion_context(&self, db: &Db, scope: &TenantScope, project: ProjectId) -> String {
+        let (Ok(items), Ok(tables)) = (
+            db.list_suggestions(scope, project).await,
+            db.list_dataset_tables(scope, project).await,
+        ) else {
+            return String::new();
+        };
+        let visible = |side: &serde_json::Value| {
+            let (Some(table), Some(column)) = (side["table_id"].as_str(), side["column"].as_str())
+            else {
+                return None;
+            };
+            let t = tables.iter().find(|t| t.id.to_string() == table)?;
+            (crate::policy::ai_visible(t) && !t.sensitive_columns.iter().any(|s| s == column))
+                .then(|| format!("{}.{}", t.alias, column))
+        };
+        let mut joins = Vec::new();
+        let mut meanings = Vec::new();
+        for s in items.iter().filter(|s| s.status == "accepted") {
+            match s.kind.as_str() {
+                "join" if joins.len() < 20 => {
+                    if let (Some(l), Some(r)) =
+                        (visible(&s.proposal["left"]), visible(&s.proposal["right"]))
+                    {
+                        joins.push(format!(
+                            "- {l} = {r} ({})",
+                            s.proposal["cardinality"]
+                                .as_str()
+                                .unwrap_or("unknown")
+                                .replace('_', "-")
+                        ));
+                    }
+                }
+                "column_meaning" if meanings.len() < 40 => {
+                    if let Some(c) = visible(&s.proposal) {
+                        let role = s.effective("role").unwrap_or_else(|| "other".into());
+                        let unit = s
+                            .effective("unit")
+                            .map(|u| format!(" [{u}]"))
+                            .unwrap_or_default();
+                        meanings.push(format!("- {c}: {role}{unit}"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if joins.is_empty() && meanings.is_empty() {
+            return String::new();
+        }
+        let mut out = String::from("Confirmed by the researchers:\n");
+        if !joins.is_empty() {
+            out.push_str(&format!("Joins:\n{}\n", data(&joins.join("\n"))));
+        }
+        if !meanings.is_empty() {
+            out.push_str(&format!(
+                "Column meanings:\n{}\n",
+                data(&meanings.join("\n"))
+            ));
+        }
+        out
+    }
+
     /// The project's tables as model context: schema and aggregate statistics;
     /// example values only when the tenant allows them.
     /// Hypotheses and variables of the project, as data. Variables on tables
@@ -509,8 +574,10 @@ impl Copilot {
         }
         // US-3.2: the researcher's hypotheses and variables (research memory).
         let design = self.design_context(db, scope, project).await;
+        // US-5.5: joins and meanings the researchers accepted.
+        let confirmed = self.suggestion_context(db, scope, project).await;
         let user = format!(
-            "Project tables:\n{context}\n{design}Research question: {}",
+            "Project tables:\n{context}\n{design}{confirmed}Research question: {}",
             data(&run.question)
         );
         let system = if self.statistics {

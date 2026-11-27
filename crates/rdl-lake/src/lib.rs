@@ -15,6 +15,7 @@ pub mod job;
 pub mod query;
 pub mod retention;
 pub mod runs;
+pub mod suggest;
 pub mod types;
 
 pub use config::LakeSettings;

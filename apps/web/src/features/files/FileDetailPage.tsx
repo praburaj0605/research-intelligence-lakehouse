@@ -8,6 +8,7 @@ import { Alert, Badge, Button, Card, EmptyState, Loading, PageHeader } from "../
 import { STATUS_LABEL, statusTone } from "./status";
 import { formatBytes } from "./upload";
 import { ClassificationCard } from "./ClassificationCard";
+import { meaningLabel, percent } from "./meaning";
 
 const num = (v: number) => (Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 3 }));
 
@@ -159,6 +160,7 @@ export function FileDetailPage() {
                         <th scope="col">Type</th>
                         <th scope="col">Missing</th>
                         <th scope="col">Distinct</th>
+                        <th scope="col">Meaning</th>
                         <th scope="col">Summary</th>
                       </tr>
                     </thead>
@@ -179,6 +181,17 @@ export function FileDetailPage() {
                           <td>
                             {c.distinct_is_lower_bound ? "≥ " : ""}
                             {c.distinct.toLocaleString()}
+                          </td>
+                          <td>
+                            {c.semantic ? (
+                              <>
+                                {meaningLabel(c.semantic.role)}
+                                {c.semantic.unit && ` (${c.semantic.unit})`}
+                                <div className="meta">{percent(c.semantic.confidence)} confidence</div>
+                              </>
+                            ) : (
+                              "—"
+                            )}
                           </td>
                           <td>{summary(c)}</td>
                         </tr>

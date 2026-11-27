@@ -826,7 +826,11 @@ async fn ingestion_queues_profiling_with_exact_statistics() {
         passed["boolean"],
         serde_json::json!({"true_count": 4, "false_count": 1})
     );
+    // US-5.3: meanings are stored with the profile.
+    assert_eq!(group["semantic"]["role"], "category");
+    assert_eq!(passed["semantic"]["role"], "flag");
     let enrolled = col(&p, "enrolled");
+    assert_eq!(enrolled["semantic"]["role"], "date");
     assert_eq!(enrolled["kind"], "temporal");
     assert_eq!(enrolled["nulls"], 1);
     assert!(
@@ -874,6 +878,7 @@ async fn identifier_like_columns_never_expose_values() {
         !p.columns.to_string().contains("@school.example"),
         "no raw identifier values anywhere in the profile"
     );
+    assert_eq!(email["semantic"]["role"], "contact");
     let cohort = col(&p, "cohort");
     assert_eq!(cohort["likely_identifier"], false);
     assert_eq!(cohort["top_values"].as_array().unwrap().len(), 3);

@@ -30,6 +30,9 @@ import {
   ProjectExport,
   DesignItem,
   type DesignInput,
+  Job,
+  Suggestion,
+  type SuggestionDecision,
   ActivityPage,
   UploadSessionResponse,
   Workspace,
@@ -76,6 +79,10 @@ export interface ApiClient {
   createDesignItem(tenantId: string, projectId: string, input: DesignInput): Promise<DesignItem>;
   updateDesignItem(tenantId: string, itemId: string, input: DesignInput): Promise<DesignItem>;
   deleteDesignItem(tenantId: string, itemId: string): Promise<void>;
+  getJob(tenantId: string, jobId: string): Promise<Job>;
+  listSuggestions(tenantId: string, projectId: string): Promise<Suggestion[]>;
+  refreshSuggestions(tenantId: string, projectId: string): Promise<Job>;
+  decideSuggestion(tenantId: string, suggestionId: string, decision: SuggestionDecision): Promise<Suggestion>;
   createExport(tenantId: string, projectId: string): Promise<ProjectExport>;
   downloadExport(tenantId: string, projectId: string, exportId: string): Promise<Blob>;
   deleteProject(tenantId: string, projectId: string, confirmTitle: string, reason: string): Promise<{ job_id: string }>;
@@ -232,6 +239,11 @@ export function createApiClient(
     createDesignItem: (t, p, input) =>
       request(DesignItem, `/v1/tenants/${t}/projects/${p}/design`, { method: "POST", body: JSON.stringify(input) }),
     updateDesignItem: (t, id, input) => request(DesignItem, `/v1/tenants/${t}/design/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+    getJob: (t, id) => request(Job, `/v1/tenants/${t}/jobs/${id}`),
+    listSuggestions: (t, p) => request(z.array(Suggestion), `/v1/tenants/${t}/projects/${p}/suggestions`),
+    refreshSuggestions: (t, p) => request(Job, `/v1/tenants/${t}/projects/${p}/suggestions/refresh`, { method: "POST" }),
+    decideSuggestion: (t, id, decision) =>
+      request(Suggestion, `/v1/tenants/${t}/suggestions/${id}`, { method: "PUT", body: JSON.stringify(decision) }),
     async deleteDesignItem(t, id) {
       await request(z.unknown(), `/v1/tenants/${t}/design/${id}`, { method: "DELETE" });
     },

@@ -812,3 +812,114 @@ async fn the_plan_sees_the_research_design_but_not_sensitive_variables() {
     );
     assert!(!prompt.contains("Note body stays out"), "{prompt}");
 }
+
+#[tokio::test]
+async fn the_plan_sees_only_accepted_suggestions_and_no_sensitive_ones() {
+    let e = env().await;
+    enable(&e, false).await;
+    let visits =
+        e.t.db
+            .list_dataset_tables(&e.scope, e.project)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|t| t.alias == "visits")
+            .unwrap();
+    e.t.db
+        .classify_table(
+            &e.scope,
+            visits.id,
+            "confidential",
+            &["secret_note".to_string()],
+            "notes",
+        )
+        .await
+        .unwrap();
+    let side = |c: &str| json!({"table_id": visits.id, "table": "visits", "column": c});
+    let meaning = |c: &str, role: &str, unit: Option<&str>| rdl_db::NewSuggestion {
+        kind: "column_meaning",
+        subject_key: format!("{}:{c}", visits.id),
+        proposal: json!({"table_id": visits.id, "table": "visits", "column": c, "role": role, "unit": unit}),
+        confidence: 0.8,
+        evidence: vec!["why".into()],
+    };
+    let items = vec![
+        meaning("score", "measure", Some("points")),
+        meaning("school", "identifier", None),
+        meaning("secret_note", "contact", None),
+        rdl_db::NewSuggestion {
+            kind: "join",
+            subject_key: "join-1".into(),
+            proposal: json!({"left": side("school"), "right": side("school"), "cardinality": "many_to_one"}),
+            confidence: 0.9,
+            evidence: vec![],
+        },
+        rdl_db::NewSuggestion {
+            kind: "join",
+            subject_key: "join-2".into(),
+            proposal: json!({"left": side("secret_note"), "right": side("school"), "cardinality": "many_to_many"}),
+            confidence: 0.9,
+            evidence: vec![],
+        },
+    ];
+    assert_eq!(
+        e.t.db
+            .refresh_suggestions(&e.scope, e.project, &items)
+            .await
+            .unwrap(),
+        5
+    );
+    let all = e.t.db.list_suggestions(&e.scope, e.project).await.unwrap();
+    let id = |key: &str| {
+        all.iter()
+            .find(|s| s.subject_key.ends_with(key))
+            .unwrap()
+            .id
+    };
+    let accept = json!({"unit": "test points"});
+    e.t.db
+        .decide_suggestion(&e.scope, id(":score"), "accepted", Some(&accept))
+        .await
+        .unwrap();
+    e.t.db
+        .decide_suggestion(&e.scope, id(":school"), "rejected", None)
+        .await
+        .unwrap();
+    e.t.db
+        .decide_suggestion(&e.scope, id(":secret_note"), "accepted", None)
+        .await
+        .unwrap();
+    e.t.db
+        .decide_suggestion(&e.scope, id("join-1"), "accepted", None)
+        .await
+        .unwrap();
+    e.t.db
+        .decide_suggestion(&e.scope, id("join-2"), "accepted", None)
+        .await
+        .unwrap();
+
+    let llm = Scripted::new([plan(SQL)]);
+    ask(&e, "Which school scores higher?", llm.clone()).await;
+    let prompt = llm.seen.lock().unwrap()[0].user.clone();
+    assert!(prompt.contains("Confirmed by the researchers"), "{prompt}");
+    assert!(
+        prompt.contains("visits.score: measure [test points]"),
+        "the edit wins: {prompt}"
+    );
+    assert!(
+        prompt.contains("visits.school = visits.school (many-to-one)"),
+        "{prompt}"
+    );
+    assert!(
+        !prompt.contains("visits.school: identifier"),
+        "rejected: {prompt}"
+    );
+    assert!(
+        !prompt.contains("secret_note"),
+        "sensitive column: {prompt}"
+    );
+    assert!(
+        !prompt.contains("many-to-many"),
+        "a join on a sensitive column: {prompt}"
+    );
+}

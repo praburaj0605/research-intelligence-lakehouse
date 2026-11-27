@@ -375,7 +375,7 @@ async fn cancel_job(
           crate::ai::get_run, crate::ai::list_steps, crate::ai::approve, crate::ai::reject,
           crate::stats::create_stats_run, crate::stats::list_stats_runs, crate::stats::get_stats_run,
           crate::stats::rerun_stats_run, crate::stats::stats_run_code, crate::stats::stats_run_input_csv,
-          crate::activity::project_activity, crate::uploads::download_file, crate::design::list_design, crate::design::create_design, crate::design::update_design, crate::design::delete_design, crate::reports::create_report, crate::reports::list_reports, crate::reports::get_report, crate::reports::update_report,
+          crate::activity::project_activity, crate::uploads::download_file, crate::design::list_design, crate::design::create_design, crate::design::update_design, crate::design::delete_design, crate::suggestions::list_suggestions, crate::suggestions::refresh_suggestions, crate::suggestions::decide_suggestion, crate::reports::create_report, crate::reports::list_reports, crate::reports::get_report, crate::reports::update_report,
           crate::reports::report_document, crate::reports::finalize_report, crate::reports::export_report,
           crate::project_members::list_members, crate::project_members::set_member, crate::project_members::remove_member,
           crate::project_members::set_visibility, crate::project_members::archive_project, crate::project_members::restore_project, crate::project_members::delete_project, crate::project_members::create_export, crate::project_members::list_exports, crate::project_members::download_export, crate::settings::get_sso, crate::settings::set_sso, crate::settings::features, crate::uploads::get_classification, crate::uploads::set_classification),

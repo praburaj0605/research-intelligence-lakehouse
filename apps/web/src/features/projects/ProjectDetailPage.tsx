@@ -9,6 +9,7 @@ import { AccessCard } from "./AccessCard";
 import { ActivityCard } from "./ActivityCard";
 import { DesignCard } from "./DesignCard";
 import { LifecycleCard } from "./LifecycleCard";
+import { SuggestionsCard } from "./SuggestionsCard";
 
 export function ProjectDetailPage() {
   const api = useApi();
@@ -87,6 +88,7 @@ export function ProjectDetailPage() {
       </Card>
       <DesignCard projectId={p.id} readOnly={p.archived_at !== null} />
       <FilesSection projectId={p.id} />
+      <SuggestionsCard projectId={p.id} readOnly={p.archived_at !== null} />
       <ActivityCard projectId={p.id} />
       <AccessCard projectId={p.id} />
       {canManage && <LifecycleCard project={p} />}

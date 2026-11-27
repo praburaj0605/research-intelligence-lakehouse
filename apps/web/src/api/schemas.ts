@@ -119,8 +119,55 @@ export const ColumnProfile = z.object({
   boolean: z.object({ true_count: z.number(), false_count: z.number() }).optional(),
   temporal: z.object({ min: z.string(), max: z.string() }).optional(),
   top_values: z.array(z.object({ value: z.string(), count: z.number() })).optional(),
+  /** What the column probably means (US-5.3); absent in profiles made before it. */
+  semantic: z
+    .object({ role: z.string(), unit: z.string().optional(), confidence: z.number(), evidence: z.array(z.string()) })
+    .optional(),
 });
 export type ColumnProfile = z.infer<typeof ColumnProfile>;
+
+export const MEANING_ROLES = ["identifier", "date", "measure", "category", "flag", "contact", "text", "other"] as const;
+export type MeaningRole = (typeof MEANING_ROLES)[number];
+
+const SuggestionSide = z.object({ table_id: z.string().uuid(), table: z.string(), column: z.string() });
+/** A suggestion about the project's data, reviewed by a researcher (US-5.4, 5.5). */
+export const Suggestion = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  kind: z.enum(["column_meaning", "join"]),
+  subject_key: z.string(),
+  proposal: z.object({
+    // column_meaning
+    table_id: z.string().uuid().optional(),
+    table: z.string().optional(),
+    column: z.string().optional(),
+    role: z.string().optional(),
+    unit: z.string().nullable().optional(),
+    // join
+    left: SuggestionSide.optional(),
+    right: SuggestionSide.optional(),
+    cardinality: z.enum(["one_to_one", "many_to_one", "many_to_many"]).optional(),
+    left_coverage: z.number().optional(),
+    right_coverage: z.number().optional(),
+  }),
+  confidence: z.number(),
+  evidence: z.array(z.string()),
+  status: z.enum(["proposed", "accepted", "rejected"]),
+  decision: z
+    .object({ role: z.string().optional(), unit: z.string().nullable().optional(), note: z.string().optional() })
+    .nullable(),
+  decided_by: z.string().uuid().nullable(),
+  decided_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type Suggestion = z.infer<typeof Suggestion>;
+export interface SuggestionDecision {
+  status: Suggestion["status"];
+  role?: string;
+  unit?: string;
+  note?: string;
+}
 
 export const DatasetProfile = z.object({
   id: z.string().uuid(),

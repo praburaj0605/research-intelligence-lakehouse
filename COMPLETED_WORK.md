@@ -1,6 +1,16 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-5.3–5.5: column meanings, join suggestions, review (TD-044)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Meanings | `rdl-ingest/src/semantic.rs`; `semantic` in every column profile | unit tests; `tests/ingest.rs` |
+| Data | `migrations/0027_data_suggestions.sql`; `rdl-db/src/suggestions.rs` | `rdl-db/tests/suggestions.rs`, mutation |
+| Job | `rdl-lake/src/suggest.rs` (`project.suggest`), registered in the worker | unit tests; `rdl-api/tests/suggestions.rs` |
+| API | `GET …/suggestions`, `POST …/suggestions/refresh`, `PUT /suggestions/{id}` | `rdl-api/tests/suggestions.rs` |
+| Copilot | accepted joins and meanings in the plan context | `copilot.rs` test, mutation |
+| Web | Data suggestions card; Meaning column in the column profile | `suggestions.test.tsx`, `files.test.tsx`, separate UI check |
+
 ### US-3.3: documents in a project (TD-043)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

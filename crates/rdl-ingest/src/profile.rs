@@ -62,6 +62,8 @@ pub struct ColumnProfile {
     /// Only for low-cardinality, non-identifier columns.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub top_values: Vec<TopValue>,
+    /// What the column probably means (US-5.3).
+    pub semantic: crate::semantic::Semantic,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -170,6 +172,8 @@ struct Acc {
     t_max: i64,
     // top values
     top: Option<HashMap<String, u64>>,
+    // text patterns (US-5.3)
+    patterns: crate::semantic::TextPatterns,
 }
 
 impl Acc {
@@ -207,6 +211,7 @@ impl Acc {
             t_min: i64::MAX,
             t_max: i64::MIN,
             top: track_top.then(HashMap::new),
+            patterns: Default::default(),
         }
     }
 
@@ -284,6 +289,7 @@ impl Acc {
                         if v.trim().is_empty() {
                             self.blank += 1;
                         }
+                        self.patterns.observe(v);
                         if let Some(top) = &mut self.top {
                             *top.entry(v.to_string()).or_default() += 1;
                         }
@@ -394,9 +400,24 @@ impl Acc {
                 min: iso(self.t_min),
                 max: iso(self.t_max),
             });
+        let data_type = self.dt.to_string();
+        let semantic = crate::semantic::infer(&crate::semantic::Input {
+            name: &self.name,
+            data_type: &data_type,
+            kind: self.kind,
+            count: self.count,
+            distinct,
+            unique_ratio,
+            likely_identifier,
+            min: numeric.as_ref().map(|n| n.min),
+            max: numeric.as_ref().map(|n| n.max),
+            mean_length: text.as_ref().map(|t| t.mean_length),
+            is_category: !top_values.is_empty() && !self.capped && distinct <= TOP_MAX_DISTINCT,
+            patterns: (self.kind == Kind::Text).then_some(&self.patterns),
+        });
         ColumnProfile {
             name: self.name,
-            data_type: self.dt.to_string(),
+            data_type,
             kind: self.kind,
             count: self.count,
             nulls: self.nulls,
@@ -414,6 +435,7 @@ impl Acc {
             boolean,
             temporal,
             top_values,
+            semantic,
         }
     }
 }

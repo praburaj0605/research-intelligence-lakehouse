@@ -20,6 +20,7 @@ pub mod retention;
 mod security;
 pub mod sso;
 pub mod stats_runs;
+pub mod suggestions;
 pub mod tables;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -39,6 +40,7 @@ pub use reports::Report;
 pub use retention::{DueDeletion, PROJECT_DELETE_JOB, PROJECT_EXPORT_JOB};
 pub use sso::{GroupRole, SSO_ROLES, SsoMapping, SsoSync};
 pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
+pub use suggestions::{MEANING_ROLES, NewSuggestion, SUGGEST_JOB, Suggestion, SuggestionDecision};
 pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,
     SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,

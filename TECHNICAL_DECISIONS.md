@@ -361,6 +361,15 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-044: Column meanings and join suggestions, reviewed by researchers (US-5.3–5.5)
+_2026-11-27_
+- **Meanings are rules, not a model (US-5.3).** Profiling gives each column a `semantic` block: a role (identifier, date, measure, category, yes/no flag, contact detail, free text, other), a unit when one is found, a confidence and the evidence in words. The rules use the column name (tokens such as `_id`, `_kg`, `pct`, `year`), the type, the statistics, and pattern shares over the first 5 000 text values (dates, email addresses, a number followed by a unit). The rules are deterministic, need no provider key, and the evidence never contains a value. A model can improve the wording later; the review step stays the same.
+- **Joins are measured, not guessed (US-5.4).** The `project.suggest` job pairs identifier columns of different tables, best-named first, up to 30 pairs. For each pair it runs one read-only query over the lake: distinct keys on each side, how many match, and the row counts. A join is suggested when at least half the distinct values of one side appear in the other. The suggestion records both coverages, the cardinality (one-to-one, many-to-one with the unique side on the right, or many-to-many, which warns that a join multiplies rows) and a confidence: 0.3 × name match + 0.5 × best coverage + 0.2 unless many-to-many. It stores counts and shares only. A pair whose query fails is skipped and counted in the job result (`pairs_failed`).
+- **Review (US-5.5).** Suggestions live in `data_suggestions`, one row per subject, with RLS, the project write trigger and an audited decision. Researchers can accept, reject, correct the role and unit of a meaning (which accepts it), or undo. A refresh replaces only proposed rows and removes proposed rows whose subject is gone; a decided row, including the proposal that was accepted, never changes. A database test covers this, and removing the guard makes that test fail.
+- **What the copilot sees.** Only accepted joins and meanings, with the researcher's corrections, and never anything on a table the AI may not see or on a sensitive column. A copilot test covers this, and removing the sensitive-column filter makes it fail.
+- **Not done.** Search by meaning (US-5.6), composite keys, and fuzzy matches (case and leading zeros).
+Accepted.
+
 ## TD-043: Documents in a project (US-3.3)
 _2026-11-27_
 - **What counts as a document.** PDF, Word (.docx), PNG, JPEG and Markdown, recognised by their magic bytes (and for Markdown and .docx, the extension together with the content). They go through the same upload, size limit and malware scan as data files. A file that fails the scan is rejected and stays in quarantine.

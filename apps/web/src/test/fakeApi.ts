@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -20,6 +20,9 @@ export interface FakeExtras {
   aiPolicy: AiPolicy;
   aiProviders: AiProviderOption[];
   design: DesignItem[];
+  /** Stored suggestions, and what the next refresh proposes. */
+  suggestions: Suggestion[];
+  suggestionSeed: Suggestion[];
   activity: ActivityEvent[];
   aiRuns: AiRun[];
   exports: (ProjectExport & { project_id: string })[];
@@ -82,6 +85,8 @@ export function fakeApi(
     aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null, provider: null } as AiPolicy,
     aiProviders: [{ name: null, label: "anthropic:claude-sonnet-5-5" }] as AiProviderOption[],
     design: [] as DesignItem[],
+    suggestions: [] as Suggestion[],
+    suggestionSeed: [] as Suggestion[],
     activity: [] as ActivityEvent[],
     aiRuns: [] as AiRun[],
     exports: [] as (ProjectExport & { project_id: string })[],
@@ -334,6 +339,30 @@ export function fakeApi(
     },
     deleteDesignItem: async (_t: string, id: string) => {
       extras.design = extras.design.filter((x) => x.id !== id);
+    },
+    getJob: async (_t: string, id: string): Promise<Job> => ({ id, kind: "project.suggest", status: "succeeded", attempts: 1, progress: null, error: null }),
+    listSuggestions: async (_t: string, p: string) =>
+      extras.suggestions.filter((s) => s.project_id === p).map((s) => ({ ...s, proposal: { ...s.proposal } })),
+    refreshSuggestions: async (_t: string, p: string): Promise<Job> => {
+      // Like the job: proposed ones are replaced, decided ones kept.
+      const decided = extras.suggestions.filter((s) => s.project_id !== p || s.status !== "proposed");
+      const fresh = extras.suggestionSeed.filter((s) => !decided.some((d) => d.subject_key === s.subject_key && d.kind === s.kind));
+      extras.suggestions = [...decided, ...fresh.map((s) => ({ ...s, project_id: p }))];
+      return { id: crypto.randomUUID(), kind: "project.suggest", status: "queued", attempts: 0, progress: null, error: null };
+    },
+    decideSuggestion: async (_t: string, id: string, d: SuggestionDecision) => {
+      const s = extras.suggestions.find((x) => x.id === id);
+      if (!s) throw new ApiError(404, "not_found", "Resource not found.");
+      const edits = d.role !== undefined || d.unit !== undefined;
+      if (edits && s.kind !== "column_meaning") throw new ApiError(422, "invalid", "Invalid request: only a column meaning has a role and a unit to edit.");
+      const decision = d.status === "proposed" ? null : edits || d.note ? { role: d.role, unit: d.unit === "" ? null : d.unit, note: d.note } : null;
+      Object.assign(s, {
+        status: d.status,
+        decision,
+        decided_at: d.status === "proposed" ? null : new Date().toISOString(),
+        decided_by: d.status === "proposed" ? null : T1,
+      });
+      return { ...s };
     },
     listExports: async (_t: string, p: string) => extras.exports.filter((e) => e.project_id === p).map(exportView),
     createExport: async (_t: string, p: string) => {

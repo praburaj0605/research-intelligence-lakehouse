@@ -13,6 +13,7 @@ pub mod reports;
 mod routes;
 pub mod settings;
 pub mod stats;
+pub mod suggestions;
 pub mod uploads;
 pub use routes::ApiDoc;
 pub mod telemetry;
@@ -88,6 +89,7 @@ pub fn app(state: AppState) -> Router {
         .merge(stats::router())
         .merge(reports::router())
         .merge(design::router())
+        .merge(suggestions::router())
         .merge(activity::router())
         .merge(project_members::router())
         .merge(settings::router())

@@ -1,5 +1,20 @@
 # Test Results
 
+## Session 5, 2026-11-27: column meanings, join suggestions, review (US-5.3–5.5)
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-ingest --lib semantic`, `-p rdl-lake --lib suggest`, `-p rdl-db --lib suggestions` | names, units, dates, contacts and categories; ambiguous day/month flagged; pattern sampling bounded; role list equals the API's; candidates ranked by name; overlap orients and grades the join; SQL identifiers quoted; decisions validated |
+| Ingest | `cargo test -p rdl-ingest --test ingest` | stored profiles carry meanings; still no raw values |
+| DB | `cargo test -p rdl-db --test suggestions` | a refresh updates proposed rows only, removes vanished ones, never changes a decided one; another tenant sees nothing |
+| Mutation | refresh upsert without its `status = 'proposed'` guard | DB test FAILED, as expected; restored |
+| API | `cargo test -p rdl-api --test suggestions` | real CSVs through ingest, lake and the job: visits.student_id → students.student_id many-to-one, coverage 1.0 and 0.9; meanings for kg, email, date and ids; no values stored; one job while queued; accept, reject, correct, invalid 422s, undo; refresh keeps decisions; audit 2 refreshes and 4 decisions; other tenant 403/404; archived 409 |
+| Copilot | `cargo test -p rdl-ai --test copilot the_plan_sees_only_accepted_suggestions_and_no_sensitive_ones` | accepted join and corrected meaning in the plan prompt; rejected, proposed and sensitive ones absent |
+| Mutation | sensitive-column filter removed from the copilot context | test FAILED, as expected; restored |
+| Found by test | overlap query rejected by DataFusion (unnamed scalar subqueries) | fixed with aliases; failed pairs now counted in the job result |
+| Web | typecheck (incl. contract), lint, test | pass; **65 tests** |
+| UI check | separate agent, two regions, six lines | all match; plant (hand-coloured span instead of `Badge`) caught; fixed what it found: intro paragraph class, import order, own-key label lookup, "corrected" only when the edit differs |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **201 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: documents (US-3.3)
 | Suite | Command | Result |
 |---|---|---|

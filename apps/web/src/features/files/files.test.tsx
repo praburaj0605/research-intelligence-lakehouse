@@ -75,7 +75,8 @@ describe("files UI", () => {
       created_at: new Date().toISOString(),
       columns: [
         { name: "student_id", data_type: "Int64", kind: "numeric", count: 2, nulls: 0, null_fraction: 0, distinct: 2, distinct_is_lower_bound: false, likely_identifier: true,
-          numeric: { min: 1, max: 2, mean: 1.5, stddev: 0.7, median: 1.5 } },
+          numeric: { min: 1, max: 2, mean: 1.5, stddev: 0.7, median: 1.5 },
+          semantic: { role: "identifier", confidence: 0.95, evidence: ["100% of values are unique"] } },
         { name: "group", data_type: "Utf8", kind: "text", count: 1, nulls: 1, null_fraction: 0.5, distinct: 1, distinct_is_lower_bound: false, likely_identifier: false,
           text: { min_length: 1, max_length: 1, blank: 0 }, top_values: [{ value: "A", count: 1 }] },
       ],
@@ -86,6 +87,10 @@ describe("files UI", () => {
     expect(rows).toHaveLength(3);
     expect(within(rows[1]!).getByText("identifier")).toBeInTheDocument();
     expect(within(rows[1]!).getByText(/1 – 2 · mean 1.5/)).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Identifier")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("95% confidence")).toBeInTheDocument();
+    // Profiles made before meanings existed show a dash.
+    expect(within(rows[2]!).getByText("—")).toBeInTheDocument();
     expect(within(rows[2]!).getByText("50.0%")).toBeInTheDocument();
     expect(within(rows[2]!).getByText("A (1)")).toBeInTheDocument();
     expect(screen.getByText(/2 rows · 0 duplicate rows · version 1/)).toBeInTheDocument();

@@ -72,9 +72,9 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 |----|------|--------|---------|
 | US-5.1 | Rows, columns, types, nulls, duplicates, cardinality | DONE-V | — | `profile.file` job; exact distinct ≤ 100k then flagged; duplicate rows |
 | US-5.2 | Numeric, categorical, temporal, text profiles | DONE-V | — | Stats + sampled quartiles/IQR outliers; top values only for non-identifier categories |
-| US-5.3 | Detect identifiers, dates, units, semantic meaning | TODO | US-5.2 |
-| US-5.4 | Suggest joins with confidence and evidence | TODO | US-5.3 |
-| US-5.5 | Accept, reject or edit AI suggestions | TODO | US-5.4 |
+| US-5.3 | Detect identifiers, dates, units, semantic meaning | DONE | US-5.2 | Rule-based meanings with unit, confidence and evidence in every profile (TD-044) |
+| US-5.4 | Suggest joins with confidence and evidence | DONE | US-5.3 | `project.suggest` job measures key overlap in the lake; coverage, cardinality, confidence (TD-044) |
+| US-5.5 | Accept, reject or edit AI suggestions | DONE | US-5.4 | Accept, reject, correct, undo; audited; refresh keeps decisions; copilot sees only accepted ones (TD-044) |
 | US-5.6 | Dataset search: name, tags, description, semantic | DONE-V (keyword): Postgres full-text over title, SQL name, description, tags, column names; editable metadata; Find datasets page (TD-026). Semantic search deferred to M4 (needs an embedding model) | US-5.1 |
 
 ## Epic 6: Lakehouse and query (M2–M3)

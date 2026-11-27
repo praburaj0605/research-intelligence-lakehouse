@@ -16,7 +16,10 @@ FROM rust:1.97.0-trixie@sha256:b92b8c8574f8f3b207fcb0912fb3e2de4041580b5934d9031
 WORKDIR /src
 COPY Cargo.toml Cargo.lock clippy.toml ./
 COPY crates ./crates
-RUN cargo build --release --locked -p rdl-api --bin rdl-api --bin rdl-worker
+# Optional cap on parallel compiler jobs for machines with little memory (e.g. Docker Desktop
+# with 8 GB): unset uses every core.
+ARG RDL_BUILD_JOBS
+RUN cargo build --release --locked ${RDL_BUILD_JOBS:+--jobs "$RDL_BUILD_JOBS"} -p rdl-api --bin rdl-api --bin rdl-worker
 
 # --- API and general worker -------------------------------------------------
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS api-rootfs

@@ -107,6 +107,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
+      args: { RDL_BUILD_JOBS: "${RDL_BUILD_JOBS:-}" }
       target: api
     depends_on:
       postgres: { condition: service_healthy }
@@ -162,6 +163,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
+      args: { RDL_BUILD_JOBS: "${RDL_BUILD_JOBS:-}" }
       target: api
     entrypoint: ["/usr/local/bin/rdl-worker"]
     depends_on:
@@ -181,6 +183,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
+      args: { RDL_BUILD_JOBS: "${RDL_BUILD_JOBS:-}" }
       target: stats
     depends_on:
       api: { condition: service_started }

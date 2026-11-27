@@ -155,6 +155,29 @@ impl Db {
         Ok(v)
     }
 
+    /// A project's jobs of one kind, newest first.
+    pub async fn list_project_jobs(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+        kind: &str,
+        limit: i64,
+    ) -> DbResult<Vec<Job>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let v = sqlx::query_as::<_, Job>(
+            "SELECT * FROM jobs WHERE tenant_id = $1 AND project_id = $2 AND kind = $3
+             ORDER BY created_at DESC, id DESC LIMIT $4",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .bind(kind)
+        .bind(limit.clamp(1, 200))
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(v)
+    }
+
     /// Cancel a job. Queued jobs are cancelled immediately; running jobs are
     /// flagged and stopped by their worker at the next heartbeat. Terminal
     /// jobs are returned unchanged (idempotent).

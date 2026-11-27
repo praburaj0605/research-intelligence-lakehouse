@@ -1,5 +1,16 @@
 # Test Results
 
+## Session 5, 2026-11-27: project export archive
+| Suite | Command | Result |
+|---|---|---|
+| API | `cargo test -p rdl-api --test export` | outsider refused; 202 then the same export while one runs; download before ready 409; archive bytes and SHA-256 match the listing; tables, originals (byte for byte), full history, manifest hashes all correct; restricted table's data and original withheld with a note; downloads off → metadata and history only; archived project exportable; 2 exports and 2 downloads audited |
+| Mutation | sensitivity check removed from the export | test FAILED (restricted table and original exported), as expected; restored |
+| Retention | `cargo test -p rdl-api --test retention` | still passes with migration 0023 |
+| Web | typecheck, lint, test | pass; **53 tests** (export, polling, download offered when finished) |
+| UI check | separate agent, five checklist lines | all match; plant (bare `<button>`) caught; fixed what it found: status words, `formatBytes`, download fallback message |
+| Smoke (CI) | export of the archived smoke project on Lakekeeper + RustFS, checksum, contents | pending CI |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **169 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: copilot statistics tools
 | Suite | Command | Result |
 |---|---|---|

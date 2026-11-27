@@ -7,6 +7,8 @@ use uuid::Uuid;
 
 /// Job kind that erases a project's tables, objects and rows.
 pub const PROJECT_DELETE_JOB: &str = "project.delete";
+/// Builds a project's export archive (US-10.3).
+pub const PROJECT_EXPORT_JOB: &str = "project.export";
 
 /// An archived project past its tenant's retention period.
 #[derive(Debug, Clone, PartialEq)]
@@ -225,5 +227,31 @@ impl Db {
                 archived_by: a.map(UserId),
             })
             .collect())
+    }
+}
+
+impl Db {
+    /// A project's whole history for its export archive (US-10.3): query
+    /// runs, statistics runs, copilot runs (without internal drafts) and
+    /// reports, oldest first, read in one transaction.
+    pub async fn project_export_records(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+    ) -> DbResult<serde_json::Value> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let v: serde_json::Value = sqlx::query_scalar(concat!(
+            "SELECT jsonb_build_object(",
+            " 'queries', COALESCE((SELECT jsonb_agg(to_jsonb(q) ORDER BY q.created_at) FROM query_runs q WHERE q.tenant_id = $1 AND q.project_id = $2), '[]'),",
+            " 'stats_runs', COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.created_at) FROM stats_runs s WHERE s.tenant_id = $1 AND s.project_id = $2), '[]'),",
+            " 'copilot_runs', COALESCE((SELECT jsonb_agg(to_jsonb(a) - 'draft' ORDER BY a.created_at) FROM ai_runs a WHERE a.tenant_id = $1 AND a.project_id = $2), '[]'),",
+            " 'reports', COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.created_at) FROM reports r WHERE r.tenant_id = $1 AND r.project_id = $2), '[]'))"
+        ))
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(v)
     }
 }

@@ -32,7 +32,7 @@ pub use project_members::{PROJECT_ROLES, ProjectAccess, ProjectMember};
 pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use quotas::TenantQuotas;
 pub use reports::Report;
-pub use retention::{DueDeletion, PROJECT_DELETE_JOB};
+pub use retention::{DueDeletion, PROJECT_DELETE_JOB, PROJECT_EXPORT_JOB};
 pub use sso::{GroupRole, SSO_ROLES, SsoMapping, SsoSync};
 pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
 pub use tables::{

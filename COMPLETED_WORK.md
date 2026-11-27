@@ -1,6 +1,15 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-10.3: project export archive (TD-036)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Job | `rdl-reports/src/export.rs` (`project.export`); `Storage::put_file`; `Db::project_export_records`, `list_project_jobs` | `rdl-api/tests/export.rs`, mutation |
+| Archived projects | `migrations/0023_export_archived.sql` | export + retention tests |
+| API | `POST/GET /projects/{id}/exports`, `GET …/exports/{id}/download` | API test |
+| Web | LifecycleCard: export, recent exports, download | `lifecycle.test.tsx`, separate UI check |
+| Smoke | `deploy/dev/smoke_test.py` exports the archived project | CI containers job |
+
 ### Copilot statistics tools (TD-035)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

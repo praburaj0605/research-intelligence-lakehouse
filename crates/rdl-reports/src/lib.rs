@@ -6,6 +6,7 @@
 //! C1, …), and methods, data versions and caveats are derived from the runs.
 //! A final report stores its document, so its exports never change.
 
+pub mod export;
 mod render;
 
 pub use render::{to_html, to_markdown};

@@ -4,7 +4,7 @@ Checks: API readiness, dev-token auth, personal tenant provisioning, project
 create/read, audit trail, unauthenticated rejection, and basic S3 reachability
 of RustFS.
 """
-import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
+import base64, hashlib, hmac, io, json, os, sys, time, urllib.error, urllib.request, zipfile
 
 API = os.environ.get("API", "http://localhost:8080")
 S3 = os.environ.get("S3", "http://localhost:9000")
@@ -232,6 +232,26 @@ def main():
     # objects in RustFS, then rows) and confirm it is gone.
     st, arch = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/archive", tok)
     check(st == 200 and arch.get("archived_at"), f"project archived (status={st}, body={arch})")
+    # US-10.3: an archived project can still be exported (tables read through
+    # Lakekeeper, originals from RustFS), and the archive matches its checksum.
+    st, ex = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/exports", tok)
+    check(st == 202, f"export queued (status={st}, body={ex})")
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        st, exports = call("GET", f"/v1/tenants/{tid}/projects/{p['id']}/exports", tok)
+        e = next((x for x in exports if x["id"] == ex["id"]), {})
+        if e.get("status") in ("succeeded", "failed", "cancelled"):
+            break
+        time.sleep(1)
+    check(e.get("status") == "succeeded", f"export built (status={e.get('status')}, error={e.get('error')})")
+    req = urllib.request.Request(API + f"/v1/tenants/{tid}/projects/{p['id']}/exports/{ex['id']}/download")
+    req.add_header("Authorization", f"Bearer {tok}")
+    with urllib.request.urlopen(req, timeout=60) as r:
+        archive = r.read()
+    check(hashlib.sha256(archive).hexdigest() == e.get("sha256"), "export archive matches its checksum")
+    names = zipfile.ZipFile(io.BytesIO(archive)).namelist()
+    check("manifest.json" in names and any(n.startswith("tables/") and n.endswith("/data.parquet") for n in names)
+          and any(n.startswith("originals/") for n in names), f"export holds tables, originals and a manifest ({len(names)} files)")
     st, d = call("POST", f"/v1/tenants/{tid}/projects/{p['id']}/deletion", tok, {"confirm_title": p["title"], "reason": "smoke test"})
     check(st == 202, f"deletion queued (status={st}, body={d})")
     deadline = time.time() + 180

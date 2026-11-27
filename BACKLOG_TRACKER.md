@@ -15,7 +15,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE-V (CI 45765106076): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). The copilot proposes allow-listed analyses, approved with the SQL and cited as evidence E2 (TD-035) |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | DONE-V (CI 45767330325): templates, evidence blocks, generated methods/data versions/caveats, frozen final document with SHA-256, Markdown/HTML/bundle exports (TD-029) |
 | M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
-| M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | TODO |
+| M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | IN_PROGRESS: US-3.5, 10.1, 10.3, 10.4, 10.5 done; 10.2 audit coverage, 10.6 per-tenant provider left |
 
 ## Epic 0: Project bootstrap
 | ID | Item | Status | Depends | Notes |
@@ -43,7 +43,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-2.4 | Background jobs retain tenant/actor/project scope | DONE-V | — | Job row stores tenant/actor/project; worker rebuilds scope via `resolve_scope` at run time (revoked actors fail the job); mutation-tested |
 | US-2.5 | Isolation tests: metadata, storage, search, query, cache, AI memory | IN_PROGRESS | — | Metadata: DONE-V (11 DB + 1 API cross-route test). Others as those layers arrive |
 | ID-004 | Production OIDC: JWKS validation, key rotation, MFA via IdP | DONE-V | — | **Web DONE-V:** PKCE login via oidc-client-ts (sessionStorage, silent renew, callback, sign-out). **API DONE-V:** `auth.mode=oidc`, discovery, JWKS cache (TTL, rate-limited refresh, stale-key fallback), alg pinning per key, iss/aud/exp/nbf, `require_mfa` via amr; dev tokens refused outside dev/test. Validation against a real IdP is tracked in KI-006 |
-| ID-005 | Project-level membership and permissions | DONE (local; CI pending) | US-3.5 | TD-030: restricted projects invisible by RLS; project roles narrow tenant roles; writes checked by trigger |
+| ID-005 | Project-level membership and permissions | DONE-V | US-3.5 | TD-030: restricted projects invisible by RLS; project roles narrow tenant roles; writes checked by trigger |
 
 ## Epic 3: Research projects
 | ID | Item | Status | Depends | Notes |
@@ -52,7 +52,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-3.2 | Hypotheses, variables, methodology notes, milestones | TODO | US-3.1 | |
 | US-3.3 | Attach datasets, analyses, reports, documents | PARTIAL | US-4.x | Datasets, analyses, queries, copilot answers and reports live in the project; documents (non-tabular) TODO |
 | US-3.4 | Project activity and analysis history | PARTIAL | US-10.2 | Query, copilot and analysis histories per project; tenant audit log. A single project activity feed TODO |
-| US-3.5 | Share project with controlled permissions | DONE (local; CI pending) | ID-005 | Access card: restrict to members, add by workspace email, change role, remove; audited |
+| US-3.5 | Share project with controlled permissions | DONE-V | ID-005 | Access card: restrict to members, add by workspace email, change role, remove; audited |
 
 ## Epic 4: Upload and ingestion (M1)
 | ID | Item | Status | Depends |
@@ -100,10 +100,10 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 ## Epic 10: Governance and institutional readiness (M6–M8)
 | ID | Item | Status | Depends |
 |----|------|--------|---------|
-| US-10.1 | Sensitivity labels, steward review | DONE (local; CI pending) | US-5.x | TD-031: five labels, steward/admin review with note, suggestion from column names, export blocks, AI exclusions |
+| US-10.1 | Sensitivity labels, steward review | DONE-V | US-5.x | TD-031: five labels, steward/admin review with note, suggestion from column names, export blocks, AI exclusions |
 | US-10.2 | Audit events: access, query, export, sharing, AI execution | IN_PROGRESS | — | **10.2a DONE-V:** append-only `audit_events`, tenant RLS, written in the same transaction as each mutation, denied actions, request ids, `GET /v1/tenants/{id}/audit` with a cursor. **Remaining:** data-access and query/export/AI events as those features land; non-member probes go only to the security log (KI-013) |
-| US-10.3 | Retention, archive, deletion, export workflows | PARTIAL (local; CI pending) | US-6.x | TD-032: archive (read-only)/restore, title-confirmed erasure job (Iceberg purge, all objects, rows; audit kept), tenant retention days with a worker sweep. Exports: per-run CSV, scripts, report bundles. A single project export archive TODO |
-| US-10.4 | Institutional SSO and role mapping | DONE (local; CI pending) | ID-004 | TD-033: per-tenant group→role and verified-domain mapping applied at sign-in (join, role change, deprovision); only SSO-created memberships change; Workspace settings page |
+| US-10.3 | Retention, archive, deletion, export workflows | DONE | US-6.x | TD-032: archive (read-only)/restore, title-confirmed erasure, retention sweep. TD-036: project export archive (tables, originals, full history, reports, checksummed manifest; download rules apply; archived projects exportable; audited) |
+| US-10.4 | Institutional SSO and role mapping | DONE-V | ID-004 | TD-033: per-tenant group→role and verified-domain mapping applied at sign-in (join, role change, deprovision); only SSO-created memberships change; Workspace settings page |
 | US-10.5 | Dedicated deployment configuration | DONE | US-1.2 | `deploy/k8s/overlays/dedicated`: own namespace, IdP, bucket, warehouse, egress CIDR, AI off by default; runbook section (TD-034) |
 | US-10.6 | Tenant-configurable AI model/provider policy | PARTIAL: tenant policy (on/off, sample values, daily limit; audited); provider and model are deployment config (`RDL_AI__*`). Per-tenant provider choice TODO | US-7.x |
 

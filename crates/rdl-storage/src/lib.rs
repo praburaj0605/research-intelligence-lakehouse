@@ -362,6 +362,28 @@ impl Storage {
     }
 
     /// Stream an object in chunks (for large files).
+    /// Store a local file, streamed in chunks.
+    pub async fn put_file(
+        &self,
+        key: &ObjectKey,
+        path: &std::path::Path,
+    ) -> StorageResult<StoredObject> {
+        use tokio::io::AsyncReadExt;
+        let f = tokio::fs::File::open(path)
+            .await
+            .map_err(|e| StorageError::Stream(e.to_string()))?;
+        let chunks = futures::stream::unfold(Some(f), |state| async move {
+            let mut f = state?;
+            let mut buf = Vec::with_capacity(8 << 20);
+            match (&mut f).take(8 << 20).read_to_end(&mut buf).await {
+                Ok(0) => None,
+                Ok(_) => Some((Ok::<_, std::io::Error>(Bytes::from(buf)), Some(f))),
+                Err(e) => Some((Err(e), None)),
+            }
+        });
+        self.put_stream(key, Box::pin(chunks), u64::MAX).await
+    }
+
     pub async fn get_stream(
         &self,
         key: &ObjectKey,

@@ -466,3 +466,17 @@ export type SsoMapping = z.infer<typeof SsoMapping>;
 
 export const Features = z.object({ lakehouse: z.boolean(), copilot: z.boolean(), statistics: z.boolean() });
 export type Features = z.infer<typeof Features>;
+
+/** A project export archive (US-10.3). */
+export const ProjectExport = z.object({
+  id: z.string().uuid(),
+  status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
+  created_at: z.string(),
+  finished_at: z.string().nullable(),
+  bytes: z.number().nullable(),
+  sha256: z.string().nullable(),
+  data_included: z.boolean().nullable(),
+  notes: z.array(z.string()),
+  error: z.string().nullable(),
+});
+export type ProjectExport = z.infer<typeof ProjectExport>;

@@ -39,6 +39,14 @@ pub fn router() -> Router<AppState> {
             "/v1/tenants/{tenant_id}/projects/{project_id}/deletion",
             axum::routing::post(delete_project),
         )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/exports",
+            get(list_exports).post(create_export),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/exports/{export_id}/download",
+            get(download_export),
+        )
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -274,4 +282,152 @@ pub async fn delete_project(
         axum::http::StatusCode::ACCEPTED,
         Json(DeletionQueued { job_id }),
     ))
+}
+
+/// A project export archive (US-10.3, TD-036).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProjectExport {
+    pub id: Uuid,
+    /// `queued`, `running`, `succeeded`, `failed` or `cancelled`.
+    pub status: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    #[schema(required = true)]
+    pub finished_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Archive size, once built.
+    #[schema(required = true)]
+    pub bytes: Option<i64>,
+    #[schema(required = true)]
+    pub sha256: Option<String>,
+    /// Whether table data and original files are included (the workspace's download setting).
+    #[schema(required = true)]
+    pub data_included: Option<bool>,
+    /// What was withheld, and why.
+    pub notes: Vec<String>,
+    #[schema(required = true)]
+    pub error: Option<String>,
+}
+
+impl From<rdl_db::Job> for ProjectExport {
+    fn from(j: rdl_db::Job) -> Self {
+        let r = j.result.unwrap_or_default();
+        Self {
+            id: j.id,
+            status: j.status,
+            created_at: j.created_at,
+            finished_at: j.finished_at,
+            bytes: r["bytes"].as_i64(),
+            sha256: r["sha256"].as_str().map(String::from),
+            data_included: r["data_included"].as_bool(),
+            notes: r["notes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect(),
+            error: j.error,
+        }
+    }
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/projects/{project_id}/exports", tag = "projects",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    responses((status = 202, description = "Building (an export already in progress is returned instead of a new one)", body = ProjectExport),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn create_export(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<(axum::http::StatusCode, Json<ProjectExport>)> {
+    let project = ProjectId(project_id);
+    let scope = manage_scope(&s, &u, tenant_id, project).await?;
+    let kind = rdl_db::PROJECT_EXPORT_JOB;
+    let busy =
+        s.db.list_project_jobs(&scope, project, kind, 5)
+            .await?
+            .into_iter()
+            .find(|j| j.status == "queued" || j.status == "running");
+    let job = match busy {
+        Some(j) => j,
+        None => {
+            s.db.enqueue_job(
+                &scope,
+                rdl_db::NewJob {
+                    kind: kind.into(),
+                    idempotency_key: format!("{kind}:{project_id}:{}", Uuid::now_v7()),
+                    project_id: Some(project),
+                    payload: serde_json::json!({}),
+                    max_attempts: 3,
+                },
+            )
+            .await?
+            .0
+        }
+    };
+    Ok((axum::http::StatusCode::ACCEPTED, Json(job.into())))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/projects/{project_id}/exports", tag = "projects",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    responses((status = 200, description = "Recent exports, newest first", body = [ProjectExport]),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn list_exports(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Vec<ProjectExport>>> {
+    let project = ProjectId(project_id);
+    let scope = manage_scope(&s, &u, tenant_id, project).await?;
+    let jobs =
+        s.db.list_project_jobs(&scope, project, rdl_db::PROJECT_EXPORT_JOB, 20)
+            .await?;
+    Ok(Json(jobs.into_iter().map(Into::into).collect()))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/projects/{project_id}/exports/{export_id}/download", tag = "projects",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id"),
+           ("export_id" = Uuid, Path, description = "Export id")),
+    responses((status = 200, description = "The archive (zip)", content_type = "application/zip"),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, description = "Not built yet, or it failed", body = crate::error::ErrorBody)))]
+pub async fn download_export(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id, export_id)): Path<(Uuid, Uuid, Uuid)>,
+) -> ApiResult<axum::response::Response> {
+    use axum::response::IntoResponse;
+    let project = ProjectId(project_id);
+    let scope = manage_scope(&s, &u, tenant_id, project).await?;
+    let job = s.db.get_job(&scope, export_id).await?;
+    if job.kind != rdl_db::PROJECT_EXPORT_JOB || job.project_id != Some(project_id) {
+        return Err(ApiError::NotFound);
+    }
+    if job.status != "succeeded" {
+        return Err(ApiError::Conflict(format!("The export is {}.", job.status)));
+    }
+    let key = rdl_reports::export::export_key(&scope, project, export_id)
+        .map_err(|e| ApiError::Internal(e.into()))?;
+    let stream = s.storage.get_stream(&key).await.map_err(|_| {
+        ApiError::Conflict("The archive is no longer available; export again.".into())
+    })?;
+    s.db.record_audit(
+        &scope,
+        rdl_db::AuditEvent::success("project.export_download", "project", project_id)
+            .with_metadata(serde_json::json!({ "export_id": export_id })),
+    )
+    .await?;
+    let body = axum::body::Body::from_stream(stream);
+    Ok((
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                "application/zip".to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"project-{project_id}-export.zip\""),
+            ),
+        ],
+        body,
+    )
+        .into_response())
 }

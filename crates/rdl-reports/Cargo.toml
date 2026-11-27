@@ -10,6 +10,10 @@ rdl-core.workspace = true
 rdl-db.workspace = true
 rdl-lake.workspace = true
 rdl-stats.workspace = true
+rdl-jobs.workspace = true
+futures = "0.3.34"
+sha2 = "0.11.1"
+hex = "0.4.3"
 rdl-storage = { path = "../rdl-storage" }
 serde.workspace = true
 serde_json.workspace = true

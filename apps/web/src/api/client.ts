@@ -26,6 +26,7 @@ import {
   ExplainResponse,
   Me,
   Project,
+  ProjectExport,
   UploadSessionResponse,
   Workspace,
 } from "./schemas";
@@ -63,6 +64,9 @@ export interface ApiClient {
   setSso(tenantId: string, m: SsoMapping): Promise<SsoMapping>;
   archiveProject(tenantId: string, projectId: string): Promise<Project>;
   restoreProject(tenantId: string, projectId: string): Promise<Project>;
+  listExports(tenantId: string, projectId: string): Promise<ProjectExport[]>;
+  createExport(tenantId: string, projectId: string): Promise<ProjectExport>;
+  downloadExport(tenantId: string, projectId: string, exportId: string): Promise<Blob>;
   deleteProject(tenantId: string, projectId: string, confirmTitle: string, reason: string): Promise<{ job_id: string }>;
   getClassification(tenantId: string, tableId: string): Promise<ClassificationView>;
   setClassification(tenantId: string, tableId: string, body: { sensitivity: Sensitivity; sensitive_columns: string[]; note: string }): Promise<ClassificationView>;
@@ -197,6 +201,16 @@ export function createApiClient(
       request(ClassificationView, `/v1/tenants/${t}/tables/${id}/classification`, { method: "PUT", body: JSON.stringify(body) }),
     archiveProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}/archive`, { method: "POST" }),
     restoreProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}/restore`, { method: "POST" }),
+    listExports: (t, p) => request(z.array(ProjectExport), `/v1/tenants/${t}/projects/${p}/exports`),
+    createExport: (t, p) => request(ProjectExport, `/v1/tenants/${t}/projects/${p}/exports`, { method: "POST" }),
+    async downloadExport(t, p, e) {
+      const token = getToken();
+      const res = await fetchImpl(`${baseUrl}/v1/tenants/${t}/projects/${p}/exports/${e}/download`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new ApiError(res.status, "download_failed", "Could not download the export.");
+      return res.blob();
+    },
     deleteProject: (t, p, confirm_title, reason) =>
       request(z.object({ job_id: z.string().uuid() }), `/v1/tenants/${t}/projects/${p}/deletion`, {
         method: "POST",

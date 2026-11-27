@@ -290,3 +290,25 @@ _2026-11-27_
 - **Limits.** One analysis per question. An analysis that failed, or did not finish in time, becomes a limitation of the answer. The researcher cannot drop the analysis while keeping the SQL; they reject the plan and ask again.
 Accepted.
 
+## TD-036: Project export archive (US-10.3)
+_2026-11-27_
+- **What it holds.** A project export is one zip:
+  - `project.json`: the project, its members, tables (labels, versions, schema) and files;
+  - `tables/<alias>/data.parquet`: the current version of each table, up to 50 million rows, with a note if a table is cut off;
+  - `originals/<file id>/<name>`: each file exactly as uploaded;
+  - `history/*.json`: the complete query, statistics, copilot and report history (`project_export_records`, with no page limit; copilot drafts are left out);
+  - `reports/<id>/report.md|html`: each final report;
+  - `stats/<id>/reproduce.py`: each statistics run;
+  - `manifest.json`: every file with its size and SHA-256, plus notes on what was withheld.
+- **Download rules.** The same rules as every other download apply:
+  - when the workspace turns downloads off, only metadata and history are included;
+  - the data and originals of tables labelled sensitive or restricted are always withheld, each with a note.
+- **Who and how.**
+  - Only people who manage the project can export or download (`ProjectUpdate` plus project manage), and there is one export at a time per project.
+  - The archive is built by the `project.export` job: it is streamed to a temporary directory, zipped in a blocking task, and stored at `artifacts/exports/<id>.zip`, so erasing the project erases its exports too.
+  - The API lists exports and streams the download.
+  - Both the export and each download are audited (`project.export` with counts and the checksum, and `project.export_download`).
+- **Archived projects.** An archived project can still be exported: migration 0023 lets exactly the `project.export` job be inserted into an archived project, and every other insert is still refused.
+- **Limits.** The archive size is bounded only by the table row limit and the worker's temporary disk (20 Gi in Kubernetes). Exports are not deleted automatically before the project is erased; a cleanup sweep could come later.
+Accepted.
+

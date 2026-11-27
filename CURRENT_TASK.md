@@ -10,12 +10,13 @@ _Last updated: 2026-11-27 (Session 5)_
 - US-10.3 archive/restore/erasure/retention (TD-032), commit 7b9932c.
 - US-10.4 SSO role mapping (TD-033): migration 0021, sign-in sync, SSO API, Workspace settings page.
 - US-1.2 / US-1.5 / US-10.5 deployment packaging (TD-034): Kustomize overlays, release workflow, file secrets, feature flags, web image, runbook. Fixed the CI role race (KI-030). CI green (rust, web, manifests).
-- Copilot statistics tools (TD-035): one allow-listed analysis per plan, approved with the SQL, pinned stats run, cited as E2. Local: 168 Rust + 52 web tests.
+- Copilot statistics tools (TD-035): one allow-listed analysis per plan, approved with the SQL, pinned stats run, cited as E2. 
+- US-10.3 project export archive (TD-036). Local: 169 Rust + 53 web tests.
 
 ## Next
 1. Confirm CI for the copilot-statistics commit and the conditional attestation.
 2. Show the Analyze page's readable analysis labels on the copilot page (shared labels module); KI-031 bound-aware number checks.
-3. Project export archive (US-10.3 rest); DG-7 threat model.
+3. US-10.2 audit coverage review; US-10.6 per-tenant AI provider; DG-7 threat model.
 4. KI-027 engine sandbox (separate UID, no network); KI-028 hash-pinned Python lock.
 5. US-7.8 rerun button; US-5.3–5.5.
 

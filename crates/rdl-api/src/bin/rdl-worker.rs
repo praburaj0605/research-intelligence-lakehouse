@@ -87,6 +87,13 @@ async fn main() -> anyhow::Result<()> {
     }
     if let Some(lake) = lake {
         rdl_lake::job::register(&mut worker, storage.clone(), lake.clone());
+        // US-10.3: project export archives.
+        rdl_reports::export::register(
+            &mut worker,
+            storage.clone(),
+            lake.clone(),
+            settings.query.job_limits(),
+        );
         // US-6.4: background query runs.
         rdl_lake::runs::register(
             &mut worker,

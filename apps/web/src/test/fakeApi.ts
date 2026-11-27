@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiRun, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiRun, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -19,6 +19,7 @@ export interface FakeExtras {
   queryRuns: QueryRun[];
   aiPolicy: AiPolicy;
   aiRuns: AiRun[];
+  exports: (ProjectExport & { project_id: string })[];
   aiSteps: Map<string, AiStep[]>;
   approvals: { id: string; sql?: string }[];
   statsRuns: StatsRun[];
@@ -34,6 +35,11 @@ export interface FakeExtras {
   parts: Map<string, Map<number, number>>;
   putCalls: number;
 }
+
+const exportView = (e: ProjectExport & { project_id: string }): ProjectExport => ({
+  id: e.id, status: e.status, created_at: e.created_at, finished_at: e.finished_at, bytes: e.bytes,
+  sha256: e.sha256, data_included: e.data_included, notes: [...e.notes], error: e.error,
+});
 
 export function fakeApi(
   opts: { auditForbidden?: boolean; auditEvents?: number; failPartTimes?: number; aiAdmin?: boolean } = {},
@@ -72,6 +78,7 @@ export function fakeApi(
     queryRuns: [] as QueryRun[],
     aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null } as AiPolicy,
     aiRuns: [] as AiRun[],
+    exports: [] as (ProjectExport & { project_id: string })[],
     aiSteps: new Map<string, AiStep[]>(),
     approvals: [] as { id: string; sql?: string }[],
     statsRuns: [] as StatsRun[],
@@ -289,6 +296,15 @@ export function fakeApi(
       p.archived_at = null;
       return { ...p };
     },
+    listExports: async (_t: string, p: string) => extras.exports.filter((e) => e.project_id === p).map(exportView),
+    createExport: async (_t: string, p: string) => {
+      const e = { id: crypto.randomUUID(), project_id: p, status: "queued" as ProjectExport["status"], created_at: new Date().toISOString(),
+        finished_at: null as string | null, bytes: null as number | null, sha256: null as string | null, data_included: null as boolean | null,
+        notes: [] as string[], error: null as string | null };
+      extras.exports.unshift(e);
+      return exportView(e);
+    },
+    downloadExport: async () => new Blob(["PK"], { type: "application/zip" }),
     deleteProject: async (t: string, id: string, confirm: string) => {
       const p = projects.find((x) => x.id === id && x.tenant_id === t)!;
       if (confirm !== p.title) throw new ApiError(422, "invalid", "Type the project's exact title to confirm deletion.");

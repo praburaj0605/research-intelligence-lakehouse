@@ -221,6 +221,32 @@ async fn suggestions_are_computed_from_data_and_reviewed() {
         "no values stored"
     );
 
+    // US-5.6: tables can be found by what their columns mean.
+    let found = |q: &'static str| {
+        let (s, alice, tid) = (s.clone(), alice.clone(), tid.clone());
+        async move {
+            let hits = ok(
+                &s,
+                "GET",
+                &format!("/v1/tenants/{tid}/datasets/search?q={q}"),
+                &alice,
+                None,
+            )
+            .await;
+            let mut v: Vec<String> = hits
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| h["alias"].as_str().unwrap().to_string())
+                .collect();
+            v.sort();
+            v
+        }
+    };
+    assert_eq!(found("contact").await, ["students"]);
+    assert_eq!(found("kg").await, ["students"]);
+    assert_eq!(found("date").await, ["visits"]);
+
     // Review: edit a meaning (accepted), reject the contact, accept the join.
     let w = meaning("students", "weight_kg").unwrap();
     let id = |v: &Value| v["id"].as_str().unwrap().to_string();
@@ -259,6 +285,11 @@ async fn suggestions_are_computed_from_data_and_reviewed() {
     )
     .await;
     assert!(st.is_success());
+    assert!(
+        found("contact").await.is_empty(),
+        "a rejected meaning is not searchable"
+    );
+    assert_eq!(found("g").await, ["students"]);
 
     // A refresh keeps every decision.
     ok(

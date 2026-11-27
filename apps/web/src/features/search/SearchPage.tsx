@@ -24,9 +24,9 @@ export function SearchPage() {
 
   return (
     <div className="stack">
-      <PageHeader title="Find datasets" description="Search every project's tables by name, description, tag or column." />
+      <PageHeader title="Find datasets" description="Search every project's tables by name, description, tag, column or what a column means." />
       <form role="search" onSubmit={(e) => e.preventDefault()}>
-        <TextField label="Search" type="search" value={q} onChange={(e) => setQ(e.target.value)} hint="For example: attendance, score or a tag." maxLength={200} />
+        <TextField label="Search" type="search" value={q} onChange={(e) => setQ(e.target.value)} hint="For example: attendance, a tag or a meaning such as date or kg." maxLength={200} />
       </form>
       {hits.isFetching && <Loading label="Searching…" />}
       {hits.isError && <Alert>Could not search. Try again.</Alert>}

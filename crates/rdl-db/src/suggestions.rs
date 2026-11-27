@@ -146,6 +146,34 @@ impl SuggestionDecision {
     }
 }
 
+/// Recompute the project's tables' `meaning_terms` (US-5.6): the roles and
+/// units of column meanings that were not rejected, corrections first.
+async fn sync_meaning_terms(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant: Uuid,
+    project: Uuid,
+) -> DbResult<()> {
+    sqlx::query(
+        "UPDATE dataset_tables t SET meaning_terms = coalesce((
+             SELECT string_agg(DISTINCT term, ' ' ORDER BY term)
+             FROM data_suggestions s,
+                  LATERAL (VALUES
+                      (coalesce(s.decision->>'role', s.proposal->>'role')),
+                      (CASE WHEN s.decision ? 'unit' THEN s.decision->>'unit' ELSE s.proposal->>'unit' END)
+                  ) v(term)
+             WHERE s.tenant_id = t.tenant_id AND s.project_id = t.project_id
+               AND s.kind = 'column_meaning' AND s.status <> 'rejected'
+               AND s.proposal->>'table_id' = t.id::text AND v.term IS NOT NULL AND v.term <> ''), '')
+         WHERE t.tenant_id = $1 AND t.project_id = $2",
+    )
+    .bind(tenant)
+    .bind(project)
+    .execute(&mut **tx)
+    .await
+    .map_err(DbError::from_sqlx)?;
+    Ok(())
+}
+
 impl Db {
     /// Whether the caller may change the project's content (its project
     /// role, and the project is not archived): the triggers' own check.
@@ -244,6 +272,7 @@ impl Db {
             .map_err(DbError::from_sqlx)?;
             proposed += r.rows_affected() as usize;
         }
+        sync_meaning_terms(&mut tx, scope.tenant_id.as_uuid(), project.as_uuid()).await?;
         let ev = AuditEvent::success("suggestion.refresh", "project", project.as_uuid())
             .with_metadata(json!({ "computed": items.len(), "proposed": proposed }));
         audit::record(
@@ -283,6 +312,9 @@ impl Db {
         .await
         .map_err(DbError::from_sqlx)?
         .ok_or(DbError::NotFound)?;
+        if s.kind == "column_meaning" {
+            sync_meaning_terms(&mut tx, scope.tenant_id.as_uuid(), s.project_id).await?;
+        }
         let ev = AuditEvent::success("suggestion.decide", "data_suggestion", id).with_metadata(json!({
             "project_id": s.project_id,
             "kind": s.kind,

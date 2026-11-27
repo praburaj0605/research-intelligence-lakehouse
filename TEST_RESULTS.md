@@ -8,6 +8,9 @@
 | DB | `cargo test -p rdl-db --test suggestions` | a refresh updates proposed rows only, removes vanished ones, never changes a decided one; another tenant sees nothing |
 | Mutation | refresh upsert without its `status = 'proposed'` guard | DB test FAILED, as expected; restored |
 | API | `cargo test -p rdl-api --test suggestions` | real CSVs through ingest, lake and the job: visits.student_id → students.student_id many-to-one, coverage 1.0 and 0.9; meanings for kg, email, date and ids; no values stored; one job while queued; accept, reject, correct, invalid 422s, undo; refresh keeps decisions; audit 2 refreshes and 4 decisions; other tenant 403/404; archived 409 |
+| Search | same API test | "contact", "kg" and "date" find the right tables; after rejecting the contact meaning it no longer matches; the corrected unit "g" matches |
+| Mutation | rejected meanings kept in `meaning_terms` | API test FAILED, as expected; restored |
+| UI check (search) | separate agent, one line | hint and page description reworded to the family's list style (no serial comma, shorter) |
 | Copilot | `cargo test -p rdl-ai --test copilot the_plan_sees_only_accepted_suggestions_and_no_sensitive_ones` | accepted join and corrected meaning in the plan prompt; rejected, proposed and sensitive ones absent |
 | Mutation | sensitive-column filter removed from the copilot context | test FAILED, as expected; restored |
 | Found by test | overlap query rejected by DataFusion (unnamed scalar subqueries) | fixed with aliases; failed pairs now counted in the job result |

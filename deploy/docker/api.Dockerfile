@@ -48,6 +48,7 @@ RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /opt/rdl-
  && pip install --no-cache-dir --no-deps /opt/rdl-stats \
  && python -m pip uninstall -y pip \
  && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/idlelib /usr/local/lib/python3.13/tkinter \
+           /usr/local/lib/python3.13/lib-dynload/_tkinter.*.so \
            /usr/local/lib/python3.13/turtledemo /usr/local/bin/idle3* /usr/local/bin/pydoc3* /usr/local/bin/pip* \
  && rm -rf /usr/local/lib/python3.13/test /usr/local/lib/python3.13/idlelib \
  && python3 -I -c "import numpy, scipy, statsmodels, pyarrow, rdl_stats"

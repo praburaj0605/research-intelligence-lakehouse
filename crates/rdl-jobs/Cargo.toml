@@ -12,10 +12,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+opentelemetry.workspace = true
+chrono.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
 sqlx.workspace = true
 rdl-db = { path = "../rdl-db", features = ["testing"] }
 

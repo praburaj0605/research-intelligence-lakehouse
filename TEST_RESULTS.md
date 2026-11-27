@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 5, 2026-11-27: isolation across data layers, job telemetry
+| Suite | Command | Result |
+|---|---|---|
+| Isolation | `cargo test -p rdl-api --test isolation` | tenant B, knowing every id of tenant A, gets 404 or 403 from 49 checks across storage, search, query, statistics, reports, exports and copilot runs and traces, under both tenants' paths; no body carries A's marker; A's alias does not resolve in B's project; B's AI context has no tables. **Found:** rejecting A's copilot run answered 409 (suggesting it exists); fixed to 404 |
+| Telemetry | `cargo test -p rdl-api --test telemetry_jobs` | `job` span exported with kind; the handler's span is its child in the same trace; `rdl.job.duration` and `rdl.job.queue_wait` carry kind and outcome only |
+| Mutation | the handler spawned without the job span | test FAILED ("the handler runs inside the job span"), as expected; restored |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **181 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: approving the SQL without its analysis
 | Suite | Command | Result |
 |---|---|---|

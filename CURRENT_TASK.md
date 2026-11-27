@@ -19,11 +19,12 @@ _Last updated: 2026-11-27 (Session 5)_
 - KI-027 Landlock sandbox for the statistics engine (TD-040).
 - KI-031 p-value bounds; readable analysis names on the copilot page. Local: 178 Rust + 55 web tests.
 - Approve the SQL without its analysis (TD-035). Local: 179 Rust + 56 web tests.
+- US-2.5 isolation across data layers; US-1.4 job telemetry. Local: 181 Rust + 56 web tests.
 
 ## Next
 1. Confirm CI for the copilot-statistics commit and the conditional attestation.
 2. Show the Analyze page's readable analysis labels on the copilot page (shared labels module); KI-031 bound-aware number checks.
-3. **Blocked on the user:** GitHub Actions billing (KI-034); then confirm CI, especially the engine sandbox in the container. The local follow-ups are done.
+3. **Blocked on the user:** GitHub Actions billing (KI-034); then confirm CI, especially the engine sandbox in the container. The local follow-ups are done. Then the remaining backlog stories: US-3.2 research design (next), US-3.3 documents, US-3.4 activity feed, US-5.3–5.5.
 4. KI-027 engine sandbox (separate UID, no network); KI-028 hash-pinned Python lock.
 5. US-7.8 rerun button; US-5.3–5.5.
 

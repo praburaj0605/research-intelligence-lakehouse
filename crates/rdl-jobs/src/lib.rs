@@ -8,6 +8,7 @@
 //! worker's lease, so a stalled worker can never overwrite a job another
 //! worker has taken over.
 
+use opentelemetry::KeyValue;
 use rdl_core::{TenantId, TenantScope, UserId};
 use rdl_db::{Db, DbError, FailOutcome, Job};
 use std::collections::HashMap;
@@ -16,6 +17,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
+use tracing::Instrument;
 
 /// Error returned by a handler.
 #[derive(Debug, thiserror::Error)]
@@ -134,9 +136,24 @@ impl Worker {
             return Ok(None);
         };
         let span = tracing::info_span!("job", job.id = %job.id, job.kind = %job.kind, tenant = %job.tenant_id, attempt = job.attempts);
-        let _e = span.enter();
-        let outcome = self.process(job.clone()).await?;
-        tracing::info!(?outcome, "job processed");
+        // US-1.4: time from becoming runnable to being claimed.
+        let wait = (chrono::Utc::now() - job.run_after)
+            .to_std()
+            .unwrap_or_default();
+        metrics::queue_wait().record(
+            wait.as_secs_f64(),
+            &[KeyValue::new("job.kind", job.kind.clone())],
+        );
+        let started = std::time::Instant::now();
+        let outcome = self.process(job.clone()).instrument(span.clone()).await?;
+        metrics::duration().record(
+            started.elapsed().as_secs_f64(),
+            &[
+                KeyValue::new("job.kind", job.kind.clone()),
+                KeyValue::new("outcome", metrics::outcome(&outcome)),
+            ],
+        );
+        span.in_scope(|| tracing::info!(?outcome, "job processed"));
         Ok(Some((job, outcome)))
     }
 
@@ -171,7 +188,8 @@ impl Worker {
             db: self.db.clone(),
             progress: ptx,
         };
-        let mut work = tokio::spawn(handler(ctx));
+        // The handler runs in its own task, inside the job's span.
+        let mut work = tokio::spawn(handler(ctx).instrument(tracing::Span::current()));
         let lease = self.cfg.lease.as_secs().max(1) as i64;
         let mut ticker = tokio::time::interval(self.cfg.heartbeat);
         ticker.tick().await; // first tick fires immediately
@@ -243,6 +261,53 @@ impl Worker {
                 _ = tokio::time::sleep(self.cfg.poll_interval) => {}
                 _ = shutdown.changed() => {}
             }
+        }
+    }
+}
+
+/// Job metrics (US-1.4). Attributes are the job kind and outcome only: no
+/// tenant, user or payload (bounded cardinality, nothing identifying).
+/// Exported when the process configured an OpenTelemetry meter provider.
+mod metrics {
+    use super::Processed;
+    use opentelemetry::metrics::Histogram;
+    use std::sync::OnceLock;
+
+    fn meter() -> opentelemetry::metrics::Meter {
+        opentelemetry::global::meter("rdl-jobs")
+    }
+
+    pub fn duration() -> &'static Histogram<f64> {
+        static H: OnceLock<Histogram<f64>> = OnceLock::new();
+        H.get_or_init(|| {
+            meter()
+                .f64_histogram("rdl.job.duration")
+                .with_unit("s")
+                .with_description("Time to process one job attempt, by kind and outcome")
+                .build()
+        })
+    }
+
+    pub fn queue_wait() -> &'static Histogram<f64> {
+        static H: OnceLock<Histogram<f64>> = OnceLock::new();
+        H.get_or_init(|| {
+            meter()
+                .f64_histogram("rdl.job.queue_wait")
+                .with_unit("s")
+                .with_description(
+                    "Time from a job becoming runnable to a worker claiming it, by kind",
+                )
+                .build()
+        })
+    }
+
+    pub fn outcome(p: &Processed) -> &'static str {
+        match p {
+            Processed::Succeeded => "succeeded",
+            Processed::Retrying => "retrying",
+            Processed::Failed => "failed",
+            Processed::Cancelled => "cancelled",
+            Processed::LeaseLost => "lease_lost",
         }
     }
 }

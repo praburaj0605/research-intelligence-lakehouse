@@ -4933,6 +4933,7 @@ name = "rdl-jobs"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "opentelemetry",
  "rdl-core",
  "rdl-db",
  "serde_json",

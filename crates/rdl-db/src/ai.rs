@@ -384,6 +384,9 @@ impl Db {
     }
 
     pub async fn reject_ai_run(&self, scope: &TenantScope, id: Uuid) -> DbResult<AiRun> {
+        // Not found (another tenant's or no such run) before "not awaiting
+        // approval": the answer must not suggest that a hidden run exists.
+        self.get_ai_run(scope, id).await?;
         self.ai_update(
             scope,
             "UPDATE ai_runs SET status = 'rejected', updated_at = now()

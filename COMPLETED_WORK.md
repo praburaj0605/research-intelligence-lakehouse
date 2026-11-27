@@ -1,6 +1,15 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### US-3.3: documents in a project (TD-043)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Detection | `rdl-ingest/src/detect.rs`: PDF, DOCX, PNG, JPEG, Markdown; `Format::is_document` | unit test |
+| Data | `migrations/0026_documents.sql`: `kind`, format CHECK, ready-shape CHECK; `Db::mark_document_ready` | `tests/documents.rs` |
+| Ingest | document branch: scan, promote raw, manifest, mark ready, drop quarantine copy | `tests/documents.rs` |
+| API | `GET /files/{id}/download` (read access, export and sensitivity rules, audited) | `tests/documents.rs` |
+| Web | Files list marks documents; file page "Download the original"; no table or profile for documents | `files.test.tsx`, mutation, separate UI check |
+
 ### US-10.6: per-tenant AI provider (TD-038), completing M8
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

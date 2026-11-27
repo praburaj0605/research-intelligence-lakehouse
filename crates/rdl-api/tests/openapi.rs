@@ -61,6 +61,7 @@ fn every_api_route_is_documented_and_secured() {
         "/v1/tenants/{tenant_id}/projects/{project_id}/exports",
         "/v1/tenants/{tenant_id}/projects/{project_id}/design",
         "/v1/tenants/{tenant_id}/projects/{project_id}/activity",
+        "/v1/tenants/{tenant_id}/files/{file_id}/download",
         "/v1/tenants/{tenant_id}/design/{item_id}",
         "/v1/tenants/{tenant_id}/projects/{project_id}/exports/{export_id}/download",
         "/v1/tenants/{tenant_id}/sso",

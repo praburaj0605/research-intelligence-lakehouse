@@ -56,6 +56,7 @@ export interface ApiClient {
   completeUpload(tenantId: string, uploadId: string): Promise<CompletedUpload>;
   listFiles(tenantId: string, projectId: string): Promise<DatasetFile[]>;
   getFile(tenantId: string, fileId: string): Promise<DatasetFile>;
+  downloadFile(tenantId: string, fileId: string): Promise<Blob>;
   getProfile(tenantId: string, fileId: string): Promise<DatasetProfile>;
   getFileTable(tenantId: string, fileId: string): Promise<DatasetTable>;
   listTables(tenantId: string, projectId: string): Promise<DatasetTable[]>;
@@ -166,6 +167,19 @@ export function createApiClient(
     completeUpload: (t, u) => request(CompletedUpload, `/v1/tenants/${t}/uploads/${u}/complete`, { method: "POST" }),
     listFiles: (t, p) => request(z.array(DatasetFile), `/v1/tenants/${t}/projects/${p}/files`),
     getFile: (t, f) => request(DatasetFile, `/v1/tenants/${t}/files/${f}`),
+    async downloadFile(t, f) {
+      const token = getToken();
+      const res = await fetchImpl(`${baseUrl}/v1/tenants/${t}/files/${f}/download`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const body = ApiErrorBody.safeParse(await res.json().catch(() => null));
+        throw body.success
+          ? new ApiError(res.status, body.data.error.code, body.data.error.message)
+          : new ApiError(res.status, "download_failed", "Could not download the file.");
+      }
+      return res.blob();
+    },
     getProfile: (t, f) => request(DatasetProfile, `/v1/tenants/${t}/files/${f}/profile`),
     getFileTable: (t, f) => request(DatasetTable, `/v1/tenants/${t}/files/${f}/table`),
     createStatsRun: (t, p, body) =>

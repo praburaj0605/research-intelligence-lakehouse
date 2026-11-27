@@ -8,6 +8,12 @@ pub enum Format {
     Ndjson,
     Parquet,
     Xlsx,
+    // Documents (US-3.3): stored and scanned, not parsed into tables.
+    Pdf,
+    Docx,
+    Png,
+    Jpeg,
+    Markdown,
 }
 
 impl Format {
@@ -18,7 +24,20 @@ impl Format {
             Format::Ndjson => "ndjson",
             Format::Parquet => "parquet",
             Format::Xlsx => "xlsx",
+            Format::Pdf => "pdf",
+            Format::Docx => "docx",
+            Format::Png => "png",
+            Format::Jpeg => "jpeg",
+            Format::Markdown => "markdown",
         }
+    }
+
+    /// A document is kept as uploaded; only datasets become tables.
+    pub fn is_document(self) -> bool {
+        matches!(
+            self,
+            Format::Pdf | Format::Docx | Format::Png | Format::Jpeg | Format::Markdown
+        )
     }
 }
 
@@ -26,7 +45,9 @@ impl Format {
 pub enum DetectError {
     #[error("the file is empty")]
     Empty,
-    #[error("unsupported file type; upload CSV, TSV, JSON, NDJSON, Parquet or XLSX")]
+    #[error(
+        "unsupported file type; upload CSV, TSV, JSON, NDJSON, Parquet or XLSX data, or a PDF, DOCX, PNG, JPEG or Markdown document"
+    )]
     Unsupported,
     #[error("the file content does not match its .{0} extension")]
     ExtensionMismatch(String),
@@ -55,12 +76,22 @@ pub fn detect(
     let by_content = if head.starts_with(b"PAR1") && tail == b"PAR1" {
         Format::Parquet
     } else if head.starts_with(b"PK\x03\x04") {
-        // ZIP container: only accept as XLSX.
-        if ext == "xlsx" {
-            Format::Xlsx
-        } else {
-            return Err(DetectError::Unsupported);
+        // ZIP container: only accept as XLSX or DOCX, by extension.
+        match ext.as_str() {
+            "xlsx" => Format::Xlsx,
+            "docx" => Format::Docx,
+            _ => return Err(DetectError::Unsupported),
         }
+    } else if head.starts_with(b"%PDF-") {
+        Format::Pdf
+    } else if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Format::Png
+    } else if head.starts_with(b"\xFF\xD8\xFF") {
+        Format::Jpeg
+    } else if matches!(ext.as_str(), "md" | "markdown") {
+        // Markdown is UTF-8 text with no further structure to check.
+        text_format(head, &ext)?;
+        Format::Markdown
     } else {
         text_format(head, &ext)?
     };
@@ -69,12 +100,31 @@ pub fn detect(
         Format::Xlsx => ext == "xlsx",
         Format::Json | Format::Ndjson => matches!(ext.as_str(), "json" | "ndjson" | "jsonl"),
         Format::Csv { .. } => matches!(ext.as_str(), "csv" | "tsv" | "txt"),
+        Format::Pdf => ext == "pdf",
+        Format::Docx => ext == "docx",
+        Format::Png => ext == "png",
+        Format::Jpeg => matches!(ext.as_str(), "jpg" | "jpeg"),
+        Format::Markdown => matches!(ext.as_str(), "md" | "markdown"),
     };
     if !ok {
         return Err(
             if matches!(
                 ext.as_str(),
-                "csv" | "tsv" | "txt" | "json" | "ndjson" | "jsonl" | "parquet" | "xlsx"
+                "csv"
+                    | "tsv"
+                    | "txt"
+                    | "json"
+                    | "ndjson"
+                    | "jsonl"
+                    | "parquet"
+                    | "xlsx"
+                    | "pdf"
+                    | "docx"
+                    | "png"
+                    | "jpg"
+                    | "jpeg"
+                    | "md"
+                    | "markdown"
             ) {
                 DetectError::ExtensionMismatch(ext)
             } else {
@@ -172,8 +222,9 @@ mod tests {
             d("a.csv", b"PAR1....PAR1"),
             Err(DetectError::ExtensionMismatch("csv".into()))
         );
+        // PDFs are documents now (US-3.3); other binaries are still refused.
         assert_eq!(
-            d("report.pdf", b"%PDF-1.7 ..."),
+            d("figure.gif", b"GIF89a...."),
             Err(DetectError::Unsupported)
         );
         assert_eq!(d("a.csv", b"PK\x03\x04zip"), Err(DetectError::Unsupported));
@@ -191,6 +242,39 @@ mod tests {
         assert_eq!(
             d("a.csv", "name\nJosé".as_bytes().split_at(10).0),
             Ok(Format::Csv { delimiter: b',' })
+        );
+    }
+
+    #[test]
+    fn documents_are_recognised_by_content_and_extension() {
+        assert_eq!(d("paper.pdf", b"%PDF-1.7\n...%%EOF"), Ok(Format::Pdf));
+        assert_eq!(
+            d("consent.docx", b"PK\x03\x04 word/document.xml"),
+            Ok(Format::Docx)
+        );
+        assert_eq!(d("figure.png", b"\x89PNG\r\n\x1a\n...."), Ok(Format::Png));
+        assert_eq!(d("photo.JPG", b"\xFF\xD8\xFF\xE0...."), Ok(Format::Jpeg));
+        assert_eq!(
+            d("protocol.md", b"# Protocol\n\nSampling by district.\n"),
+            Ok(Format::Markdown)
+        );
+        assert!(Format::Pdf.is_document() && !Format::Csv { delimiter: b',' }.is_document());
+        // A renamed file is refused either way round.
+        assert_eq!(
+            d("paper.csv", b"%PDF-1.7\n"),
+            Err(DetectError::ExtensionMismatch("csv".into()))
+        );
+        assert_eq!(
+            d("data.pdf", b"a,b\n1,2\n"),
+            Err(DetectError::ExtensionMismatch("pdf".into()))
+        );
+        assert_eq!(
+            d("archive.zip", b"PK\x03\x04...."),
+            Err(DetectError::Unsupported)
+        );
+        assert_eq!(
+            d("notes.md", b"\xFF\xFE\x00b"),
+            Err(DetectError::Unsupported)
         );
     }
 }

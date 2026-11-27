@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 5, 2026-11-27: documents (US-3.3)
+| Suite | Command | Result |
+|---|---|---|
+| API | `cargo test -p rdl-api --test documents` | PDF and Markdown become ready documents; an infected file is rejected; no table and no profile for documents; downloads are byte-identical; a CSV original downloads, then 403 once its table is restricted; another tenant blocked; downloads off gives 403; audit: 3 successes, 2 refusals |
+| Web | typecheck (incl. contract), lint, test | pass; **62 tests** |
+| Mutation | document gating removed on the file page | test FAILED, as expected; restored |
+| Ingest | `cargo test -p rdl-ingest` | a PDF renamed `.csv` is now rejected as a mismatch, not as non-UTF-8 (expectation updated) |
+| UI check | separate agent, three lines | all match; plant (bare `<button>` with literal padding) caught |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **187 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: project activity feed (US-3.4)
 | Suite | Command | Result |
 |---|---|---|

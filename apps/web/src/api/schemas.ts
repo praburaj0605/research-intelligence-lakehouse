@@ -86,6 +86,8 @@ export const DatasetFile = z.object({
   column_count: z.number().nullable(),
   ingest_job_id: z.string().uuid().nullable(),
   created_at: z.string(),
+  /** `document` files are kept as uploaded and never become tables (US-3.3). */
+  kind: z.enum(["dataset", "document"]).catch("dataset"),
 });
 export type DatasetFile = z.infer<typeof DatasetFile>;
 

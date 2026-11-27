@@ -332,7 +332,8 @@ async fn invalid_files_are_rejected_with_safe_reasons_and_not_promoted() {
         (
             "report.csv",
             b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj".to_vec(),
-            "UTF-8",
+            // A PDF is recognised (US-3.3), so a renamed one is a mismatch.
+            "does not match its .csv extension",
         ),
         (
             "tool.exe",

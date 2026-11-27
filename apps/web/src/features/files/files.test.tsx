@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { ApiError } from "../../api/client";
 import { App } from "../../App";
 import { TABLE_GOVERNANCE, fakeApi, T1, W1 } from "../../test/fakeApi";
 import { uploadFile } from "./upload";
@@ -43,10 +44,10 @@ describe("files UI", () => {
   it("uploads from the project page and lists the file with its status", async () => {
     const { api, p } = await withProject();
     renderAt(`/projects/${p.id}`, api);
-    expect(await screen.findByText(/No data files yet/)).toBeInTheDocument();
-    const input = screen.getByLabelText("Upload a data file");
+    expect(await screen.findByText(/No files yet/)).toBeInTheDocument();
+    const input = screen.getByLabelText("Upload a file");
     await userEvent.upload(input, new File(["id,score\n1,2\n"], "grades.csv", { type: "text/csv" }));
-    const table = await screen.findByRole("table", { name: "Data files" });
+    const table = await screen.findByRole("table", { name: "Files" });
     expect(within(table).getByRole("link", { name: "grades.csv" })).toBeInTheDocument();
     expect(within(table).getByText("Scanning")).toBeInTheDocument();
   });
@@ -140,4 +141,40 @@ describe("files UI", () => {
     });
     expect(await screen.findByText("Ready")).toBeInTheDocument();
   }, 10000);
+
+  it("lists a document as a document and offers its original, with no table or profile", async () => {
+    const { api, p } = await withProject();
+    await uploadFile(api, T1, p.id, new File(["%PDF-1.7"], "consent-form.pdf", { type: "application/pdf" }));
+    const f = api.files[0]!;
+    expect(f.kind).toBe("document");
+    Object.assign(f, { status: "ready", format: "pdf" });
+    let tableCalls = 0;
+    const getFileTable = api.getFileTable;
+    api.getFileTable = async (...a) => { tableCalls++; return getFileTable(...a); };
+    const downloads: string[] = [];
+    api.downloadFile = async (_t, id) => { downloads.push(id); return new Blob(["%PDF-1.7"]); };
+    URL.createObjectURL = () => "blob:x";
+    URL.revokeObjectURL = () => {};
+
+    renderAt(`/projects/${p.id}`, api);
+    const table = await screen.findByRole("table", { name: "Files" });
+    expect(within(table).getByText(/Document/)).toBeInTheDocument();
+
+    await userEvent.click(within(table).getByRole("link", { name: "consent-form.pdf" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Download the original" }));
+    expect(downloads).toEqual([f.id]);
+    expect(screen.queryByText("Lakehouse table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Column profile" })).not.toBeInTheDocument();
+    expect(tableCalls).toBe(0);
+  });
+
+  it("shows the server's reason when a download is refused", async () => {
+    const { api, p } = await withProject();
+    await uploadFile(api, T1, p.id, new File(["a,b\n1,2\n"], "grades.csv"));
+    Object.assign(api.files[0]!, { status: "ready", format: "csv" });
+    api.downloadFile = async () => { throw new ApiError(403, "forbidden", "Downloads are turned off for this project."); };
+    renderAt(`/projects/${p.id}/files/${api.files[0]!.id}`, api);
+    await userEvent.click(await screen.findByRole("button", { name: "Download the original" }));
+    expect(await screen.findByText("Downloads are turned off for this project.")).toBeInTheDocument();
+  });
 });

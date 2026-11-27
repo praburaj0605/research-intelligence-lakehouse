@@ -50,7 +50,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 |----|------|--------|---------|-------|
 | US-3.1 | Create project: title, description, domain, questions, tags | DONE-V | — | API + UI. No update/delete yet |
 | US-3.2 | Hypotheses, variables, methodology notes, milestones | DONE | US-3.1 | TD-041: `project_design_items` (migration 0025) with per-kind validated details; hypothesis evidence limited to the project's own runs and reports; archived and read-only rules, including deletes; audited; included in project exports; the copilot plans with hypotheses and variables as context (never sensitive columns); "Research design" card on the project page. Editing titles in place: later |
-| US-3.3 | Attach datasets, analyses, reports, documents | PARTIAL | US-4.x | Datasets, analyses, queries, copilot answers and reports live in the project; documents (non-tabular) TODO |
+| US-3.3 | Attach datasets, analyses, reports, documents | DONE | US-4.x | Datasets, analyses, queries, copilot answers and reports live in the project; documents (PDF, Word, PNG, JPEG, Markdown) kept as uploaded and downloadable (TD-043) |
 | US-3.4 | Project activity and analysis history | DONE | US-10.2 | Query, copilot and analysis histories per project; tenant audit log. TD-042: project activity feed (uploads, queries, analyses, copilot questions, reports, research design, exports; newest first, paged, with who did it; built from the project's own records so RLS and project visibility apply; reads are not activity) on the project page |
 | US-3.5 | Share project with controlled permissions | DONE-V | ID-005 | Access card: restrict to members, add by workspace email, change role, remove; audited |
 

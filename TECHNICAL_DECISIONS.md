@@ -361,6 +361,14 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-043: Documents in a project (US-3.3)
+_2026-11-27_
+- **What counts as a document.** PDF, Word (.docx), PNG, JPEG and Markdown, recognised by their magic bytes (and for Markdown and .docx, the extension together with the content). They go through the same upload, size limit and malware scan as data files. A file that fails the scan is rejected and stays in quarantine.
+- **Kept as uploaded.** A document is promoted to the immutable raw area with its manifest and marked ready as `kind = 'document'`. It never becomes a table, so it has no bronze copy, no profile and no lake table. A CHECK (`dataset_files_ready_shape`) holds this: a ready dataset has a bronze key and rows, and a ready document has neither.
+- **Downloading the original.** `GET /files/{id}/download` returns the raw bytes of any ready file, dataset or document, with its content type and `nosniff`. It needs read access to the project. It is refused (403) when the tenant turned exports off, or when the dataset's table is export-blocked by its sensitivity label, so a download cannot get around those rules. The server checks that the raw key is the one recomputed from the file's identity. Each success or refusal is audited.
+- **Not done.** Text extraction and search inside documents, previews, and Office formats other than .docx.
+Accepted.
+
 ## TD-042: Project activity feed (US-3.4)
 _2026-11-27_
 - **What it reads.** The feed is a union of the project's own records: uploads, query runs, statistics runs, copilot questions, reports, research design items and export jobs. It shows the title, status, who did it and when, newest first, and is paged with `before`.

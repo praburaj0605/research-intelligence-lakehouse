@@ -80,6 +80,9 @@ pub struct DatasetFile {
     /// the file becomes its own table.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub target_table_id: Option<Uuid>,
+    /// `dataset` (becomes a table) or `document` (kept as uploaded, US-3.3).
+    #[cfg_attr(feature = "openapi", schema(value_type = DatasetFileKind))]
+    pub kind: String,
 }
 
 /// Documentation-only enum for `dataset_files.status`.
@@ -92,6 +95,15 @@ pub enum DatasetFileStatus {
     Ready,
     Rejected,
     Failed,
+}
+
+/// Documentation-only enum for `dataset_files.kind`.
+#[cfg(feature = "openapi")]
+#[derive(utoipa::ToSchema)]
+#[schema(rename_all = "snake_case")]
+pub enum DatasetFileKind {
+    Dataset,
+    Document,
 }
 
 /// Outcome of ingestion written back by the worker.
@@ -423,6 +435,42 @@ impl Db {
             outcome: audit::Outcome::Denied,
             metadata: serde_json::json!({ "signature": signature.chars().take(200).collect::<String>() }),
         };
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// A scanned document is ready: its original is in the raw zone (US-3.3).
+    pub async fn mark_document_ready(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+        format: &str,
+        raw_key: &str,
+    ) -> DbResult<()> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let n = sqlx::query(
+            "UPDATE dataset_files SET status = 'ready', kind = 'document', format = $3, raw_key = $4, bronze_key = NULL,
+                    row_count = NULL, column_count = NULL, schema = NULL, rejection_reason = NULL, updated_at = now()
+             WHERE tenant_id = $1 AND id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id)
+        .bind(format)
+        .bind(raw_key)
+        .execute(&mut *tx)
+        .await?;
+        if n.rows_affected() == 0 {
+            return Err(DbError::NotFound);
+        }
+        let ev = AuditEvent::success("dataset_file.ingest", "dataset_file", id)
+            .with_metadata(serde_json::json!({ "format": format, "kind": "document" }));
         audit::record(
             &mut tx,
             scope.tenant_id.as_uuid(),

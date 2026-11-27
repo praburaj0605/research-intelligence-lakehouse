@@ -725,6 +725,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/files/{file_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["download_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/projects/{project_id}/design": {
         parameters: {
             query?: never;
@@ -1264,7 +1280,14 @@ export interface components {
              *     the file becomes its own table.
              */
             target_table_id: string | null;
+            /** @description `dataset` (becomes a table) or `document` (kept as uploaded, US-3.3). */
+            kind: components["schemas"]["DatasetFileKind"];
         };
+        /**
+         * @description Documentation-only enum for `dataset_files.kind`.
+         * @enum {string}
+         */
+        DatasetFileKind: "dataset" | "document";
         /**
          * @description Documentation-only enum for `dataset_files.status`.
          * @enum {string}
@@ -4293,6 +4316,55 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    download_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Dataset file id */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file as uploaded (a document or a dataset original) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Downloads are off for this workspace, or the file's table is labelled sensitive or restricted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not ready */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

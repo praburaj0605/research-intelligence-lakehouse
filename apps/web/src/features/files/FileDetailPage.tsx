@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { useApi } from "../../api/context";
 import type { ColumnProfile } from "../../api/schemas";
 import { useTenant } from "../../app/tenant-context";
-import { Alert, Badge, Card, EmptyState, Loading, PageHeader } from "../../design-system/components";
+import { Alert, Badge, Button, Card, EmptyState, Loading, PageHeader } from "../../design-system/components";
 import { STATUS_LABEL, statusTone } from "./status";
 import { formatBytes } from "./upload";
 import { ClassificationCard } from "./ClassificationCard";
@@ -20,6 +20,15 @@ function summary(c: ColumnProfile): string {
   return "—";
 }
 
+function save(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function FileDetailPage() {
   const api = useApi();
   const { tenantId } = useTenant();
@@ -31,10 +40,15 @@ export function FileDetailPage() {
     refetchInterval: (q) => (q.state.data && !["ready", "rejected", "failed"].includes(q.state.data.status) ? 2000 : false),
   });
   const ready = file.data?.status === "ready";
+  // Documents are kept as uploaded: no table, no profile (US-3.3).
+  const dataset = ready && file.data?.kind === "dataset";
+  const download = useMutation({
+    mutationFn: async () => save(await api.downloadFile(tenantId, fileId), file.data?.original_name ?? "file"),
+  });
   const profile = useQuery({
     queryKey: ["profile", tenantId, fileId],
     queryFn: () => api.getProfile(tenantId, fileId),
-    enabled: ready,
+    enabled: dataset,
     retry: false,
     // Profiling runs right after ingestion; poll briefly until it appears.
     refetchInterval: (q) => (q.state.status === "error" ? 2000 : false),
@@ -42,7 +56,7 @@ export function FileDetailPage() {
   const table = useQuery({
     queryKey: ["file-table", tenantId, fileId],
     queryFn: () => api.getFileTable(tenantId, fileId),
-    enabled: ready,
+    enabled: dataset,
     retry: false,
     // The table job follows ingestion; poll until it is recorded.
     refetchInterval: (q) => (q.state.status === "error" ? 3000 : false),
@@ -82,10 +96,20 @@ export function FileDetailPage() {
             <code className="hash">{f.sha256}</code>
           </dd>
         </dl>
+        {ready && (
+          <div>
+            <Button onClick={() => download.mutate()} disabled={download.isPending}>
+              Download the original
+            </Button>
+          </div>
+        )}
+        {download.isError && (
+          <Alert>{download.error instanceof ApiError ? download.error.message : "Could not download the file. Try again."}</Alert>
+        )}
         {f.status === "rejected" && <Alert>{f.rejection_reason ?? "The file was rejected."}</Alert>}
         {f.status === "failed" && <Alert>Processing failed. Upload the file again or contact support.</Alert>}
       </Card>
-      {ready && (
+      {dataset && (
         <Card title="Lakehouse table">
           {table.isPending && <Loading label="Loading the table…" />}
           {table.isError && <Loading label="Creating the table…" />}
@@ -109,8 +133,8 @@ export function FileDetailPage() {
           )}
         </Card>
       )}
-      {ready && table.data && <ClassificationCard tableId={table.data.id} />}
-      {ready && (
+      {dataset && table.data && <ClassificationCard tableId={table.data.id} />}
+      {dataset && (
         <section className="stack" aria-labelledby="profile-h">
           <h2 id="profile-h" className="section-title">
             Column profile

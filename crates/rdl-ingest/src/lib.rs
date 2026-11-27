@@ -373,6 +373,65 @@ pub async fn ingest(
         Err(e) => return reject(&ctx, &file, &e.to_string()).await,
     };
 
+    // US-3.3: a document is kept as uploaded (scanned above); no table.
+    if format.is_document() {
+        let raw = key(
+            &ctx,
+            project,
+            Zone::Raw,
+            &format!("files/{}/{}", file.id, file.file_name),
+        )?;
+        put_immutable_from_file(&storage, &raw, &input, file.size as u64).await?;
+        let manifest = serde_json::json!({
+            "manifest_version": 1,
+            "kind": "document",
+            "dataset_file_id": file.id,
+            "tenant_id": file.tenant_id,
+            "project_id": file.project_id,
+            "upload_id": file.upload_id,
+            "original_name": file.original_name,
+            "size": file.size,
+            "sha256": file.sha256,
+            "format": format.name(),
+            "uploaded_by": file.created_by,
+            "uploaded_at": file.created_at,
+            "ingested_at": chrono::Utc::now(),
+            "ingest_job_id": ctx.job.id,
+            "raw_key": raw.as_str(),
+            "tool": format!("rdl-ingest {}", env!("CARGO_PKG_VERSION")),
+            "malware_scan": scanner.name(),
+        });
+        let mkey = key(
+            &ctx,
+            project,
+            Zone::Raw,
+            &format!("files/{}/manifest.json", file.id),
+        )?;
+        match storage
+            .put(
+                &mkey,
+                Bytes::from(serde_json::to_vec_pretty(&manifest).unwrap_or_default()),
+            )
+            .await
+        {
+            Ok(_) | Err(StorageError::AlreadyExists) => {}
+            Err(e) => return Err(retry("could not store the manifest")(e)),
+        }
+        ctx.db
+            .mark_document_ready(&ctx.scope, file.id, format.name(), raw.as_str())
+            .await
+            .map_err(retry("could not mark the document ready"))?;
+        if let Err(e) = storage.delete(&qkey).await {
+            tracing::warn!(error = %e, "could not delete the quarantine copy");
+        }
+        return Ok(serde_json::json!({
+            "dataset_file_id": file.id,
+            "status": "ready",
+            "kind": "document",
+            "format": format.name(),
+        }));
+    }
+
     // 3. Parse to Arrow and write standardized Parquet (CPU-bound → blocking pool).
     let parquet_path = dir.path().join("data.parquet");
     let (inp, outp, scratch) = (

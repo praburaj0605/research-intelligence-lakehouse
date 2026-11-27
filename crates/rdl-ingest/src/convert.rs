@@ -127,6 +127,10 @@ pub fn convert(
         Format::Json => json_array(input, output, scratch),
         Format::Parquet => parquet_file(input, output),
         Format::Xlsx => xlsx(input, output, scratch),
+        // Documents are never converted (see `Format::is_document`).
+        Format::Pdf | Format::Docx | Format::Png | Format::Jpeg | Format::Markdown => Err(
+            ConvertError::Invalid("documents are not converted to tables".into()),
+        ),
     }
 }
 

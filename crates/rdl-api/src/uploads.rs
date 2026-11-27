@@ -67,6 +67,10 @@ pub fn router() -> Router<AppState> {
             get(get_profile),
         )
         .route(
+            "/v1/tenants/{tenant_id}/files/{file_id}/download",
+            get(download_file),
+        )
+        .route(
             "/v1/tenants/{tenant_id}/files/{file_id}/table",
             get(get_file_table),
         )
@@ -542,4 +546,132 @@ pub async fn set_classification(
     )
     .await?;
     Ok(Json(classification_view(&s, &scope, table_id).await?))
+}
+
+/// Refuse a download, and audit the refusal.
+async fn refuse(
+    s: &AppState,
+    scope: &TenantScope,
+    file_id: Uuid,
+    reason: &'static str,
+    code: &'static str,
+    message: String,
+) -> ApiResult<axum::response::Response> {
+    s.db.record_audit(
+        scope,
+        rdl_db::AuditEvent::failure("dataset_file.download", "dataset_file", file_id)
+            .with_metadata(serde_json::json!({ "reason": reason })),
+    )
+    .await?;
+    Err(ApiError::Status(StatusCode::FORBIDDEN, code, message))
+}
+
+/// The content type a stored original is served with.
+fn content_type(format: Option<&str>) -> &'static str {
+    match format {
+        Some("pdf") => "application/pdf",
+        Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Some("xlsx") => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Some("png") => "image/png",
+        Some("jpeg") => "image/jpeg",
+        Some("markdown") => "text/markdown; charset=utf-8",
+        Some("csv") => "text/csv; charset=utf-8",
+        Some("json" | "ndjson") => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/files/{file_id}/download", tag = "uploads",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("file_id" = Uuid, Path, description = "Dataset file id")),
+    responses((status = 200, description = "The file as uploaded (a document or a dataset original)"),
+              (status = 403, description = "Downloads are off for this workspace, or the file's table is labelled sensitive or restricted", body = crate::error::ErrorBody),
+              (status = 404, body = crate::error::ErrorBody), (status = 409, description = "Not ready", body = crate::error::ErrorBody)))]
+pub async fn download_file(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, file_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<axum::response::Response> {
+    use axum::response::IntoResponse;
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
+    let f = s.db.get_dataset_file(&scope, file_id).await?;
+    let raw_key = match (f.status.as_str(), f.raw_key.as_deref()) {
+        ("ready", Some(k)) => k.to_string(),
+        _ => return Err(ApiError::Conflict("The file is not ready.".into())),
+    };
+    if !s.db.tenant_quotas(&scope).await?.allow_export {
+        return refuse(
+            &s,
+            &scope,
+            file_id,
+            "export_disabled",
+            "export_disabled",
+            "Downloading files is turned off for this workspace.".into(),
+        )
+        .await;
+    }
+    // A dataset's original carries its table's data: the table's label applies.
+    let project = ProjectId(f.project_id);
+    if f.kind == "dataset" {
+        let tables = s.db.list_dataset_tables(&scope, project).await?;
+        if let Some(t) = tables
+            .iter()
+            .find(|t| t.dataset_file_id == f.id || f.target_table_id == Some(t.id))
+            .filter(|t| rdl_db::export_blocked(&t.sensitivity))
+        {
+            let message = format!(
+                "{} is labelled {}; its original file cannot be downloaded. You can still view and analyse it here.",
+                t.alias, t.sensitivity
+            );
+            return refuse(
+                &s,
+                &scope,
+                file_id,
+                "sensitivity",
+                "export_blocked",
+                message,
+            )
+            .await;
+        }
+    }
+    let key = ObjectKey::new(
+        &scope,
+        project,
+        Zone::Raw,
+        &format!("files/{}/{}", f.id, f.file_name),
+    )
+    .map_err(|e| ApiError::Internal(e.into()))?;
+    if key.as_str() != raw_key {
+        return Err(ApiError::Conflict(
+            "The file is not where it was recorded.".into(),
+        ));
+    }
+    let stream = s
+        .storage
+        .get_stream(&key)
+        .await
+        .map_err(|e| ApiError::Internal(e.into()))?;
+    s.db.record_audit(
+        &scope,
+        rdl_db::AuditEvent::success("dataset_file.download", "dataset_file", file_id)
+            .with_metadata(serde_json::json!({ "kind": f.kind, "format": f.format })),
+    )
+    .await?;
+    Ok((
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                content_type(f.format.as_deref()).to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}\"", f.file_name.replace('"', "")),
+            ),
+            (
+                axum::http::header::X_CONTENT_TYPE_OPTIONS,
+                "nosniff".to_string(),
+            ),
+        ],
+        axum::body::Body::from_stream(stream),
+    )
+        .into_response())
 }

@@ -22,6 +22,7 @@ _Last updated: 2026-11-27 (Session 5)_
 - US-2.5 isolation across data layers; US-1.4 job telemetry. Local: 181 Rust + 56 web tests.
 - US-3.2 research design (TD-041). Local: 184 Rust + 58 web tests.
 - US-3.4 activity feed (TD-042). Local: 185 Rust + 60 web tests.
+- US-3.3 documents (TD-043). Local: 187 Rust + 62 web tests.
 
 ## Next
 1. Confirm CI for the copilot-statistics commit and the conditional attestation.

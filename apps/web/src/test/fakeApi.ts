@@ -152,6 +152,7 @@ export function fakeApi(
         column_count: null,
         ingest_job_id: crypto.randomUUID(),
         created_at: new Date().toISOString(),
+        kind: /\.(pdf|docx|png|jpe?g|md)$/i.test(up.name) ? "document" : "dataset",
       };
       extras.files.unshift(file);
       return {
@@ -165,6 +166,7 @@ export function fakeApi(
       if (!f) throw new ApiError(404, "not_found", "Resource not found.");
       return { ...f };
     },
+    downloadFile: async () => new Blob(["%PDF-1.7"], { type: "application/pdf" }),
     getProfile: async (_t: string, id: string) => {
       const p = extras.profiles.get(id);
       if (!p) throw new ApiError(404, "not_found", "Resource not found.");

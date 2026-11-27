@@ -3452,6 +3452,70 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/files/{file_id}/download": {
+      "get": {
+        "tags": [
+          "uploads"
+        ],
+        "operationId": "download_file",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "description": "Dataset file id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file as uploaded (a document or a dataset original)"
+          },
+          "403": {
+            "description": "Downloads are off for this workspace, or the file's table is labelled sensitive or restricted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/projects/{project_id}/design": {
       "get": {
         "tags": [
@@ -5810,7 +5874,8 @@
           "created_by",
           "created_at",
           "updated_at",
-          "target_table_id"
+          "target_table_id",
+          "kind"
         ],
         "properties": {
           "id": {
@@ -5907,8 +5972,20 @@
             ],
             "format": "uuid",
             "description": "Table this file is appended to as a new version (US-6.7); null when\nthe file becomes its own table."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DatasetFileKind",
+            "description": "`dataset` (becomes a table) or `document` (kept as uploaded, US-3.3)."
           }
         }
+      },
+      "DatasetFileKind": {
+        "type": "string",
+        "description": "Documentation-only enum for `dataset_files.kind`.",
+        "enum": [
+          "dataset",
+          "document"
+        ]
       },
       "DatasetFileStatus": {
         "type": "string",

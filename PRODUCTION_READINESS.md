@@ -23,3 +23,11 @@ _Last updated: 2026-11-25 (Session 1)_
 | Secrets | 🟡 | Env-based, redacted; no secret manager |
 | Backups / DR | 🔴 | Not started |
 | Threat model / pentest | 🔴 | DG-7 |
+
+## Threat model (DG-7), 2026-11-27
+`docs/security/threat-model.md` reviews the built system. Before institutional production, fix or accept:
+- KI-027 (statistics engine isolation);
+- KI-028 (hash-pinned Python dependencies);
+- KI-033 (request rate limiting: configure it at the ingress now).
+
+Then run the external penetration test from the plan in §6 of the threat model.

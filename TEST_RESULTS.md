@@ -1,5 +1,12 @@
 # Test Results
 
+## Session 5, 2026-11-27: threat model (DG-7)
+| Suite | Command | Result |
+|---|---|---|
+| Isolation | `cargo test -p rdl-db --test tenant_isolation every_tenant_table_has_forced_row_level_security` | every table with `tenant_id` has RLS enabled and forced |
+| Mutation | `NO FORCE ROW LEVEL SECURITY` on `reports` | test FAILED naming `reports`, as expected; restored |
+| Review | each claim in the threat model checked against code and tests | one claim (a schema test for forced RLS) had no test; the test was added |
+
 ## Session 5, 2026-11-27: per-tenant AI provider
 | Suite | Command | Result |
 |---|---|---|

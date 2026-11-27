@@ -13,12 +13,13 @@ _Last updated: 2026-11-27 (Session 5)_
 - Copilot statistics tools (TD-035): one allow-listed analysis per plan, approved with the SQL, pinned stats run, cited as E2. 
 - US-10.3 project export archive (TD-036). Local: 169 Rust + 53 web tests.
 - US-10.2 audit coverage (TD-037).
-- US-10.6 per-tenant AI provider (TD-038). **M8 complete locally.** Local: 172 Rust + 55 web tests.
+- US-10.6 per-tenant AI provider (TD-038). **M8 complete locally.**
+- DG-7 threat model (`docs/security/threat-model.md`); RLS coverage test. Local: 173 Rust + 55 web tests.
 
 ## Next
 1. Confirm CI for the copilot-statistics commit and the conditional attestation.
 2. Show the Analyze page's readable analysis labels on the copilot page (shared labels module); KI-031 bound-aware number checks.
-3. DG-7 threat model document (M7 prerequisite); shared analysis labels; KI-031.
+3. Fix the threat model's residual risks the platform owns: KI-027 engine isolation, KI-028 hash-pinned lock, KI-033 rate limiting; then shared analysis labels, KI-031.
 4. KI-027 engine sandbox (separate UID, no network); KI-028 hash-pinned Python lock.
 5. US-7.8 rerun button; US-5.3–5.5.
 

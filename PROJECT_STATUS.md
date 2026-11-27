@@ -2,8 +2,8 @@
 _Last updated: 2026-11-27 (Session 5)_
 
 **Phase:** M0–M6 done and CI-verified. M8 (institutional readiness) complete locally: restricted projects, sensitivity labels, audit coverage, export/archive/erasure, SSO role mapping, deployment packaging, per-tenant AI provider. M7 pilot needs users and an external pentest.
-**Last verified implementation:** everything through M6, plus M8 governance and deployment packaging (Kubernetes overlays, release pipeline, feature flags, file secrets). The copilot proposes statistical analyses (TD-035). Project export archive (TD-036). Audit coverage (TD-037). Per-tenant AI provider (TD-038). 172 Rust + 18 Python + 55 web tests passing locally.
-**Next task:** confirm CI; DG-7 threat model; DG-7 threat model; KI-027/KI-028. See CURRENT_TASK.md.
+**Last verified implementation:** everything through M6, plus M8 governance and deployment packaging (Kubernetes overlays, release pipeline, feature flags, file secrets). The copilot proposes statistical analyses (TD-035). Project export archive (TD-036). Audit coverage (TD-037). Per-tenant AI provider (TD-038). Threat model written (DG-7). 173 Rust + 18 Python + 55 web tests passing locally.
+**Next task:** confirm CI; KI-027/028/033 from the threat model; DG-7 threat model; KI-027/KI-028. See CURRENT_TASK.md.
 **Blockers:** none for building. Real copilot use needs a model provider key from the user; M7 pilot needs users. Open: KI-027 (engine sandbox), KI-028 (hash-pinned Python lock).
 **Repository:** https://github.com/praburaj0605/research-intelligence-lakehouse (private); local copy `D:\researchDataLake\platform`.
 

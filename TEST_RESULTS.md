@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 5, 2026-11-27: local stack on Docker Desktop (Windows)
+| Check | Result |
+|---|---|
+| `docker compose up -d` (plain, COMPOSE_FILE in .env) | 12 services; postgres, keycloak, clamav and web healthy; api, worker, stats-worker, lakekeeper and rustfs up; init jobs exited 0 |
+| Web through nginx | `/`, `/theme-init.js`, `/config.js` 200; CSP allows only the local Keycloak |
+| API through the web proxy | `/api/healthz`, `/api/readyz` 200 |
+| Sign-in | Keycloak login form → password for `alice` → code → PKCE token → `/api/v1/me` 200 (personal workspace, tenant_admin) |
+
 ## Session 5, 2026-11-27: local build cost and Docker context (TD-049)
 | Check | How | Result |
 |---|---|---|

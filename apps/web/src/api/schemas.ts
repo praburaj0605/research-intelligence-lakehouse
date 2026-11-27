@@ -505,3 +505,17 @@ export const DesignItem = z.object({
 export type DesignItem = z.infer<typeof DesignItem>;
 export type DesignInput = { kind: DesignKind; title: string; body?: string; details?: Record<string, unknown>; position?: number };
 
+/** What was done in a project (US-3.4). */
+export const ActivityEvent = z.object({
+  kind: z.enum(["upload", "query", "analysis", "copilot", "report", "design", "export"]),
+  id: z.string().uuid(),
+  title: z.string(),
+  status: z.string().nullable(),
+  actor_id: z.string().uuid(),
+  actor: z.string().nullable(),
+  at: z.string(),
+});
+export type ActivityEvent = z.infer<typeof ActivityEvent>;
+export const ActivityPage = z.object({ events: z.array(ActivityEvent), next_before: z.string().nullable() });
+export type ActivityPage = z.infer<typeof ActivityPage>;
+

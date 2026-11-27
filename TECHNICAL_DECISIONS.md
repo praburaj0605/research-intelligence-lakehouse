@@ -361,3 +361,10 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-042: Project activity feed (US-3.4)
+_2026-11-27_
+- **What it reads.** The feed is a union of the project's own records: uploads, query runs, statistics runs, copilot questions, reports, research design items and export jobs. It shows the title, status, who did it and when, newest first, and is paged with `before`.
+- **Why not the audit log.** Not every audit event carries its project. The audit log also records reads (previews, profile reads), and project members should not see other members' reads; those stay in the audit log for admins.
+- **Security.** Every table it reads has RLS and the project-visibility policy, so the feed shows exactly what the caller may see. Names come from `users` (display name, else email), as on the members list.
+Accepted.
+

@@ -25,6 +25,7 @@ import type {
   Features,
   ProjectExport,
   DesignItem,
+  ActivityPage,
   SsoMapping,
   ResultPage,
   ExplainResponse,
@@ -87,6 +88,7 @@ export type ContractChecks = [
   Assert<Satisfies<S["Features"], Features>>,
   Assert<Satisfies<Omit<S["ProjectExport"], "status">, Omit<ProjectExport, "status">>>,
   Assert<Satisfies<Omit<S["DesignItem"], "kind" | "details">, Omit<DesignItem, "kind" | "details">>>,
+  Assert<Satisfies<Omit<S["ActivityEvent"], "kind">, Omit<ActivityPage["events"][number], "kind">>>,
   // Request bodies the client sends must be accepted by the server.
   Assert<Satisfies<Parameters<ApiClient["createProject"]>[2], S["CreateProject"]>>,
 ];

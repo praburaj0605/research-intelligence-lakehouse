@@ -30,6 +30,7 @@ import {
   ProjectExport,
   DesignItem,
   type DesignInput,
+  ActivityPage,
   UploadSessionResponse,
   Workspace,
 } from "./schemas";
@@ -70,6 +71,7 @@ export interface ApiClient {
   restoreProject(tenantId: string, projectId: string): Promise<Project>;
   listExports(tenantId: string, projectId: string): Promise<ProjectExport[]>;
   listDesign(tenantId: string, projectId: string): Promise<DesignItem[]>;
+  projectActivity(tenantId: string, projectId: string, before?: string): Promise<ActivityPage>;
   createDesignItem(tenantId: string, projectId: string, input: DesignInput): Promise<DesignItem>;
   updateDesignItem(tenantId: string, itemId: string, input: DesignInput): Promise<DesignItem>;
   deleteDesignItem(tenantId: string, itemId: string): Promise<void>;
@@ -211,6 +213,8 @@ export function createApiClient(
     restoreProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}/restore`, { method: "POST" }),
     listExports: (t, p) => request(z.array(ProjectExport), `/v1/tenants/${t}/projects/${p}/exports`),
     listDesign: (t, p) => request(z.array(DesignItem), `/v1/tenants/${t}/projects/${p}/design`),
+    projectActivity: (t, p, before) =>
+      request(ActivityPage, `/v1/tenants/${t}/projects/${p}/activity?limit=20${before ? `&before=${encodeURIComponent(before)}` : ""}`),
     createDesignItem: (t, p, input) =>
       request(DesignItem, `/v1/tenants/${t}/projects/${p}/design`, { method: "POST", body: JSON.stringify(input) }),
     updateDesignItem: (t, id, input) => request(DesignItem, `/v1/tenants/${t}/design/${id}`, { method: "PUT", body: JSON.stringify(input) }),

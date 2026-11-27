@@ -250,3 +250,94 @@ async fn research_design_items_are_validated_scoped_and_audited() {
         (4, 1, 1)
     );
 }
+
+/// US-3.4: the project's activity, newest first, with who did it; paged;
+/// nothing for another tenant.
+#[tokio::test]
+async fn project_activity_lists_what_was_done_newest_first() {
+    let (s, _t) = common::state_and_db(dev_auth()).await;
+    let (tok, tid, pid) = project(&s, "activity-alice").await;
+    let p = format!("/v1/tenants/{tid}/projects/{pid}");
+    let first = ok(&s, "GET", &format!("{p}/activity"), &tok, None).await;
+    assert_eq!(first["events"], json!([]));
+    ok(
+        &s,
+        "POST",
+        &format!("{p}/reports"),
+        &tok,
+        Some(json!({"title": "Findings"})),
+    )
+    .await;
+    ok(
+        &s,
+        "POST",
+        &format!("{p}/design"),
+        &tok,
+        Some(json!({"kind": "hypothesis", "title": "Mentoring helps"})),
+    )
+    .await;
+    ok(
+        &s,
+        "POST",
+        &format!("{p}/design"),
+        &tok,
+        Some(json!({"kind": "milestone", "title": "Data collection ends"})),
+    )
+    .await;
+
+    let page = ok(&s, "GET", &format!("{p}/activity"), &tok, None).await;
+    let events = page["events"].as_array().unwrap();
+    let seen: Vec<(&str, &str)> = events
+        .iter()
+        .map(|e| (e["kind"].as_str().unwrap(), e["title"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("design", "Data collection ends"),
+            ("design", "Mentoring helps"),
+            ("report", "Findings")
+        ]
+    );
+    assert_eq!(events[0]["status"], "milestone");
+    assert!(
+        events[0]["actor"]
+            .as_str()
+            .is_some_and(|a| a.contains("activity-alice")),
+        "{}",
+        events[0]
+    );
+    assert_eq!(page["next_before"], Value::Null);
+
+    // Paging: two, then the rest; no event twice.
+    let one = ok(&s, "GET", &format!("{p}/activity?limit=2"), &tok, None).await;
+    assert_eq!(one["events"].as_array().unwrap().len(), 2);
+    let before = one["next_before"].as_str().unwrap().to_string();
+    let rest = ok(
+        &s,
+        "GET",
+        &format!("{p}/activity?limit=2&before={}", urlencode(&before)),
+        &tok,
+        None,
+    )
+    .await;
+    let titles: Vec<&str> = rest["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Findings"]);
+
+    let (bob, _, _) = project(&s, "activity-bob").await;
+    let (st, v) = call(&s, "GET", &format!("{p}/activity"), Some(&bob), None).await;
+    assert!(
+        matches!(st, StatusCode::NOT_FOUND | StatusCode::FORBIDDEN),
+        "{st} {v}"
+    );
+    assert!(!v.to_string().contains("Findings"));
+}
+
+fn urlencode(v: &str) -> String {
+    v.replace(':', "%3A").replace('+', "%2B")
+}

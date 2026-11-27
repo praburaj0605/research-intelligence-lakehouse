@@ -709,6 +709,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/projects/{project_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["project_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/projects/{project_id}/design": {
         parameters: {
             query?: never;
@@ -1001,6 +1017,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ActivityEvent: {
+            /** @description `upload`, `query`, `analysis`, `copilot`, `report`, `design` or `export`. */
+            kind: string;
+            /**
+             * Format: uuid
+             * @description The record the event is about (file, run, report, item or export).
+             */
+            id: string;
+            title: string;
+            /** @description The record's status, where it has one. */
+            status: string | null;
+            /** Format: uuid */
+            actor_id: string;
+            /** @description The actor's display name, or email when there is none. */
+            actor: string | null;
+            /** Format: date-time */
+            at: string;
+        };
+        ActivityPage: {
+            events: components["schemas"]["ActivityEvent"][];
+            /**
+             * Format: date-time
+             * @description Pass as `before` for the next page; null on the last page.
+             */
+            next_before: string | null;
+        };
         AddMember: {
             email: string;
             role: string;
@@ -4205,6 +4247,52 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    project_activity: {
+        parameters: {
+            query?: {
+                /** @description Events strictly before this time (the previous page's `next_before`). */
+                before?: string | null;
+                /** @description 1 to 100; default 30. */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Project id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was done in the project, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

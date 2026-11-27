@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 5, 2026-11-27: project activity feed (US-3.4)
+| Suite | Command | Result |
+|---|---|---|
+| API | `cargo test -p rdl-api --test design project_activity_lists_what_was_done_newest_first` | empty at first; three events newest first with the actor; paging by `before` with no event twice; another tenant gets 404 or 403 and sees nothing |
+| Web | typecheck (incl. contract), lint, test | pass; **60 tests** (links per kind; 20 events, then older; empty state) |
+| UI check | separate agent, three lines | all match; plant (`<a href>` instead of `Link`) caught; fixed what it found: status labels and badges, first load and failure replace the card, the unknown-actor fallback, the empty state shown only for an empty project |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **185 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: research design (US-3.2)
 | Suite | Command | Result |
 |---|---|---|

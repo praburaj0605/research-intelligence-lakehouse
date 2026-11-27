@@ -4,6 +4,7 @@
 //! transaction with `app.tenant_id` / `app.user_id` set so row-level security
 //! applies. Repositories also filter by tenant explicitly (defence in depth).
 
+pub mod activity;
 pub mod ai;
 pub mod audit;
 pub mod design;
@@ -24,6 +25,7 @@ pub mod tables;
 pub mod testing;
 pub mod uploads;
 
+pub use activity::ActivityEvent;
 pub use ai::{AI_EXECUTE_JOB, AI_INTERPRET_JOB, AI_PLAN_JOB, AiPolicy, AiRun, AiStep, NewAiStep};
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use design::{DESIGN_KINDS, DesignInput, DesignItem};

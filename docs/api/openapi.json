@@ -3366,6 +3366,92 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/projects/{project_id}/activity": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "project_activity",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Events strictly before this time (the previous page's `next_before`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 100; default 30.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was done in the project, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/projects/{project_id}/design": {
       "get": {
         "tags": [
@@ -5065,6 +5151,77 @@
   },
   "components": {
     "schemas": {
+      "ActivityEvent": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "status",
+          "actor_id",
+          "actor",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`upload`, `query`, `analysis`, `copilot`, `report`, `design` or `export`."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The record the event is about (file, run, report, item or export)."
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record's status, where it has one."
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The actor's display name, or email when there is none."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ActivityPage": {
+        "type": "object",
+        "required": [
+          "events",
+          "next_before"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            }
+          },
+          "next_before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Pass as `before` for the next page; null on the last page."
+          }
+        }
+      },
       "AddMember": {
         "type": "object",
         "required": [

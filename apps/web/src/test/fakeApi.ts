@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -20,6 +20,7 @@ export interface FakeExtras {
   aiPolicy: AiPolicy;
   aiProviders: AiProviderOption[];
   design: DesignItem[];
+  activity: ActivityEvent[];
   aiRuns: AiRun[];
   exports: (ProjectExport & { project_id: string })[];
   aiSteps: Map<string, AiStep[]>;
@@ -81,6 +82,7 @@ export function fakeApi(
     aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null, provider: null } as AiPolicy,
     aiProviders: [{ name: null, label: "anthropic:claude-sonnet-5-5" }] as AiProviderOption[],
     design: [] as DesignItem[],
+    activity: [] as ActivityEvent[],
     aiRuns: [] as AiRun[],
     exports: [] as (ProjectExport & { project_id: string })[],
     aiSteps: new Map<string, AiStep[]>(),
@@ -299,6 +301,11 @@ export function fakeApi(
       const p = projects.find((x) => x.id === id && x.tenant_id === t)!;
       p.archived_at = null;
       return { ...p };
+    },
+    projectActivity: async (_t: string, _p: string, before?: string) => {
+      const sorted = [...extras.activity].sort((a, b) => b.at.localeCompare(a.at));
+      const page = sorted.filter((e) => !before || e.at < before).slice(0, 20);
+      return { events: page.map((e) => ({ ...e })), next_before: page.length === 20 ? page[19]!.at : null };
     },
     listDesign: async (_t: string, p: string) => {
       const order = ["hypothesis", "variable", "note", "milestone"];

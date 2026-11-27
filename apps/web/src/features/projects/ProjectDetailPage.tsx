@@ -6,6 +6,7 @@ import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Card, Loading, PageHeader } from "../../design-system/components";
 import { FilesSection } from "../files/FilesSection";
 import { AccessCard } from "./AccessCard";
+import { ActivityCard } from "./ActivityCard";
 import { DesignCard } from "./DesignCard";
 import { LifecycleCard } from "./LifecycleCard";
 
@@ -86,6 +87,7 @@ export function ProjectDetailPage() {
       </Card>
       <DesignCard projectId={p.id} readOnly={p.archived_at !== null} />
       <FilesSection projectId={p.id} />
+      <ActivityCard projectId={p.id} />
       <AccessCard projectId={p.id} />
       {canManage && <LifecycleCard project={p} />}
     </div>

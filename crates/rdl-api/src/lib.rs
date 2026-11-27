@@ -1,5 +1,6 @@
 //! Research Intelligence Lakehouse API (modular monolith entry point).
 
+pub mod activity;
 pub mod ai;
 pub mod auth;
 pub mod config;
@@ -87,6 +88,7 @@ pub fn app(state: AppState) -> Router {
         .merge(stats::router())
         .merge(reports::router())
         .merge(design::router())
+        .merge(activity::router())
         .merge(project_members::router())
         .merge(settings::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));

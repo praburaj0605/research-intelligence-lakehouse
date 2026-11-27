@@ -15,12 +15,13 @@ _Last updated: 2026-11-27 (Session 5)_
 - US-10.2 audit coverage (TD-037).
 - US-10.6 per-tenant AI provider (TD-038). **M8 complete locally.**
 - DG-7 threat model (`docs/security/threat-model.md`); RLS coverage test.
-- KI-033 rate limiting and KI-028 hash-pinned engine dependencies (TD-039). Local: 176 Rust + 55 web tests.
+- KI-033 rate limiting and KI-028 hash-pinned engine dependencies (TD-039).
+- KI-027 Landlock sandbox for the statistics engine (TD-040). Local: 177 Rust + 55 web tests.
 
 ## Next
 1. Confirm CI for the copilot-statistics commit and the conditional attestation.
 2. Show the Analyze page's readable analysis labels on the copilot page (shared labels module); KI-031 bound-aware number checks.
-3. KI-027 engine isolation (separate UID, no network for the child); then shared analysis labels, KI-031.
+3. Confirm in CI that the engine sandbox works in the container. Then the shared analysis labels, KI-031, and approving a plan without its analysis.
 4. KI-027 engine sandbox (separate UID, no network); KI-028 hash-pinned Python lock.
 5. US-7.8 rerun button; US-5.3–5.5.
 

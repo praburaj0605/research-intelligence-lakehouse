@@ -7,6 +7,7 @@
 //! environment, its own empty working directory, resource limits and a wall
 //! clock deadline. No code from a request or a model is ever executed.
 
+pub mod sandbox;
 use rdl_core::{ProjectId, TenantScope};
 use rdl_db::{StatsOutcome, StatsRun};
 use rdl_jobs::{JobContext, JobError, Worker};
@@ -39,6 +40,17 @@ pub struct StatsSettings {
     pub max_input_rows: usize,
     /// This worker runs statistical jobs only (the separate engine container).
     pub dedicated: bool,
+    /// Confine the engine with Landlock (KI-027). `required` refuses to run
+    /// without at least the filesystem sandbox; `off` is for dev and test only.
+    pub sandbox: SandboxMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SandboxMode {
+    #[default]
+    Required,
+    Off,
 }
 
 impl Default for StatsSettings {
@@ -50,6 +62,7 @@ impl Default for StatsSettings {
             max_memory_mb: 2048,
             max_input_rows: 1_000_000,
             dedicated: false,
+            sandbox: SandboxMode::Required,
         }
     }
 }
@@ -210,7 +223,30 @@ pub async fn run_engine(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    let sandbox = match settings.sandbox {
+        SandboxMode::Off => None,
+        SandboxMode::Required => Some(
+            sandbox::Sandbox::build(
+                &settings.python,
+                request["input"].as_str().map(std::path::Path::new),
+            )
+            .map_err(|e| {
+                EngineError::Failed(format!("the engine sandbox could not be set up: {e}"))
+            })?,
+        ),
+    };
+    if let Some(s) = &sandbox {
+        let fd = s.fd();
+        // SAFETY: the closure runs in the child between fork and exec and
+        // only makes async-signal-safe system calls (see sandbox.rs).
+        #[allow(unsafe_code)]
+        unsafe {
+            cmd.pre_exec(move || sandbox::Sandbox::restrict_child(fd));
+        }
+    }
     let mut child = cmd.spawn().map_err(fail)?;
+    let sandboxed = sandbox.as_ref().map(|s| s.description.clone());
+    drop(sandbox);
     let body = serde_json::to_vec(request).map_err(|e| EngineError::Failed(e.to_string()))?;
     let mut stdin = child
         .stdin
@@ -255,7 +291,14 @@ pub async fn run_engine(
     }
     let v: serde_json::Value = serde_json::from_slice(&out)
         .map_err(|_| EngineError::Failed(format!("no valid response (exit status {status})")))?;
-    let engine = v["engine"].clone();
+    let mut engine = v["engine"].clone();
+    // Recorded with each run: how the engine was confined.
+    if let Some(m) = engine.as_object_mut() {
+        m.insert(
+            "sandbox".into(),
+            sandboxed.map_or(serde_json::Value::Null, serde_json::Value::String),
+        );
+    }
     if v["ok"] == true {
         Ok(EngineOutput::Ok {
             result: v["result"].clone(),

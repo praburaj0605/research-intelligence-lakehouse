@@ -91,7 +91,7 @@ The "Evidence" column names the test that fails if the control is removed. Where
 |---|---|---|---|---|
 | T13 | SQL injection or writes through the query editor | DataFusion read-only `SQLOptions` (no DDL, DML or statements). Only registered aliases resolve. Attempts are recorded in the security log | `writes_are_forbidden_and_recorded_as_security_events` | DataFusion parser bugs. Mitigated by per-query time, row and memory limits |
 | T14 | Denial of service through heavy queries | Per-query limits (time, rows, memory). Per-tenant daily quotas and concurrency for queries, uploads and copilot runs | `limits_apply_per_query_and_per_tenant`, `tenant_admins_set_quotas_that_are_enforced` | Per-caller rate limit in the API and per-address limits at the ingress (KI-033, TD-039); buckets are per API process. Tested by `requests_are_rate_limited_per_caller` |
-| T15 | Escape from the statistics engine through a crafted Parquet file or a library exploit (A6) | Isolated Python, clean environment, resource limits, timeout, allow-listed analyses, dedicated worker with no ingress and egress only to the database and storage | Engine tests. `rdl-stats` limits tests | **KI-027:** same OS user and network namespace as its worker, so a compromised engine can use the worker's database role. Next step: a separate UID, no network, a read-only input file |
+| T15 | Escape from the statistics engine through a crafted Parquet file or a library exploit (A6) | Isolated Python, clean environment, resource limits, timeout, allow-listed analyses, dedicated worker with no ingress and egress only to the database and storage | Engine tests. `rdl-stats` limits tests | Mitigated (KI-027, TD-040): the engine runs under Landlock: read-only system and Python directories plus its one input file, no secrets, no writes, no TCP (kernel 6.7+), no ptrace of the worker. UDP is not covered; NetworkPolicy still limits egress |
 | T16 | Supply chain in the Python engine | Version-pinned lock file, `pip-audit` in CI | CI `stats` job | Resolved (KI-028): every package hash-pinned, wheels only, lock checked in CI |
 
 ### 4.4 AI copilot (A5, A6)
@@ -133,7 +133,7 @@ The platform's own part is the audit trail, and keeping keys out of the database
 
 | Risk | Issue | Recommendation |
 |---|---|---|
-| Statistics engine shares a UID and network namespace with its worker | KI-027 | Fix before restricted data is analysed: a separate UID, no network for the child process, read-only input |
+| Engine sandbox: UDP not covered; filesystem only on kernels below 6.7 | KI-027 (mitigated) | Run statistics workers on nodes with Linux 6.7 or later |
 | Python dependencies hash-pinned | KI-028 (resolved) | — |
 | Rate limits are per API process | KI-033 (mitigated) | Enough for the pilot. Add a shared limit if abuse spreads across replicas |
 | Small-group disclosure through aggregates | — | Decide per institution. A minimum cell size for AI-visible aggregates could be a later decision |

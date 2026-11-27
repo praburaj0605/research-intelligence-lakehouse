@@ -189,6 +189,8 @@ def main():
     check(sr.get("status") == "succeeded" and sr["result"]["n"] == 3,
           f"statistics worker ran the analysis (status={sr.get('status')}, error={sr.get('error_message')})")
     check(sr["engine"]["engine_version"] == "1" and len(sr["output_sha256"]) == 64, f"engine versions and output hash recorded ({sr['engine']})")
+    # KI-027: the engine ran confined by Landlock inside the container.
+    check(str(sr["engine"].get("sandbox") or "").startswith("landlock-abi"), f"engine ran in the Landlock sandbox ({sr['engine'].get('sandbox')})")
     st, rr = call("POST", f"/v1/tenants/{tid}/stats-runs/{sr['id']}/rerun", tok, {"data": "pinned"})
     rr = stats_wait(rr["id"])
     check(rr.get("output_sha256") == sr["output_sha256"], "pinned rerun reproduces the result exactly")

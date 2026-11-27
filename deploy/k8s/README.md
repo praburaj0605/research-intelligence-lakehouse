@@ -27,6 +27,10 @@ The manifests do not create these:
 - **The Lakekeeper REST catalog**, with a warehouse that points at the bucket.
 - **ClamAV** (`clamd`), reachable as `clamav:3310`, or at the address you
   set in `RDL_SCANNER__CLAMD_ADDR`.
+- **Linux 6.7 or later on the nodes that run the statistics worker.** The
+  engine runs in a Landlock sandbox (TD-040). On older kernels only its
+  file access is restricted, and without Landlock statistics runs are
+  refused. A successful run records `landlock-abi…` in its engine details.
 - **An OIDC identity provider.** Register two clients:
   - `rdl-web`, a public client using PKCE;
   - `rdl-api`, the audience.

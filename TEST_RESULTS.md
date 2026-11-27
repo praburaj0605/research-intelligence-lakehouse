@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 5, 2026-11-27: statistics engine sandbox (KI-027)
+| Suite | Command | Result |
+|---|---|---|
+| Sandbox | `cargo test -p rdl-stats --lib sandbox` | sandboxed child reads `/usr`; reading a secret, writing a file and a TCP connection to a listening port are all denied; without the sandbox the secret is readable (the test can see) |
+| Mutation | the child skips `landlock_restrict_self` | test FAILED (`secret:allowed write:allowed tcp:allowed`), as expected; restored |
+| Engine | `cargo test -p rdl-stats` with the real engine | analyses succeed inside the sandbox (input file allowed); the applied level is recorded in the engine metadata |
+| Smoke (CI) | statistics run in the `stats` container records `landlock-abi…` | pending CI (also shows the container's default seccomp allows Landlock) |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **177 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: rate limiting and hash-pinned engine dependencies
 | Suite | Command | Result |
 |---|---|---|

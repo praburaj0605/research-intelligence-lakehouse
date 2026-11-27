@@ -336,3 +336,15 @@ _2026-11-27_
 - **Engine dependencies.** `requirements.in` holds the direct pins (they define the engine version). `requirements.lock` is compiled from it with `pip-compile --generate-hashes` and installed with `--require-hashes --only-binary=:all:`, so every package is a known wheel. CI fails if the lock does not match `requirements.in`.
 Accepted.
 
+## TD-040: Landlock sandbox for the statistics engine (KI-027)
+_2026-11-27_
+- **The problem.** A separate UID or network namespace needs privileges (setuid, CAP_SYS_ADMIN or user namespaces) that the hardened, non-root container does not have and should not get. Landlock works unprivileged: a process can restrict itself and its children.
+- **The rules.** The worker builds a ruleset for each run. The child (`no_new_privs`, then `landlock_restrict_self`, between fork and exec) may:
+  - read and execute under `/usr`, `/lib`, `/lib64`, `/bin`, `/etc`, `/proc`, `/sys`, `/dev` and the interpreter's prefix (`/usr/local`, or the venv);
+  - read the run's input file only.
+
+  Everything else is denied, including `/run/secrets` and all writes. With ABI 4 or later, TCP bind and connect are denied; with ABI 6 or later, signals and abstract UNIX sockets outside the domain are denied. Landlock also prevents ptrace of the worker.
+- **Fail closed.** `stats.sandbox=required` (the default) refuses to run the engine if the ruleset cannot be built. `off` is accepted only in dev and test. The applied level (`landlock-abi7: fs, tcp, scope`) is stored in each run's engine metadata, and the CI smoke test checks it inside the container.
+- **The child is kept minimal.** After fork, the child makes only two raw system calls and allocates nothing, which is safe in a multithreaded runtime. The ruleset is built in the parent.
+Accepted.
+

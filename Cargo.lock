@@ -5004,6 +5004,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "hex",
+ "libc",
  "rdl-core",
  "rdl-db",
  "rdl-ingest",

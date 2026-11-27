@@ -351,12 +351,22 @@ async fn engine_gets_a_clean_environment_and_a_deadline() {
         ),
         ..Default::default()
     };
-    assert_eq!(
-        rdl_stats::run_engine(&err, &json!({})).await.unwrap(),
-        EngineOutput::Err {
-            code: "invalid_params".into(),
-            message: "m".into(),
-            engine: json!({"v": "1"})
-        }
-    );
+    let EngineOutput::Err {
+        code,
+        message,
+        mut engine,
+    } = rdl_stats::run_engine(&err, &json!({})).await.unwrap()
+    else {
+        panic!("expected an engine error")
+    };
+    assert_eq!((code.as_str(), message.as_str()), ("invalid_params", "m"));
+    // KI-027: how the engine was confined is recorded with the run.
+    let sandbox = engine.as_object_mut().unwrap().remove("sandbox").unwrap();
+    assert_eq!(engine, json!({"v": "1"}));
+    if rdl_stats::sandbox::abi().is_some() {
+        assert!(
+            sandbox.as_str().unwrap().starts_with("landlock-abi"),
+            "{sandbox}"
+        );
+    }
 }

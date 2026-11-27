@@ -493,6 +493,11 @@ impl Settings {
                     "lake.catalog must be rest outside dev/test (TD-019: Lakekeeper with vended credentials)"
                 );
             }
+            if self.stats.enabled && self.stats.sandbox == rdl_stats::SandboxMode::Off {
+                anyhow::bail!(
+                    "stats.sandbox must not be off outside dev/test (KI-027: the engine runs confined by Landlock)"
+                );
+            }
             if self.scanner.mode != ScannerMode::Clamd {
                 anyhow::bail!(
                     "scanner.mode must be clamd outside dev/test (KI-016: uploads must be malware-scanned)"

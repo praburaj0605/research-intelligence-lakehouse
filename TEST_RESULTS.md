@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 5, 2026-11-27: p-value bounds and readable analysis names
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-ai --lib verify` | "p < 0.001" verified against p = 0.0002; "p > 0.05" refused; a bound citing evidence without p-values refused |
+| Mutation | `bound_holds` always true | test FAILED (`[true, true, true]`), as expected; restored |
+| Web | typecheck, lint, test | pass; **55 tests**; the copilot shows "Compare means (t-test)" |
+| UI check | separate agent, three lines | all match; plant (capitalised raw name) caught; fixed what it found: an own-key check for the fallback, a blank line |
+| CI | GitHub Actions | **not run from 7a130e3 on: account billing (KI-034)** |
+
 ## Session 5, 2026-11-27: statistics engine sandbox (KI-027)
 | Suite | Command | Result |
 |---|---|---|

@@ -120,6 +120,112 @@ fn evidence_numbers(e: &Evidence) -> Vec<f64> {
 
 /// A written number matches evidence if it is that value rounded to the
 /// written precision (or the value ×100 for a percentage of a fraction).
+/// A p-value bound in a claim: "p < 0.001", "p ≤ .05", "p-value > 0.05".
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Bound {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+/// The p-value bounds stated in `text`, with the number each bounds (KI-031).
+pub fn p_bounds(text: &str) -> Vec<(Bound, f64)> {
+    let lower = text.to_lowercase();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(k) = lower[from..].find('p') {
+        let at = from + k;
+        from = at + 1;
+        // "p" as a word: not inside another word.
+        if lower[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric())
+        {
+            continue;
+        }
+        let mut rest = &lower[at + 1..];
+        for suffix in ["-value", " value", "-val", "value"] {
+            if let Some(r) = rest.strip_prefix(suffix) {
+                rest = r;
+                break;
+            }
+        }
+        let rest = rest.trim_start();
+        let (bound, rest) =
+            if let Some(r) = rest.strip_prefix("<=").or_else(|| rest.strip_prefix('≤')) {
+                (Bound::Le, r)
+            } else if let Some(r) = rest.strip_prefix(">=").or_else(|| rest.strip_prefix('≥')) {
+                (Bound::Ge, r)
+            } else if let Some(r) = rest.strip_prefix('<') {
+                (Bound::Lt, r)
+            } else if let Some(r) = rest.strip_prefix('>') {
+                (Bound::Gt, r)
+            } else {
+                continue;
+            };
+        let rest = rest.trim_start();
+        // ".05" is written without its leading zero.
+        let number = if rest.starts_with('.') {
+            format!("0{rest}")
+        } else {
+            rest.to_string()
+        };
+        if let Some(&(x, _, _)) = numbers_in(&number).first()
+            && number
+                .trim_start()
+                .starts_with(|c: char| c.is_ascii_digit())
+        {
+            out.push((bound, x));
+        }
+    }
+    out
+}
+
+fn bound_holds(b: Bound, x: f64, p_values: &[f64]) -> bool {
+    p_values.iter().any(|&v| match b {
+        Bound::Lt => v < x,
+        Bound::Le => v <= x,
+        Bound::Gt => v > x,
+        Bound::Ge => v >= x,
+    })
+}
+
+/// The p-values in a piece of evidence: `…p_value` fields of a statistics
+/// result, or columns named `p`, `p_value` or `pvalue` of a query result.
+fn evidence_p_values(e: &Evidence) -> Vec<f64> {
+    let num = |c: &Value| match c {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    };
+    let is_p = |name: &str| {
+        let n = name.to_lowercase();
+        let last = n.rsplit(['.', ']']).next().unwrap_or(&n).to_string();
+        matches!(last.as_str(), "p" | "p_value" | "pvalue") || last.ends_with("p_value")
+    };
+    if e.columns == ["field", "value"] {
+        return e
+            .rows
+            .iter()
+            .filter(|r| r.first().and_then(Value::as_str).is_some_and(is_p))
+            .filter_map(|r| r.get(1).and_then(num))
+            .collect();
+    }
+    let cols: Vec<usize> = e
+        .columns
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| is_p(c))
+        .map(|(i, _)| i)
+        .collect();
+    e.rows
+        .iter()
+        .flat_map(|r| cols.iter().filter_map(|&i| r.get(i).and_then(num)))
+        .collect()
+}
+
 fn matches(x: f64, decimals: usize, pct: bool, ev: &[f64]) -> bool {
     let tol = 0.5 * 10f64.powi(-(decimals as i32)) + 1e-9;
     ev.iter()
@@ -133,6 +239,10 @@ pub fn verify_answer(interp: &Value, evidence: &[(&str, &Evidence)], question: &
     let known: Vec<(&str, Vec<f64>)> = evidence
         .iter()
         .map(|(id, e)| (*id, evidence_numbers(e)))
+        .collect();
+    let known_p: Vec<(&str, Vec<f64>)> = evidence
+        .iter()
+        .map(|(id, e)| (*id, evidence_p_values(e)))
         .collect();
     let in_question: Vec<f64> = numbers_in(question)
         .into_iter()
@@ -173,7 +283,24 @@ pub fn verify_answer(interp: &Value, evidence: &[(&str, &Evidence)], question: &
             .flat_map(|(_, n)| n.iter().copied())
             .collect();
         if kind == "result" {
+            // A p-value bound holds against the p-values of the cited evidence (KI-031).
+            let pv: Vec<f64> = known_p
+                .iter()
+                .filter(|(id, _)| cites.iter().any(|c| c == id))
+                .flat_map(|(_, n)| n.iter().copied())
+                .collect();
+            let bounds = p_bounds(&text);
+            for (b, x) in &bounds {
+                if !bound_holds(*b, *x, &pv) {
+                    problems.push(format!(
+                        "the p-value bound {x} does not hold for the cited result"
+                    ));
+                }
+            }
             for (x, d, pct) in numbers_in(&text) {
+                if bounds.iter().any(|(_, b)| (b - x).abs() < 1e-12) {
+                    continue;
+                }
                 if !matches(x, d, pct, &ev) && !in_question.contains(&x) {
                     problems.push(format!("number {x} is not in the result"));
                 }
@@ -293,5 +420,35 @@ mod tests {
             .collect();
         // A number from E2 does not verify a claim that cites only E1, and the reverse.
         assert_eq!(ok, vec![true, true, true, false, false]);
+    }
+
+    #[test]
+    fn p_value_bounds_hold_only_against_p_values() {
+        assert_eq!(
+            p_bounds("significant (p < 0.001)"),
+            vec![(Bound::Lt, 0.001)]
+        );
+        assert_eq!(
+            p_bounds("p≤.05 and p-value >= 0.2"),
+            vec![(Bound::Le, 0.05), (Bound::Ge, 0.2)]
+        );
+        assert!(p_bounds("group < 3 and top 5").is_empty());
+        let stats = Evidence::from_result(
+            &json!({"n": 40, "p_value": 0.0002, "statistic": {"value": 4.1}}),
+        );
+        let interp = json!({"summary": "s", "claims": [
+            {"text": "The difference is significant (t = 4.1, p < 0.001).", "kind": "result", "evidence": ["E2"]},
+            {"text": "The difference is not significant (p > 0.05).", "kind": "result", "evidence": ["E2"]},
+            // Small numbers elsewhere in the evidence do not satisfy a bound.
+            {"text": "Visits are rare (p < 0.001).", "kind": "result", "evidence": ["E1"]}
+        ]});
+        let a = verify_answer(&interp, &[("E1", &ev()), ("E2", &stats)], "q");
+        let ok: Vec<bool> = a["claims"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["verified"].as_bool().unwrap())
+            .collect();
+        assert_eq!(ok, vec![true, false, false], "{a}");
     }
 }

@@ -6,6 +6,7 @@ import { useApi } from "../../api/context";
 import { useTenant } from "../../app/tenant-context";
 import type { AiAnswer, AiPlan, AiRun } from "../../api/schemas";
 import { Alert, Badge, Button, Card, EmptyState, Loading, PageHeader } from "../../design-system/components";
+import { analysisLabel } from "../analyze/labels";
 
 const STATUS_LABEL: Record<AiRun["status"], string> = {
   planning: "Planning",
@@ -47,7 +48,7 @@ function PlanView({ plan }: { plan: AiPlan }) {
         <List
           label="Statistical analysis"
           items={[
-            `${plan.analysis.type} on table ${plan.analysis.table}` +
+            `${analysisLabel(plan.analysis.type)} on table ${plan.analysis.table}` +
               (Object.keys(plan.analysis.params).length > 0
                 ? `: ${Object.entries(plan.analysis.params)
                     .map(([k, v]) => `${k} = ${typeof v === "string" ? v : JSON.stringify(v)}`)
@@ -98,7 +99,7 @@ function AnswerView({ answer }: { answer: AiAnswer }) {
       )}
       {stats && (
         <p className="meta">
-          Evidence {stats.id}: {stats.analysis} on {stats.table}
+          Evidence {stats.id}: {analysisLabel(stats.analysis)} on {stats.table}
           {stats.n !== null ? `, ${stats.n.toLocaleString()} observations` : ""} · result{" "}
           <code title={stats.output_sha256}>{stats.output_sha256.slice(0, 12)}</code>
         </p>

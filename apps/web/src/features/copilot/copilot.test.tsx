@@ -41,7 +41,7 @@ describe("CopilotPage", () => {
     expect(api.approvals).toHaveLength(0);
     // The proposed test is reviewed with the SQL.
     expect(screen.getByRole("list", { name: "Statistical analysis" })).toHaveTextContent(
-      "ttest on table visits: kind = two_sample, value = score, group = school",
+      "Compare means (t-test) on table visits: kind = two_sample, value = score, group = school",
     );
     const sql = screen.getByLabelText("SQL to run");
     expect(sql).toHaveValue(SQL);
@@ -82,7 +82,7 @@ describe("CopilotPage", () => {
     expect(within(claims).getByText("number 99 is not in the result")).toBeInTheDocument();
     expect(screen.getByText("1 claim could not be checked")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Limitations" })).toHaveTextContent("3 rows only");
-    expect(screen.getByText(/Evidence E2: ttest on visits, 8 observations/)).toBeInTheDocument();
+    expect(screen.getByText(/Evidence E2: Compare means \(t-test\) on visits, 8 observations/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Recent analyses" })).toHaveAttribute("href", `/projects/${run.project_id}/analyze`);
   });
 

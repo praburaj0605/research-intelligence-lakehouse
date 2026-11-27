@@ -7,15 +7,8 @@ import { useTenant } from "../../app/tenant-context";
 import type { ColumnProfile, StatsAnalysis, StatsResult, StatsRun, StatsTable } from "../../api/schemas";
 import { Alert, Badge, Button, Card, EmptyState, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
 import { FigureChart } from "./FigureChart";
+import { ANALYSIS_LABEL } from "./labels";
 
-const ANALYSIS_LABEL: Record<StatsAnalysis, string> = {
-  describe: "Describe the data",
-  correlation: "Correlation between two variables",
-  ttest: "Compare means (t-test)",
-  anova: "Compare several groups (ANOVA)",
-  chisquare: "Association between categories (chi-square)",
-  regression: "Linear regression",
-};
 const STATUS_LABEL: Record<StatsRun["status"], string> = {
   queued: "Queued",
   running: "Running",

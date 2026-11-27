@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 5, 2026-11-27: workspace brand (TD-048)
+| Check | How | Result |
+|---|---|---|
+| API | `tests/branding.rs`: members read, non-admin PUT 403, non-member 404, admin sets (normalised), 5 invalid colours 422, null restores default, 2 audit events | pass |
+| Rust workspace | clippy `-D warnings`; `cargo test --workspace` | pass; 202 tests |
+| Web | typecheck, lint, vitest, build | pass; 84 tests |
+| Faults caught | brand never applied, applied before save, default not restored (web); members unable to read (API) | each fails its test |
+| Local IdP origin rule | 7 URLs incl. look-alikes (`localhost.evil.com`, `localhost:8180@evil.com`) | only https and loopback http accepted |
+| OpenAPI | contract regenerated; web types regenerated | pass |
+
 ## Session 5, 2026-11-27: themes in the web app (TD-047)
 | Check | How | Result |
 |---|---|---|

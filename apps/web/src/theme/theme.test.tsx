@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { QueryClient } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -182,20 +182,40 @@ describe("switching themes in the app", () => {
     expect(root.dataset.mode).toBe("light");
   });
 
-  it("applies and resets the brand colour", async () => {
-    open("/settings");
+  it("applies the workspace brand for every member and caches it for the next first paint", async () => {
+    const api = fakeApi();
+    api.branding = { brand_color: "#0a7d5a" };
+    api.settingsForbidden = true; // a member who is not an admin
+    window.history.replaceState(null, "", "/settings");
+    render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
     const card = await screen.findByRole("region", { name: "Appearance" });
-    const colour = within(card).getByLabelText("Brand colour");
+    await waitFor(() => expect(root.style.getPropertyValue("--brand")).toBe("#0a7d5a"));
+    expect(localStorage.getItem("rdl.brand")).toBe("#0a7d5a");
+    expect(within(card).queryByLabelText("Brand colour")).toBeNull();
+    expect(await screen.findByText(/Only workspace admins/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Brand colour" })).toBeNull();
+  });
+
+  it("lets an admin set and reset the brand for the workspace", async () => {
+    const api = fakeApi();
+    window.history.replaceState(null, "", "/settings");
+    render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+    const form = await screen.findByRole("form", { name: "Brand colour" });
+    const colour = within(form).getByLabelText("Brand colour");
     act(() => {
       // Colour inputs cannot be typed into; set the value the way the picker does.
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(colour, "#0a7d5a");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(colour, "#a01f5c");
       colour.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(root.style.getPropertyValue("--brand")).toBe("#0a7d5a");
-    expect(localStorage.getItem("rdl.brand")).toBe("#0a7d5a");
-    await userEvent.click(within(card).getByRole("button", { name: "Reset brand colour" }));
-    expect(root.style.getPropertyValue("--brand")).toBe("");
+    expect(root.style.getPropertyValue("--brand")).toBe(""); // nothing applies until saved
+    await userEvent.click(within(form).getByRole("button", { name: "Save brand colour" }));
+    await waitFor(() => expect(root.style.getPropertyValue("--brand")).toBe("#a01f5c"));
+    expect(api.branding).toEqual({ brand_color: "#a01f5c" });
+    await userEvent.click(within(form).getByRole("button", { name: "Use the default colour" }));
+    await waitFor(() => expect(root.style.getPropertyValue("--brand")).toBe(""));
+    expect(api.branding).toEqual({ brand_color: null });
     expect(localStorage.getItem("rdl.brand")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Workspace settings" })).toBeInTheDocument();
   });
 
   it("restores the stored choice on the next visit", async () => {

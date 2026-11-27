@@ -5,6 +5,7 @@ import { ApiError } from "../api/client";
 import { Alert, Button, Loading } from "../design-system/components";
 import { Icon, type IconName } from "../design-system/Icon";
 import { ThemeSwitch } from "../theme/ThemeSwitch";
+import { WorkspaceBrand } from "../theme/WorkspaceBrand";
 import { TenantProvider } from "./tenant";
 import { useTenant } from "./tenant-context";
 
@@ -21,6 +22,7 @@ export function AppShell({ onSignOut }: { onSignOut?: () => void }) {
   }
   return (
     <TenantProvider me={me.data}>
+      <WorkspaceBrand />
       <div className="shell">
         <Header onSignOut={onSignOut} />
         <main className="shell-main">

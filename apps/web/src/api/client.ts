@@ -20,6 +20,7 @@ import {
   TenantQuotas,
   Features,
   SsoMapping,
+  Branding,
   type Sensitivity,
   type ReportBlock,
   type ReportExport,
@@ -71,6 +72,8 @@ export interface ApiClient {
   setQuotas(tenantId: string, q: TenantQuotas): Promise<TenantQuotas>;
   getSso(tenantId: string): Promise<SsoMapping>;
   setSso(tenantId: string, m: SsoMapping): Promise<SsoMapping>;
+  getBranding(tenantId: string): Promise<Branding>;
+  setBranding(tenantId: string, b: Branding): Promise<Branding>;
   archiveProject(tenantId: string, projectId: string): Promise<Project>;
   restoreProject(tenantId: string, projectId: string): Promise<Project>;
   listExports(tenantId: string, projectId: string): Promise<ProjectExport[]>;
@@ -265,6 +268,8 @@ export function createApiClient(
     setQuotas: (t, q) => request(TenantQuotas, `/v1/tenants/${t}/quotas`, { method: "PUT", body: JSON.stringify(q) }),
     getSso: (t) => request(SsoMapping, `/v1/tenants/${t}/sso`),
     setSso: (t, m) => request(SsoMapping, `/v1/tenants/${t}/sso`, { method: "PUT", body: JSON.stringify(m) }),
+    getBranding: (t) => request(Branding, `/v1/tenants/${t}/branding`),
+    setBranding: (t, b) => request(Branding, `/v1/tenants/${t}/branding`, { method: "PUT", body: JSON.stringify(b) }),
     getFeatures: () => request(Features, "/v1/features"),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
     listAiProviders: () => request(z.array(AiProviderOption), "/v1/ai/providers"),

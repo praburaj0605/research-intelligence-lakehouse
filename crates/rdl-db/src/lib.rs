@@ -7,6 +7,7 @@
 pub mod activity;
 pub mod ai;
 pub mod audit;
+pub mod branding;
 pub mod design;
 pub mod jobs;
 pub mod models;
@@ -29,6 +30,7 @@ pub mod uploads;
 pub use activity::ActivityEvent;
 pub use ai::{AI_EXECUTE_JOB, AI_INTERPRET_JOB, AI_PLAN_JOB, AiPolicy, AiRun, AiStep, NewAiStep};
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
+pub use branding::Branding;
 pub use design::{DESIGN_KINDS, DesignInput, DesignItem};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;

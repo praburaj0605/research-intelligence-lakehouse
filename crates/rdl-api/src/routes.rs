@@ -378,7 +378,7 @@ async fn cancel_job(
           crate::activity::project_activity, crate::uploads::download_file, crate::design::list_design, crate::design::create_design, crate::design::update_design, crate::design::delete_design, crate::suggestions::list_suggestions, crate::suggestions::refresh_suggestions, crate::suggestions::decide_suggestion, crate::reports::create_report, crate::reports::list_reports, crate::reports::get_report, crate::reports::update_report,
           crate::reports::report_document, crate::reports::finalize_report, crate::reports::export_report,
           crate::project_members::list_members, crate::project_members::set_member, crate::project_members::remove_member,
-          crate::project_members::set_visibility, crate::project_members::archive_project, crate::project_members::restore_project, crate::project_members::delete_project, crate::project_members::create_export, crate::project_members::list_exports, crate::project_members::download_export, crate::settings::get_sso, crate::settings::set_sso, crate::settings::features, crate::uploads::get_classification, crate::uploads::set_classification),
+          crate::project_members::set_visibility, crate::project_members::archive_project, crate::project_members::restore_project, crate::project_members::delete_project, crate::project_members::create_export, crate::project_members::list_exports, crate::project_members::download_export, crate::settings::get_sso, crate::settings::set_sso, crate::settings::get_branding, crate::settings::set_branding, crate::settings::features, crate::uploads::get_classification, crate::uploads::set_classification),
     components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
     modifiers(&BearerAuth),
     security(("bearer" = [])),

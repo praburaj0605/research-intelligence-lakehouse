@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -34,6 +34,7 @@ export interface FakeExtras {
   canClassify: boolean;
   quotas: TenantQuotas;
   sso: SsoMapping;
+  branding: Branding;
   settingsForbidden: boolean;
   features: Features;
   downloads: string[];
@@ -99,6 +100,7 @@ export function fakeApi(
     quotas: { queries_per_day: null, max_concurrent_queries: null, max_interactive_rows: null, max_job_rows: null, query_memory_mb: null, allow_export: true, archive_retention_days: null } as TenantQuotas,
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
     settingsForbidden: false,
+    branding: { brand_color: null } as Branding,
     features: { lakehouse: true, copilot: true, statistics: true } as Features,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
@@ -393,6 +395,13 @@ export function fakeApi(
       if (m.email_domains.length > 0 && !m.domain_role) throw new ApiError(422, "invalid", "set domain_role for the email domains");
       extras.sso = structuredClone(m);
       return structuredClone(m);
+    },
+    getBranding: async () => ({ ...extras.branding }),
+    setBranding: async (_t: string, b: Branding) => {
+      if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      if (b.brand_color !== null && !/^#[0-9a-f]{6}$/.test(b.brand_color)) throw new ApiError(422, "invalid", "brand_color must be a colour like #2b59c3");
+      extras.branding = { ...b };
+      return { ...b };
     },
     getFeatures: async () => ({ ...extras.features }),
     getAiPolicy: async () => ({ ...extras.aiPolicy }),

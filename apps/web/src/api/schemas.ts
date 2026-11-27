@@ -518,6 +518,10 @@ export const SsoMapping = z.object({
 });
 export type SsoMapping = z.infer<typeof SsoMapping>;
 
+/** The workspace brand colour (TD-048); null is the product default. */
+export const Branding = z.object({ brand_color: z.string().regex(/^#[0-9a-f]{6}$/).nullable() });
+export type Branding = z.infer<typeof Branding>;
+
 export const Features = z.object({ lakehouse: z.boolean(), copilot: z.boolean(), statistics: z.boolean() });
 export type Features = z.infer<typeof Features>;
 

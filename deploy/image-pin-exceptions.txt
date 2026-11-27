@@ -6,4 +6,4 @@
 amazon/aws-cli           deploy/dev/compose.yaml rustfs-init (creates the dev bucket)
 curlimages/curl          deploy/dev/compose.yaml lakekeeper-init (bootstraps the dev catalog)
 clamav/clamav            deploy/dev/compose.yaml clamav (dev malware scanner)
-quay.io/keycloak/keycloak  .github/workflows/ci.yml Keycloak sign-in check (KI-006)
+quay.io/keycloak/keycloak  .github/workflows/ci.yml Keycloak sign-in check (KI-006); deploy/dev/compose.sso.yaml local sign-in

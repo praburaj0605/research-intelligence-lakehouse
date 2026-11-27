@@ -361,6 +361,14 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-048: Workspace-wide brand colour
+_2026-11-27_
+- The brand colour belongs to the workspace, not the browser. A workspace admin sets it under Workspace settings → Workspace policies; every member sees it in all five themes and both modes. Theme and light/dark stay personal (TD-047).
+- Stored in `tenant_branding` (row-level security by tenant; no row = product default). `GET /v1/tenants/{id}/branding` is open to every member (`tenant.read`), and `PUT` needs `tenant.manage_settings`. The colour is checked as `#rrggbb` and lower-cased, both in the API and by a database CHECK constraint. Every change is audited as `tenant_branding.update`. Sending `null` restores the default.
+- The web app fetches the current workspace's brand at the shell and applies it. It also keeps a copy in the browser so the next first paint (`theme-init.js`) is already in brand. Switching workspace switches brand.
+- Local sign-in: `deploy/dev/compose.sso.yaml` adds Keycloak (start-dev, test realm, loopback only) so the local stack has username/password sign-in. The web container now accepts an `http://localhost` / `http://127.0.0.1` identity provider for local development. Any other identity provider must still use `https`. Look-alike hosts are refused.
+Accepted.
+
 ## TD-047: Five switchable themes in the web app
 _2026-11-27_
 - **What.** All five directions from `mockups/` (Ledger, Console, Atlas, Blueprint, Monolith) ship as themes, each in light and dark, with the organisation's brand colour applied in all of them. People switch from the header (theme, light/dark) or the new Appearance card on Settings (theme, light/dark/match device, brand colour). Default: Ledger, matching the device.

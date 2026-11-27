@@ -1,6 +1,9 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### Workspace brand and local sign-in (TD-048)
+- Brand colour is a workspace setting (admin-only, audited, row-level security); applied for every member; "Workspace settings" title kept.
+- `compose.sso.yaml`: Keycloak username/password sign-in for the local container stack.
 ### Themes in the web app (TD-047)
 - Ledger, Console, Atlas, Blueprint and Monolith from the mockups, each light and dark, with the brand colour; header quick switch and Settings Appearance card; saved per browser; applied before first paint; self-hosted thin fonts; Facet nav icons; square corners throughout.
 - Tested in unit tests and in Chrome against the real API (all themes and modes, contrast, axe, phone width, reload parity, brand colours).

@@ -24,6 +24,14 @@ cargo run -p rdl-api --bin dev-token -- alice                          # paste t
 cd apps/web && pnpm install && pnpm dev                                # http://localhost:5173
 ```
 
+### Local sign-in with a username and password
+Runs the whole stack in containers, with Keycloak (test realm `rdl`) for sign-in instead of a pasted token:
+```bash
+cp .env.example .env    # then change the passwords in it
+docker compose -f deploy/dev/compose.yaml -f deploy/dev/compose.sso.yaml --env-file .env up -d --build
+```
+Open http://localhost:8081 and sign in as `alice` / `alice-test-password` (also `bob` and `mallory`; these test users exist only in the local realm). Keycloak's own console is http://localhost:8180 (`admin` / `KEYCLOAK_ADMIN_PASSWORD` from `.env`).
+
 ## Tests
 ```bash
 # Needs a PostgreSQL superuser URL; each test creates a throwaway database.

@@ -1,11 +1,12 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useApi } from "../../api/context";
 import { useTenant } from "../../app/tenant-context";
-import type { AiPolicy, SsoMapping, SsoRole, TenantQuotas } from "../../api/schemas";
+import type { AiPolicy, Branding, SsoMapping, SsoRole, TenantQuotas } from "../../api/schemas";
 import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
 import { AppearanceCard } from "../../theme/AppearanceCard";
+import { DEFAULT_BRAND } from "../../theme/themes";
 
 const ROLE_LABEL: Record<SsoRole, string> = {
   tenant_admin: "Workspace admin",
@@ -37,6 +38,42 @@ function Saved({ when }: { when: boolean }) {
       Saved.
     </p>
   ) : null;
+}
+
+function BrandSection({ initial }: { initial: Branding }) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const { tenantId } = useTenant();
+  const id = useId();
+  const [color, setColor] = useState(initial.brand_color ?? DEFAULT_BRAND);
+  const save = useMutation({
+    mutationFn: (b: Branding) => api.setBranding(tenantId, b),
+    onSuccess: (b) => {
+      qc.setQueryData(["branding", tenantId], b);
+      setColor(b.brand_color ?? DEFAULT_BRAND);
+    },
+  });
+  return (
+    <Card title="Brand colour">
+      <form className="form" aria-label="Brand colour" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate({ brand_color: color }))}>
+        <div className="field">
+          <label htmlFor={id}>Brand colour</label>
+          <input id={id} type="color" className="brand-input" value={color} onChange={(e) => setColor(e.target.value.toLowerCase())} />
+          <p className="field-hint">Buttons, links and highlights use it in every theme, for everyone in this workspace. Text on it turns black or white to stay readable.</p>
+        </div>
+        <div className="brand-row">
+          <Button type="submit" variant="primary" disabled={save.isPending}>
+            Save brand colour
+          </Button>
+          <Button onClick={() => save.mutate({ brand_color: null })} disabled={save.isPending || color === DEFAULT_BRAND}>
+            Use the default colour
+          </Button>
+        </div>
+        <Saved when={save.isSuccess} />
+        {save.isError && <Alert>{message(save.error, "Could not save. Try again.")}</Alert>}
+      </form>
+    </Card>
+  );
 }
 
 function AiSection({ initial }: { initial: AiPolicy }) {
@@ -182,18 +219,20 @@ export function SettingsPage() {
   const ai = useQuery({ queryKey: ["ai-policy", tenantId], queryFn: () => api.getAiPolicy(tenantId) });
   const quotas = useQuery({ queryKey: ["quotas", tenantId], queryFn: () => api.getQuotas(tenantId) });
   const sso = useQuery({ queryKey: ["sso", tenantId], queryFn: () => api.getSso(tenantId), retry: false });
+  const branding = useQuery({ queryKey: ["branding", tenantId], queryFn: () => api.getBranding(tenantId) });
   const forbidden = sso.error instanceof ApiError && sso.error.status === 403;
   return (
     <div className="stack">
-      <PageHeader title="Settings" description="Your appearance, and the policies for everyone in this workspace." />
+      <PageHeader title="Workspace settings" description="Your appearance, and the policies for everyone in this workspace." />
       <AppearanceCard />
       <h2 className="section-title">Workspace policies</h2>
       <p className="meta">Apply to everyone in this workspace. Changes are recorded in the audit log.</p>
       {forbidden && <Alert>Only workspace admins can view and change these settings.</Alert>}
-      {!forbidden && (ai.isPending || quotas.isPending || sso.isPending) && <Loading label="Loading settings…" />}
-      {!forbidden && (ai.isError || quotas.isError || (sso.isError && !forbidden)) && <Alert>Could not load the settings.</Alert>}
-      {!forbidden && ai.data && quotas.data && sso.data && (
+      {!forbidden && (ai.isPending || quotas.isPending || sso.isPending || branding.isPending) && <Loading label="Loading settings…" />}
+      {!forbidden && (ai.isError || quotas.isError || branding.isError || (sso.isError && !forbidden)) && <Alert>Could not load the settings.</Alert>}
+      {!forbidden && ai.data && quotas.data && sso.data && branding.data && (
         <>
+          <BrandSection initial={branding.data} />
           <AiSection initial={ai.data} />
           <DataSection initial={quotas.data} />
           <SsoSection initial={sso.data} />

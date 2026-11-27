@@ -1,12 +1,11 @@
-import { useId } from "react";
-import { Button, Card, SelectField } from "../design-system/components";
+import { Card, SelectField } from "../design-system/components";
 import { useTheme } from "./theme-context";
-import { DEFAULT_BRAND, THEMES, isBrand, isMode } from "./themes";
+import { THEMES, isMode } from "./themes";
 
-/** Personal appearance (TD-047): applies immediately, on this browser only. */
+/** Personal appearance (TD-047): applies immediately, on this browser only. The brand colour
+ *  is the workspace's (TD-048), set by an admin under Workspace policies. */
 export function AppearanceCard() {
   const { prefs, setPrefs } = useTheme();
-  const brandId = useId();
   return (
     <Card title="Appearance">
       <div className="stack">
@@ -28,13 +27,6 @@ export function AppearanceCard() {
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </SelectField>
-          <div className="field">
-            <label htmlFor={brandId}>Brand colour</label>
-            <input id={brandId} type="color" value={prefs.brand} onChange={(e) => isBrand(e.target.value) && setPrefs({ brand: e.target.value.toLowerCase() })} />
-          </div>
-          <Button onClick={() => setPrefs({ brand: DEFAULT_BRAND })} disabled={prefs.brand === DEFAULT_BRAND}>
-            Reset brand colour
-          </Button>
         </div>
       </div>
     </Card>

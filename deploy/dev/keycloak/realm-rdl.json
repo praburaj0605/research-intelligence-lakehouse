@@ -10,15 +10,28 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "redirectUris": ["http://localhost:5173/auth/callback"],
-      "webOrigins": ["http://localhost:5173"],
-      "attributes": { "pkce.code.challenge.method": "S256" },
+      "redirectUris": [
+        "http://localhost:5173/auth/callback",
+        "http://localhost:8081/auth/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:8081"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*##http://localhost:8081/*"
+      },
       "protocolMappers": [
         {
           "name": "audience-rdl-api",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
-          "config": { "included.custom.audience": "rdl-api", "access.token.claim": "true", "id.token.claim": "false" }
+          "config": {
+            "included.custom.audience": "rdl-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
         }
       ]
     }
@@ -31,7 +44,13 @@
       "emailVerified": true,
       "firstName": "Alice",
       "lastName": "Admin",
-      "credentials": [{ "type": "password", "value": "alice-test-password", "temporary": false }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice-test-password",
+          "temporary": false
+        }
+      ]
     },
     {
       "username": "bob",
@@ -40,7 +59,13 @@
       "emailVerified": true,
       "firstName": "Bob",
       "lastName": "Researcher",
-      "credentials": [{ "type": "password", "value": "bob-test-password", "temporary": false }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob-test-password",
+          "temporary": false
+        }
+      ]
     },
     {
       "username": "mallory",
@@ -49,7 +74,13 @@
       "emailVerified": false,
       "firstName": "Mallory",
       "lastName": "Unverified",
-      "credentials": [{ "type": "password", "value": "mallory-test-password", "temporary": false }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "mallory-test-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

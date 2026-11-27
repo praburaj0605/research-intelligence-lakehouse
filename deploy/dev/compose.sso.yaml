@@ -1,0 +1,40 @@
+# Local sign-in with a username and password (TD-048 follow-up) instead of a pasted dev token.
+# Adds Keycloak with the test realm (deploy/dev/keycloak/realm-rdl.json) and points the API and
+# the web app at it. Development only: Keycloak runs in start-dev mode over http on localhost.
+#
+#   docker compose -f deploy/dev/compose.yaml -f deploy/dev/compose.sso.yaml --env-file .env up -d --build
+#   open http://localhost:8081  (test users: see "Local sign-in" in README.md)
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set in .env}
+      # Tokens carry this issuer whether Keycloak is reached from the browser or from the API.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/realm-rdl.json:/opt/keycloak/data/import/realm-rdl.json:ro
+    ports: ["8180:8180"]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      retries: 40
+
+  api:
+    depends_on:
+      keycloak: { condition: service_healthy }
+    environment:
+      RDL_AUTH__MODE: oidc
+      RDL_AUTH__ISSUER: http://localhost:8180/realms/rdl
+      RDL_AUTH__AUDIENCE: rdl-api
+      RDL_AUTH__ALGORITHMS: RS256
+      # Keys fetched inside the compose network; the issuer above is what tokens say.
+      RDL_AUTH__JWKS_URL: http://keycloak:8180/realms/rdl/protocol/openid-connect/certs
+
+  web:
+    environment:
+      RDL_OIDC_AUTHORITY: http://localhost:8180/realms/rdl
+      RDL_OIDC_CLIENT_ID: rdl-web

@@ -29,8 +29,10 @@ JS
 # The browser talks to this origin and, for sign-in, to the identity provider.
 idp=""
 if [ -n "${RDL_OIDC_AUTHORITY:-}" ]; then
-  idp=$(printf '%s' "$RDL_OIDC_AUTHORITY" | sed -n 's#^\(https://[A-Za-z0-9.:-]*\).*#\1#p')
-  [ -n "$idp" ] || { echo "RDL_OIDC_AUTHORITY must be an https URL" >&2; exit 1; }
+  # https anywhere; plain http only for an identity provider on this machine (local development).
+  idp=$(printf '%s' "$RDL_OIDC_AUTHORITY" | sed -n -e 's#^\(https://[A-Za-z0-9.:-]*\).*#\1#p' \
+    -e 's#^\(http://\(localhost\|127\.0\.0\.1\)\(:[0-9]\{1,5\}\)\{0,1\}\)\(/.*\)\{0,1\}$#\1#p')
+  [ -n "$idp" ] || { echo "RDL_OIDC_AUTHORITY must be an https URL (or http://localhost for local development)" >&2; exit 1; }
 fi
 csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' $idp; frame-src 'self' $idp; frame-ancestors 'none'; base-uri 'none'; form-action 'self' $idp; object-src 'none'"
 

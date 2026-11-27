@@ -1,4 +1,5 @@
-//! Tenant settings: institutional SSO role mapping (US-10.4; TD-033).
+//! Tenant settings: institutional SSO role mapping (US-10.4; TD-033) and the
+//! workspace brand colour (TD-048).
 
 use crate::AppState;
 use crate::auth::AuthUser;
@@ -8,12 +9,16 @@ use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use rdl_core::Action;
-use rdl_db::SsoMapping;
+use rdl_db::{Branding, SsoMapping};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/v1/tenants/{tenant_id}/sso", get(get_sso).put(set_sso))
+        .route(
+            "/v1/tenants/{tenant_id}/branding",
+            get(get_branding).put(set_branding),
+        )
         .route("/v1/features", get(features))
 }
 
@@ -63,4 +68,31 @@ pub async fn set_sso(
 ) -> ApiResult<Json<SsoMapping>> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     Ok(Json(s.db.set_sso_mapping(&scope, &m).await?))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/branding", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")),
+    responses((status = 200, description = "The workspace brand; readable by every member", body = Branding),
+              (status = 401, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn get_branding(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+) -> ApiResult<Json<Branding>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantRead).await?;
+    Ok(Json(s.db.branding(&scope).await?))
+}
+
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/branding", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = Branding,
+    responses((status = 200, description = "Applied for every member (audited `tenant_branding.update`); null restores the default", body = Branding),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn set_branding(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+    Json(b): Json<Branding>,
+) -> ApiResult<Json<Branding>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    Ok(Json(s.db.set_branding(&scope, &b).await?))
 }

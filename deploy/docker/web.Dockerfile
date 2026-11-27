@@ -10,7 +10,7 @@
 # package manager removed. Busybox stays: the entrypoint needs sh, the
 # healthcheck needs wget.
 
-FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS build
+FROM node:26-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
 WORKDIR /src/apps/web
 RUN corepack enable
 COPY apps/web/package.json apps/web/pnpm-lock.yaml ./
@@ -18,7 +18,7 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web ./
 RUN pnpm build
 
-FROM nginx:1.30-alpine-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900
+FROM nginx:1.31-alpine-slim@sha256:c293b28729906d97fa5302fce3bd79bd27a3ea9a5d9604e21c6ff0ebf14549fc
 RUN rm -rf /sbin/apk /etc/apk /lib/apk /usr/share/apk /var/cache/apk /docker-entrypoint.sh /docker-entrypoint.d \
  && rm -rf /usr/share/nginx/html/*
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html

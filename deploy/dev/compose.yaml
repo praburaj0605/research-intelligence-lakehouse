@@ -3,7 +3,7 @@
 name: rdl-dev
 services:
   postgres:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
     ports: ["5432:5432"]
@@ -31,7 +31,7 @@ services:
 
   # Creates the object-storage bucket once RustFS is up.
   rustfs-init:
-    image: amazon/aws-cli:2.27.0
+    image: amazon/aws-cli:2.42.2
     depends_on: [rustfs]
     environment:
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
@@ -67,7 +67,7 @@ services:
   # bucket root, so tables live under the tenant prefixes (tenants/{t}/...).
   # STS on: clients only ever get per-table vended credentials.
   lakekeeper-init:
-    image: curlimages/curl:8.14.1
+    image: curlimages/curl:8.23.0
     depends_on:
       lakekeeper: { condition: service_started }
       rustfs-init: { condition: service_completed_successfully }
@@ -94,7 +94,7 @@ services:
 
   # Malware scanning (KI-016). First start downloads signatures (~1-2 min).
   clamav:
-    image: clamav/clamav:1.4
+    image: clamav/clamav:1.5
     healthcheck:
       test: ["CMD", "clamdcheck.sh"]
       interval: 10s

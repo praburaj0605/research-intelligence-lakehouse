@@ -1,5 +1,17 @@
 # Test Results
 
+## Session 5, 2026-11-27: container hardening (TD-046)
+| Check | How | Result |
+|---|---|---|
+| API runtime assembly | `assemble-rootfs.sh` into an empty root, `chroot --userspec=10001` | `rdl-api` starts (stops at its own config check); 4 system libraries + loader; no `/bin/sh` |
+| Stats runtime assembly | same, with Python 3.13.18 and the pinned engine packages | numpy 2.5.5, SciPy 1.18.1, statsmodels 0.15.0, ssl, sqlite3 load; `python -I -m rdl_stats` returns a Welch t-test from Parquet |
+| Web on Node 24.22.3 | typecheck, lint, test, production build | pass; 65 tests |
+| Pin check | `scripts/check-image-pins.sh` | OK; three deliberate breakages (unpinned Dockerfile base, unpinned compose image, exception in a production Dockerfile) each FAIL |
+| Pin script | `scripts/pin-images.sh` against a stub registry | all 4 exceptions rewritten to `tag@digest`, list emptied, mount path untouched |
+| Trivy config | Trivy 0.76.2 (SHA-256 verified) | Dockerfiles 0 findings; rendered staging, production and dedicated overlays 0 HIGH/CRITICAL |
+| Workflows | actionlint 1.7.12 (+ shellcheck) | pass; new steps clean |
+| Image build, Trivy image scan, no-shell check | CI `containers` job | **not run**: GitHub Actions blocked (KI-034, KI-036) |
+
 ## Session 5, 2026-11-27: column meanings, join suggestions, review (US-5.3–5.5)
 | Suite | Command | Result |
 |---|---|---|

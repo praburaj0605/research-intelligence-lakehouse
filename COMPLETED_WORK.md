@@ -1,6 +1,12 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### Container hardening (TD-046)
+- Production base images pinned by digest (trixie, Node 24, nginx 1.30, Rust 1.97.0); Postgres pinned in dev and CI; four dev/CI exceptions pinned by the new `pin-images` workflow (KI-035).
+- API, worker and stats runtimes are distroless (`FROM scratch` + `assemble-rootfs.sh`), uid 10001, no shell or package manager; verified in a chroot including a real statistics run.
+- Trivy installed from a SHA-256-verified release; CI and release fail on HIGH/CRITICAL image vulnerabilities and config findings; release keeps a CycloneDX SBOM.
+- All GitHub Actions pinned by commit SHA; Dependabot for docker, compose and actions; `check-image-pins.sh` gate (mutation-tested); `kubectl debug` runbook section.
+- Image builds verified only once CI runs (KI-036).
 ### US-5.3–5.5: column meanings, join suggestions, review (TD-044)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

@@ -3,7 +3,7 @@
 name: rdl-dev
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
     ports: ["5432:5432"]
@@ -103,6 +103,7 @@ services:
       start_period: 120s
 
   api:
+    image: rdl-api:dev
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
@@ -140,6 +141,7 @@ services:
 
   # US-1.2: the web UI image (static build + nginx, runtime configuration).
   web:
+    image: rdl-web:dev
     build:
       context: ../..
       dockerfile: deploy/docker/web.Dockerfile
@@ -156,6 +158,7 @@ services:
       retries: 20
 
   worker:
+    image: rdl-api:dev
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile
@@ -174,6 +177,7 @@ services:
 
   # M5: statistics engine worker (statistics-only rdl-worker + pinned Python engine).
   stats-worker:
+    image: rdl-stats:dev
     build:
       context: ../..
       dockerfile: deploy/docker/api.Dockerfile

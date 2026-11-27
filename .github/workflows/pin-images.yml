@@ -1,0 +1,37 @@
+name: pin-images
+# TD-046: resolves the digests of the dev/CI images listed in
+# deploy/image-pin-exceptions.txt and opens a pull request pinning them.
+# Run it once from the Actions tab (workflow_dispatch); it also runs monthly
+# in case a new exception was added.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 3 * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Pin images
+        run: scripts/pin-images.sh
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then echo "nothing to pin"; exit 0; fi
+          branch="pin-images/${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Pin dev/CI images by digest (TD-046)"
+          git push origin "$branch"
+          gh pr create --title "Pin dev/CI images by digest" \
+            --body "Resolved by scripts/pin-images.sh from the registries; see the job log for each tag → digest. Review, then merge." \
+            --base "${{ github.event.repository.default_branch }}" --head "$branch"

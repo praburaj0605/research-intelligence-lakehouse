@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_PASSWORD: postgres
         ports: ["5432:5432"]
@@ -24,8 +24,8 @@ jobs:
       RDL_REQUIRE_S3: "1"
       CARGO_TERM_COLOR: always
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-27
         with:
           toolchain: "1.97.0"
           components: rustfmt, clippy
@@ -35,7 +35,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Start RustFS for the storage compatibility suite (DG-6)
         run: |
           docker run -d --name rustfs -p 9000:9000 \
@@ -68,7 +68,7 @@ jobs:
             "delete-profile": {"type": "hard"}}'
       # M5 / TD-028: the statistics engine at its pinned versions; its own
       # tests check results against published reference values.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - name: Statistics engine tests
@@ -121,7 +121,7 @@ jobs:
         run: |
           docker logs keycloak --tail 80 || true
           tail -50 api-oidc.log || true
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-audit
       - name: Dependency audit
@@ -133,10 +133,10 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version: 24
       # KI-012: pnpm via Corepack (pinned by packageManager in package.json)
       # instead of pnpm/action-setup, which still targets Node 20.
       - name: Enable pnpm
@@ -158,7 +158,7 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Published RustFS tags (for pinning, KI-004)
         run: |
           curl -fsS "https://hub.docker.com/v2/repositories/rustfs/rustfs/tags?page_size=15&ordering=last_updated" \
@@ -170,6 +170,27 @@ jobs:
             postgres rustfs clamav lakekeeper api worker stats-worker web
       - name: Smoke test
         run: python3 deploy/dev/smoke_test.py
+      # TD-046: the images we ship, scanned before anything merges. Fails on
+      # HIGH/CRITICAL vulnerabilities that have a fix available.
+      - name: Install Trivy (pinned release, SHA-256 verified)
+        run: sudo scripts/install-trivy.sh /usr/local/bin
+      - name: Scan images (Trivy)
+        run: |
+          set -euo pipefail
+          for img in rdl-api:dev rdl-stats:dev rdl-web:dev; do
+            echo "== $img"
+            trivy image --quiet --disable-telemetry --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$img"
+          done
+      - name: Distroless check
+        run: |
+          set -euo pipefail
+          # The API and stats images must have no shell or package manager.
+          for img in rdl-api:dev rdl-stats:dev; do
+            if docker run --rm --entrypoint /bin/sh "$img" -c true 2>/dev/null; then
+              echo "::error::$img contains a shell"; exit 1
+            fi
+          done
+          docker image inspect rdl-api:dev rdl-stats:dev --format '{{.RepoTags}} user={{.Config.User}} size={{.Size}}'
       - name: RustFS image version
         if: always()
         run: docker compose -f deploy/dev/compose.yaml --env-file .env images
@@ -180,12 +201,34 @@ jobs:
         if: always()
         run: docker compose -f deploy/dev/compose.yaml --env-file .env down -v
 
+  supply-chain:
+    # TD-046: every image pinned by digest; Dockerfiles and rendered Kubernetes
+    # manifests free of HIGH/CRITICAL misconfigurations.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Image pins
+        run: scripts/check-image-pins.sh
+      - name: Install Trivy and kustomize
+        run: |
+          set -euo pipefail
+          sudo scripts/install-trivy.sh /usr/local/bin
+          curl -fsSL -o /tmp/kustomize.tgz https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz
+          sudo tar -xzf /tmp/kustomize.tgz -C /usr/local/bin kustomize
+      - name: Misconfiguration scan (Dockerfiles, rendered overlays)
+        run: |
+          set -euo pipefail
+          trivy config --quiet --disable-telemetry --severity HIGH,CRITICAL --exit-code 1 deploy/docker
+          mkdir -p /tmp/rendered
+          for o in staging production dedicated; do kustomize build "deploy/k8s/overlays/$o" > "/tmp/rendered/$o.yaml"; done
+          trivy config --quiet --disable-telemetry --severity HIGH,CRITICAL --exit-code 1 /tmp/rendered
+
   manifests:
     # Kubernetes manifests build for every overlay and validate against the
     # Kubernetes 1.31 schemas (TD-034).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install kustomize and kubeconform
         run: |
           set -euo pipefail

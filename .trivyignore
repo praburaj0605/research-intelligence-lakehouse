@@ -1,0 +1,16 @@
+# Accepted Trivy findings, each with its reason (TD-046). Review when the
+# reason changes; never add a vulnerability (CVE) here without a ticket.
+
+# DS-0026 "Add HEALTHCHECK": Kubernetes httpGet probes check health; the
+# distroless images have no shell or tool to run a HEALTHCHECK command with.
+DS-0026
+
+# KSV-0011 "set resources.limits.cpu": CPU limits are omitted on purpose to
+# avoid CFS throttling of the API and workers; requests and memory limits are set.
+KSV-0011
+
+# KSV-0109 / KSV-01010 "ConfigMap stores secrets": false positive. The flagged
+# keys end in _FILE and hold file paths (/run/secrets/...); the secrets
+# themselves are in a Secret mounted read-only with mode 0400.
+KSV-0109
+KSV-01010

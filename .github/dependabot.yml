@@ -1,0 +1,23 @@
+# TD-046: keep pinned digests and action SHAs current with reviewable PRs.
+# Pinning without updates would freeze known vulnerabilities in place.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /deploy/docker
+    schedule: { interval: weekly, day: monday }
+    groups:
+      base-images: { patterns: ["*"] }
+    ignore:
+      # The Rust build image follows the CI toolchain (1.97.0, KI-007); bump both together.
+      - dependency-name: rust
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+  - package-ecosystem: docker-compose
+    directory: /deploy/dev
+    schedule: { interval: weekly, day: monday }
+    groups:
+      dev-images: { patterns: ["*"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ["*"] }

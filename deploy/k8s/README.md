@@ -125,6 +125,16 @@ kubectl diff -k deploy/k8s/overlays/production
    - Open a project.
    - Confirm that `GET /api/v1/features` shows the capabilities you expect.
 
+## Debugging the distroless images (TD-046)
+The API, worker and statistics images contain only their binaries and libraries: no shell, no package manager, no curl. `kubectl exec … -- sh` therefore fails by design. To inspect a running pod, attach an ephemeral debug container that shares its process namespace:
+
+```sh
+kubectl debug -it pod/<api-pod> --image=busybox:1.38-musl --target=api -- sh
+# the app's filesystem is visible under /proc/1/root
+```
+
+Logs (`kubectl logs`), the `/healthz` and `/readyz` endpoints and OpenTelemetry traces remain the first tools.
+
 ## Roll back
 
 - **The application only.** Revert the overlay's image tags, then apply again:

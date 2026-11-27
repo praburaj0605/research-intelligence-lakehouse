@@ -24,15 +24,15 @@ jobs:
           - { name: stats, dockerfile: deploy/docker/api.Dockerfile, target: stats }
           - { name: web, dockerfile: deploy/docker/web.Dockerfile, target: "" }
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.name }}
           tags: |
@@ -40,8 +40,33 @@ jobs:
             type=semver,pattern=v{{major}}.{{minor}}
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha
+      # TD-046: build and scan first; nothing is pushed if the scan fails.
+      - name: Build for scanning
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          load: true
+          push: false
+          tags: scan/${{ matrix.name }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: Install Trivy (pinned release, SHA-256 verified)
+        run: sudo scripts/install-trivy.sh /usr/local/bin
+      - name: Scan image (Trivy)
+        run: |
+          trivy image --quiet --disable-telemetry --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "scan/${{ matrix.name }}:${{ github.sha }}"
+          trivy image --quiet --disable-telemetry --scanners vuln --format cyclonedx --output "sbom-${{ matrix.name }}.cdx.json" \
+            "scan/${{ matrix.name }}:${{ github.sha }}"
+      - name: Keep the scan SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.name }}
+          path: sbom-${{ matrix.name }}.cdx.json
       - id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -56,7 +81,7 @@ jobs:
       # GitHub stores attestations only for public (or organization) repositories;
       # the SBOM and provenance from the build above are pushed with the image either way.
       - if: ${{ !github.event.repository.private }}
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
           subject-name: ghcr.io/${{ github.repository }}/${{ matrix.name }}
           subject-digest: ${{ steps.build.outputs.digest }}

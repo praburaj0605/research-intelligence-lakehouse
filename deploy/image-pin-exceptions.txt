@@ -1,0 +1,9 @@
+# Dev/CI-only images that are not yet pinned by digest (TD-046, KI-035).
+# None of these ships in a release image. The pin-images workflow
+# (.github/workflows/pin-images.yml) resolves their digests with
+# scripts/pin-images.sh and removes them from this list in a pull request.
+# Format: <image name without tag>  <where it is used>
+amazon/aws-cli           deploy/dev/compose.yaml rustfs-init (creates the dev bucket)
+curlimages/curl          deploy/dev/compose.yaml lakekeeper-init (bootstraps the dev catalog)
+clamav/clamav            deploy/dev/compose.yaml clamav (dev malware scanner)
+quay.io/keycloak/keycloak  .github/workflows/ci.yml Keycloak sign-in check (KI-006)

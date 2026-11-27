@@ -388,3 +388,32 @@ async fn app_role_cannot_bypass_rls_but_superuser_is_detected() {
         Err(DbError::Invalid(_))
     ));
 }
+
+/// DG-7 / T1: every table that holds tenant data has row-level security
+/// enabled and forced, so a table added later without policies fails here.
+/// Tables with a `tenant_id` column are tenant data by construction.
+#[tokio::test]
+async fn every_tenant_table_has_forced_row_level_security() {
+    let t = test_db().await;
+    let rows: Vec<(String, bool, bool)> = sqlx::query_as(
+        "SELECT c.relname::text, c.relrowsecurity, c.relforcerowsecurity
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+           AND EXISTS (SELECT 1 FROM pg_attribute a
+                       WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)
+         ORDER BY 1",
+    )
+    .fetch_all(t.admin.pool())
+    .await
+    .unwrap();
+    assert!(rows.len() >= 20, "found only {} tenant tables", rows.len());
+    let unprotected: Vec<&str> = rows
+        .iter()
+        .filter(|(_, enabled, forced)| !(*enabled && *forced))
+        .map(|(n, ..)| n.as_str())
+        .collect();
+    assert!(
+        unprotected.is_empty(),
+        "tables without forced RLS: {unprotected:?}"
+    );
+}

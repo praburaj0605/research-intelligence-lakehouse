@@ -1,0 +1,166 @@
+# Multi-tenant threat model (DG-7)
+
+_Version 1, 2026-11-27. This document reviews the system as built at commit 098145a, against doc 04 §11 and §12._
+
+This document lists, for each trust boundary:
+- what an attacker can reach;
+- what stops them;
+- which test proves the control;
+- what risk remains.
+
+It is the input to the external penetration test, which is still required before institutional production (doc 04 §12). Review it again for any change that adds a boundary, a data store or a new kind of job.
+
+## 1. Assets
+
+| Asset | Where it lives | Why it matters |
+|---|---|---|
+| **Research data.** Uploaded originals, Iceberg tables, query results, exports | Object storage (raw, artifacts and lake zones under `tenants/<t>/projects/<p>/`), Lakekeeper metadata | The data may hold personal or restricted data about research participants |
+| **Tenant metadata.** Projects, members, labels, history, reports, copilot runs | PostgreSQL, under forced row-level security | It shows who studies what. Reports and answers quote the data |
+| **Audit and security logs** | `audit_events` (per tenant, append-only) and `security_events` (platform, write-only for the app) | Evidence for institutions and for incident response |
+| **Credentials** | Database URLs, S3 keys, the catalog credential, AI provider keys, OIDC configuration: files mounted from `rdl-secrets` | Any one of them gives broad access |
+| **Integrity of results** | Snapshot pins, SHA-256 of SQL, outputs and archives, frozen reports, reproduction scripts | Research conclusions depend on it |
+
+## 2. Trust boundaries
+
+```
+ Browser ──B1──▶ web (nginx: CSP, /api proxy) ──B2──▶ API ──B3──▶ PostgreSQL (RLS)
+                                                    │  └──B4──▶ object storage / Lakekeeper
+ IdP (OIDC) ──B5── tokens verified by API (JWKS)     │
+                                                    ▼
+                              jobs table ──▶ general worker ──B6──▶ AI provider(s)
+                                         └─▶ statistics worker ──B7──▶ Python engine (child)
+ Uploaded files ──B8──▶ ClamAV + parsers (ingestion)
+```
+
+- **B1, the browser and web container.** The web container serves a static single-page app. Its CSP and security headers are written by `web-entrypoint.sh`. It holds no secrets.
+- **B2, the API (authentication and authorization).** Every request carries an OIDC bearer token. The tenant scope is resolved from memberships and is never taken from the client. Role actions are checked in `rdl-core`.
+- **B3, the database.** The application roles have `NOBYPASSRLS`. Each transaction sets `app_tenant_id()` and `app_user_id()`. Policy helpers are SECURITY DEFINER functions owned by the NOLOGIN role `rdl_policy`. A trigger enforces project visibility, write and archive rules.
+- **B4, storage and the lake.** Object keys are built only from a scope (`ObjectKey::new`); tenant and project prefixes are never taken from input. The lake is read through Lakekeeper with vended credentials. Queries are read-only (DataFusion `SQLOptions`), and every table reference is resolved against the project's registered tables.
+- **B5, identity.** Issuer, audience, algorithms and the JWKS are pinned in the configuration. HS256 is refused outside dev and test. MFA can be required through `amr`. SSO role mapping changes only `source = 'sso'` memberships and never removes the last admin.
+- **B6, the AI providers.** The model sees schemas, aggregate profiles and (if the policy allows) example values from tables it may see. Restricted tables and sensitive columns are never sent. The model proposes SQL and analysis specifications only. A person approves them before anything runs, and the platform checks them again before execution.
+- **B7, the statistics engine.** The engine runs as `python -I -m rdl_stats` with:
+  - a clean environment and an empty working directory;
+  - resource limits and a wall-clock timeout;
+  - an allow-list of analyses;
+  - input given as data, not code.
+
+  It runs on a dedicated worker with no ingress and narrowed egress.
+- **B8, uploads.** Uploads go through quarantine, a size check and a SHA-256 check, a ClamAV scan (required in production), and type-checked parsers. Only then are they promoted to the raw zone.
+
+## 3. Adversaries
+
+| ID | Adversary | Starting point |
+|---|---|---|
+| A1 | Outsider | Network access to the ingress only |
+| A2 | Member of another tenant | A valid account; guesses or learns ids from tenant B |
+| A3 | Low-privilege member of the same tenant | Read-only member, or not a member of a restricted project |
+| A4 | Tenant admin | Full control of one tenant; tries to reach other tenants or platform secrets |
+| A5 | Malicious content | A crafted file, cell value, document or model reply: prompt injection, parser exploits |
+| A6 | Compromised dependency or provider | A malicious Python wheel or Parquet library exploit; a hostile or breached AI provider |
+| A7 | Insider operator | Cluster or database access |
+
+## 4. Threats, controls and evidence
+
+The "Evidence" column names the test that fails if the control is removed. Where a mutation check was run, the threat ID is marked †.
+
+### 4.1 Tenant isolation (A2, A4)
+
+| ID | Threat | Control | Evidence | Residual |
+|---|---|---|---|---|
+| T1† | Reading another tenant's rows by guessing an id | Forced RLS on every tenant table. Scope resolved from membership. 404 rather than 403 for foreign ids | `rdl-db/tests/tenant_isolation.rs` (`raw_query_in_tenant_a_context_cannot_see_or_write_tenant_b`, `scoped_reads_never_return_foreign_rows`), `rdl-api/tests/query.rs::another_tenant_cannot_reach_the_tables` | A new table added without RLS fails `every_tenant_table_has_forced_row_level_security` (every table with a `tenant_id` column must have RLS enabled and forced; mutation-checked). A tenant table without a `tenant_id` column would escape it, but there is none by design |
+| T2 | Tenant context leaking through pooled connections | Context set per transaction with `set_config(..., true)` | `context_does_not_leak_across_pooled_connections` | — |
+| T3 | Writing into another tenant (for example a job or project for a foreign workspace) | Foreign keys carry `tenant_id`. RLS `WITH CHECK`. The project trigger | `project_cannot_attach_to_foreign_tenant_workspace` | — |
+| T4 | Reaching another tenant's objects in storage | Keys derived from the scope only. The tenant and project prefix is checked when a stored path is reused (exports, originals) | `ObjectKey` unit tests. Export test: an original is included only when its recomputed key equals the recorded one | One bucket for the shared deployment: a stolen S3 key reaches every tenant (see T22). Dedicated deployments get their own bucket |
+| T5 | Background jobs running with the wrong tenant | Jobs run under the scope of their enqueuer, rebuilt from the job row. Workers connect as `rdl_worker`, which is not BYPASSRLS | Copilot, statistics and export tests run through real workers and RLS | — |
+| T6 | Leakage through search, caches or results | No shared result cache. Background results are stored under the project's prefix and read only through the API with scope checks | `background_runs_store_page_and_export_results` (other tenant gets 404) | — |
+
+### 4.2 Authorization within a tenant (A3)
+
+| ID | Threat | Control | Evidence | Residual |
+|---|---|---|---|---|
+| T7† | A non-member seeing or querying a members-only project | `app_project_visible` in read policies. The trigger raises P0002 (shown as 404) | `project_access.rs::restricted_projects_are_invisible_and_roles_limit_writes` | — |
+| T8 | A read-only member writing | The trigger raises 42501 (shown as 403). Role actions are checked in the API | Same test | — |
+| T9 | Changing an archived project | The trigger raises 55000 (shown as 409). Only the export job may be inserted | `retention.rs`, `export.rs` | — |
+| T10† | Exporting or downloading sensitive or restricted data | `export_blocked` applies to CSV exports, report bundles, statistics inputs and project archives. The workspace download switch also applies | `sensitivity.rs::labels_are_set_by_stewards_and_limit_exports_and_ai`, `export.rs` (mutation-checked) | A label set after a download does not recall it. The audit log records the download |
+| T11 | Privilege escalation through SSO groups | Mapping changes only SSO-sourced memberships, never the last admin, and only verified email domains | `sso.rs` | The IdP is trusted for group claims. A compromised IdP is out of scope (A7-like) |
+| T12 | Invitation hijack | Accepted only by the verified invitee email | `invitations_are_accepted_only_by_the_verified_invitee` | Depends on the IdP verifying email |
+
+### 4.3 Query and compute (A3, A5)
+
+| ID | Threat | Control | Evidence | Residual |
+|---|---|---|---|---|
+| T13 | SQL injection or writes through the query editor | DataFusion read-only `SQLOptions` (no DDL, DML or statements). Only registered aliases resolve. Attempts are recorded in the security log | `writes_are_forbidden_and_recorded_as_security_events` | DataFusion parser bugs. Mitigated by per-query time, row and memory limits |
+| T14 | Denial of service through heavy queries | Per-query limits (time, rows, memory). Per-tenant daily quotas and concurrency for queries, uploads and copilot runs | `limits_apply_per_query_and_per_tenant`, `tenant_admins_set_quotas_that_are_enforced` | **No general request rate limit in the API** (KI-033). Use ingress rate limits |
+| T15 | Escape from the statistics engine through a crafted Parquet file or a library exploit (A6) | Isolated Python, clean environment, resource limits, timeout, allow-listed analyses, dedicated worker with no ingress and egress only to the database and storage | Engine tests. `rdl-stats` limits tests | **KI-027:** same OS user and network namespace as its worker, so a compromised engine can use the worker's database role. Next step: a separate UID, no network, a read-only input file |
+| T16 | Supply chain in the Python engine | Version-pinned lock file, `pip-audit` in CI | CI `stats` job | **KI-028:** not hash-pinned |
+
+### 4.4 AI copilot (A5, A6)
+
+| ID | Threat | Control | Evidence | Residual |
+|---|---|---|---|---|
+| T17 | Prompt injection in cell values or descriptions steering the model | Data is wrapped as `<data>`. The model has no tools. It proposes SQL and analysis specs only. A person approves every plan. The platform checks again before running | `copilot.rs` tests (injection fixture), TD-026 | An approver can be persuaded by a plausible plan. The plan shows the exact SQL and analysis |
+| T18† | The model reading restricted or sensitive data | `ai_tables` excludes restricted tables. `check_ai_sql` refuses sensitive columns and wildcards. Analyses are checked the same way | `sensitivity.rs`, `invalid_or_sensitive_analyses_are_left_out_of_the_plan` (mutation-checked) | Aggregates over allowed columns can still reveal small groups (no disclosure control yet) |
+| T19 | Data sent to a provider the tenant did not choose | Named providers only (TD-038). Each run keeps its provider. A missing provider fails the run, with no fallback | `runs_use_the_workspaces_named_provider` | Provider-side retention is governed by the provider contract |
+| T20 | Fabricated numbers in answers | Every number in a result claim must appear in the evidence it cites (E1, E2). Unverified claims are flagged | `verify.rs` tests | KI-031: bounds such as "p < 0.001" are flagged even when true (fails safe) |
+
+### 4.5 Uploads and files (A5)
+
+| ID | Threat | Control | Evidence | Residual |
+|---|---|---|---|---|
+| T21 | Malware or parser exploits in uploads | Quarantine, size and SHA-256 checks, ClamAV (required in production), type-checked parsers, promotion only after a clean scan | `uploads.rs` | ClamAV detection is signature-based. Parsers run in the worker process |
+
+### 4.6 Secrets and infrastructure (A1, A4, A7)
+
+| ID | Threat | Control | Evidence | Residual |
+|---|---|---|---|---|
+| T22 | Credential theft from pods or the environment | Secrets are mounted files (`*_FILE`), never in the pod environment or images. Secrets are redacted in debug output. No service-account token. Read-only root filesystem. Network policies deny by default. No access to the metadata endpoint | Config tests, kubeconform in CI | One S3 key and one database role per component, not per tenant |
+| T23 | Cross-site scripting or clickjacking in the web app | Strict CSP from the entrypoint. React escaping. `nosniff`. `frame-ancestors 'none'` | Web entrypoint dry run, smoke-test header check | Report HTML exports are opened outside the app. Content is escaped by the renderer |
+| T24 | A token stolen from the browser | Short-lived OIDC tokens (IdP policy). PKCE public client. No refresh token stored by the app | OIDC tests | XSS would expose the token in memory. The CSP is the main defence |
+| T25 | Tampering with the audit log | Append-only for every application role, including the owner. A separate write-only security log | `audit_is_append_only_even_for_the_owner`, `security_log_is_write_only_for_the_app_and_append_only` | A database superuser (A7) can alter both. Ship the logs to external storage if required |
+| T26 | Supply chain in the images | Pinned base images. SBOM and provenance published with every release image. `cargo audit` and `pnpm audit` in CI | Release workflow | Attestations need a public or organization repository |
+
+### 4.7 Insider (A7)
+
+Cluster and database operators can read everything. The controls here are organizational:
+- least-privilege access to the cluster and the database;
+- break-glass access with review;
+- database and object-storage encryption at rest;
+- the separate dedicated-deployment option, where the institution runs the infrastructure itself.
+
+The platform's own part is the audit trail, and keeping keys out of the database.
+
+## 5. Residual risks to accept or fix before institutional production
+
+| Risk | Issue | Recommendation |
+|---|---|---|
+| Statistics engine shares a UID and network namespace with its worker | KI-027 | Fix before restricted data is analysed: a separate UID, no network for the child process, read-only input |
+| Python dependencies not hash-pinned | KI-028 | Fix before institutional production: `pip-compile --generate-hashes` and install with `--require-hashes` |
+| No general API rate limit | KI-033 | Configure ingress rate limits per client and per token now. Consider in-app limits per tenant |
+| Small-group disclosure through aggregates | — | Decide per institution. A minimum cell size for AI-visible aggregates could be a later decision |
+| Shared bucket and database in multi-tenant production | — | Accepted by design (doc 04 tier 1). Restricted data belongs on the dedicated tier |
+
+## 6. Penetration test plan
+
+**Accounts needed:**
+- two tenants, each with an admin, a data steward, a researcher and a read-only member;
+- one tenant with a members-only project and restricted tables;
+- SSO mapping enabled on one tenant.
+
+**Priorities, in order:**
+1. **Cross-tenant access (T1–T6).** Try foreign ids on every route in `docs/api/openapi.json`, including job, export, statistics-run and report-download routes. Include tampered pagination cursors.
+2. **Within-tenant authorization (T7–T12).** Try restricted projects, read-only members, archived projects, and export of sensitive data through every export path.
+3. **Query sandbox (T13, T14).** Try DataFusion SQL features, functions and very large or deeply nested queries.
+4. **Copilot (T17–T19).** Use injection payloads in uploaded cells and descriptions. Try to get restricted data into a prompt. Check the provider trace for what was sent.
+5. **Uploads (T21).** Try malformed CSV, XLSX and Parquet files, zip bombs and polyglots.
+6. **Web (T23, T24).** Bypass the CSP, try XSS through table titles, report blocks and copilot answers, and inspect token handling.
+7. **Infrastructure (T22).** From a compromised API pod: what can be reached, and are the network policies enforced?
+
+**Out of scope:** the IdP itself, the AI provider's internals and the cloud provider's control plane.
+
+## 7. Review
+
+- **Owner:** the platform team.
+- **When:**
+  - when a new trust boundary is added (a new external service, a new job kind that reads data, a new export path);
+  - before each institutional onboarding;
+  - after the penetration test, to record its findings here and in KNOWN_ISSUES.md.

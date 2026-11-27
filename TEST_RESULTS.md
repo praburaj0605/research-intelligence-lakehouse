@@ -39,7 +39,7 @@
 | Mutation | analysis input not checked against the AI policy | test FAILED (the sensitive-column analysis kept), as expected; restored |
 | Web | typecheck, lint, test | pass; **52 tests** (plan shows the analysis; E2 line and link) |
 | UI check | separate agent, three checklist lines | all match; calibration plant (inline style instead of `meta`) caught. Noted: raw analysis names, not the Analyze page's labels |
-| CI (ecd880e) | rust, web, manifests | green (KI-030 fix confirmed); release: images built, attestation refused on a private user repository, now conditional |
+| CI (ecd880e) | rust, web, manifests | green (KI-032 fix confirmed); release: images built, attestation refused on a private user repository, now conditional |
 | Workspace | fmt, clippy, `cargo test --workspace` | clean; **168 passed / 0 failed** |
 
 ## Session 5, 2026-11-27: deployment packaging, flags, file secrets
@@ -49,7 +49,7 @@
 | API | `cargo test -p rdl-api --test sso` | `GET /v1/features` needs auth and reports the configured capabilities |
 | Manifests | `kustomize build … \| kubeconform -strict -kubernetes-version 1.31.0` | base 18, staging 18, production 19, dedicated 18 resources valid; production and dedicated render pinned `v0.1.0` images (a first version rendered `:latest`, found and fixed) |
 | Web entrypoint | dry run | CSP and headers, `/config.js`, `/api/` proxy; invalid upstream, upload limit and non-https authority refused |
-| CI race | `data_is_minimised_and_fenced` in run 45908618133 | failed on a race creating `rdl_policy`; fixed in the test helper (KI-030) |
+| CI race | `data_is_minimised_and_fenced` in run 45908618133 | failed on a race creating `rdl_policy`; fixed in the test helper (KI-032) |
 | Workspace | fmt, clippy, `cargo test --workspace` | clean; **165 passed / 0 failed** |
 | Web | typecheck, lint, test | pass; **52 tests** (features hide routes; runtime config) |
 

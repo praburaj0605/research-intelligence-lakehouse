@@ -223,6 +223,7 @@ async fn run(
         ("stats_runs", "stats_runs"),
         ("copilot_runs", "copilot_runs"),
         ("reports", "reports"),
+        ("research_design", "design"),
     ] {
         entries.push((format!("history/{name}.json"), json(&records[key])));
     }

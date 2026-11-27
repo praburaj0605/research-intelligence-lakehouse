@@ -348,3 +348,16 @@ _2026-11-27_
 - **The child is kept minimal.** After fork, the child makes only two raw system calls and allocates nothing, which is safe in a multithreaded runtime. The ruleset is built in the parent.
 Accepted.
 
+## TD-041: Research design items (US-3.2)
+_2026-11-27_
+- **One table for all four kinds.** `project_design_items` holds hypotheses, variables, methodology notes and milestones. A kind's fields live in `details`, checked and normalised by `DesignInput::validate`, which keeps only known fields:
+  - hypothesis: status unverified, supported, refuted or inconclusive; rationale; proposed test; evidence;
+  - variable: role, table, column, definition, unit;
+  - milestone: due date, done.
+
+  Four tables would add little at this size, and the kinds share their lifecycle and their permissions.
+- **Evidence stays in the project.** A hypothesis may cite only query runs, statistics runs, copilot runs and reports of the same project; the API checks each one exists there.
+- **Permissions.** These items are project content: the project write trigger applies (a writing role is needed, and archived projects are read-only). A delete trigger applies the same checks, except to cascades from erasing the whole project. Every change is audited (`design_item.create`, `design_item.update`, `design_item.delete`), and exports include the items (`history/research_design.json`).
+- **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
+Accepted.
+

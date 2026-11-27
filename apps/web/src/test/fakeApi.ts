@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { AiPolicy, AiProviderOption, AiRun, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -19,6 +19,7 @@ export interface FakeExtras {
   queryRuns: QueryRun[];
   aiPolicy: AiPolicy;
   aiProviders: AiProviderOption[];
+  design: DesignItem[];
   aiRuns: AiRun[];
   exports: (ProjectExport & { project_id: string })[];
   aiSteps: Map<string, AiStep[]>;
@@ -79,6 +80,7 @@ export function fakeApi(
     queryRuns: [] as QueryRun[],
     aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null, provider: null } as AiPolicy,
     aiProviders: [{ name: null, label: "anthropic:claude-sonnet-5-5" }] as AiProviderOption[],
+    design: [] as DesignItem[],
     aiRuns: [] as AiRun[],
     exports: [] as (ProjectExport & { project_id: string })[],
     aiSteps: new Map<string, AiStep[]>(),
@@ -297,6 +299,32 @@ export function fakeApi(
       const p = projects.find((x) => x.id === id && x.tenant_id === t)!;
       p.archived_at = null;
       return { ...p };
+    },
+    listDesign: async (_t: string, p: string) => {
+      const order = ["hypothesis", "variable", "note", "milestone"];
+      return extras.design
+        .filter((d) => d.project_id === p)
+        .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+        .map((d) => ({ ...d, details: { ...d.details } }));
+    },
+    createDesignItem: async (_t: string, p: string, input: DesignInput) => {
+      if (!input.title.trim()) throw new ApiError(422, "invalid", "title must be 1 to 300 characters");
+      const now = new Date().toISOString();
+      const d: DesignItem = {
+        id: crypto.randomUUID(), project_id: p, kind: input.kind, title: input.title.trim(), body: input.body ?? "",
+        details: { ...(input.details ?? {}) }, position: input.position ?? 0, created_by: T1, updated_by: T1, created_at: now, updated_at: now,
+      };
+      extras.design.push(d);
+      return { ...d };
+    },
+    updateDesignItem: async (_t: string, id: string, input: DesignInput) => {
+      const d = extras.design.find((x) => x.id === id);
+      if (!d) throw new ApiError(404, "not_found", "Resource not found.");
+      Object.assign(d, { title: input.title, body: input.body ?? "", details: { ...(input.details ?? {}) }, updated_at: new Date().toISOString() });
+      return { ...d };
+    },
+    deleteDesignItem: async (_t: string, id: string) => {
+      extras.design = extras.design.filter((x) => x.id !== id);
     },
     listExports: async (_t: string, p: string) => extras.exports.filter((e) => e.project_id === p).map(exportView),
     createExport: async (_t: string, p: string) => {

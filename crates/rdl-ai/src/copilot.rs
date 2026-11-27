@@ -271,6 +271,79 @@ impl Copilot {
 
     /// The project's tables as model context: schema and aggregate statistics;
     /// example values only when the tenant allows them.
+    /// Hypotheses and variables of the project, as data. Variables on tables
+    /// the AI may not see, or on sensitive columns, are left out entirely.
+    async fn design_context(&self, db: &Db, scope: &TenantScope, project: ProjectId) -> String {
+        let (Ok(items), Ok(tables)) = (
+            db.list_design_items(scope, project).await,
+            db.list_dataset_tables(scope, project).await,
+        ) else {
+            return String::new();
+        };
+        let short = |s: &str| s.chars().take(300).collect::<String>();
+        let mut hyp = Vec::new();
+        let mut vars = Vec::new();
+        for i in &items {
+            let d = &i.details;
+            match i.kind.as_str() {
+                "hypothesis" if hyp.len() < 20 => hyp.push(format!(
+                    "- [{}] {}{}",
+                    d["status"].as_str().unwrap_or("unverified"),
+                    short(&i.title),
+                    d["proposed_test"]
+                        .as_str()
+                        .map(|t| format!(" (proposed test: {})", short(t)))
+                        .unwrap_or_default()
+                )),
+                "variable" if vars.len() < 30 => {
+                    let table = d["table"].as_str();
+                    let column = d["column"].as_str();
+                    if let Some(name) = table {
+                        let Some(t) = tables.iter().find(|t| t.alias == name) else {
+                            continue;
+                        };
+                        if !crate::policy::ai_visible(t)
+                            || column.is_some_and(|c| t.sensitive_columns.iter().any(|s| s == c))
+                        {
+                            continue;
+                        }
+                    }
+                    let place = match (table, column) {
+                        (Some(t), Some(c)) => format!(" = {t}.{c}"),
+                        (Some(t), None) => format!(" in {t}"),
+                        _ => String::new(),
+                    };
+                    vars.push(format!(
+                        "- {} ({}){}{}{}",
+                        short(&i.title),
+                        d["role"].as_str().unwrap_or("other"),
+                        place,
+                        d["definition"]
+                            .as_str()
+                            .map(|x| format!(": {}", short(x)))
+                            .unwrap_or_default(),
+                        d["unit"]
+                            .as_str()
+                            .map(|u| format!(" [{u}]"))
+                            .unwrap_or_default()
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if hyp.is_empty() && vars.is_empty() {
+            return String::new();
+        }
+        let mut out = String::from("Research design (written by the researchers):\n");
+        if !hyp.is_empty() {
+            out.push_str(&format!("Hypotheses:\n{}\n", data(&hyp.join("\n"))));
+        }
+        if !vars.is_empty() {
+            out.push_str(&format!("Variables:\n{}\n", data(&vars.join("\n"))));
+        }
+        out
+    }
+
     async fn context(
         &self,
         db: &Db,
@@ -434,8 +507,10 @@ impl Copilot {
                 .await;
             return Ok(serde_json::json!({ "ai_run_id": run_id, "status": "failed" }));
         }
+        // US-3.2: the researcher's hypotheses and variables (research memory).
+        let design = self.design_context(db, scope, project).await;
         let user = format!(
-            "Project tables:\n{context}\nResearch question: {}",
+            "Project tables:\n{context}\n{design}Research question: {}",
             data(&run.question)
         );
         let system = if self.statistics {

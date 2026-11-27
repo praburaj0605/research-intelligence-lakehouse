@@ -739,3 +739,76 @@ async fn the_sql_can_be_approved_without_its_analysis() {
         .unwrap();
     assert_eq!(approve.metadata["analysis_skipped"], true);
 }
+
+/// US-3.2: the plan sees the project's hypotheses and variables as data;
+/// a variable on a sensitive column is left out entirely.
+#[tokio::test]
+async fn the_plan_sees_the_research_design_but_not_sensitive_variables() {
+    let e = env().await;
+    enable(&e, false).await;
+    let visits =
+        e.t.db
+            .list_dataset_tables(&e.scope, e.project)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|t| t.alias == "visits")
+            .unwrap();
+    e.t.db
+        .classify_table(
+            &e.scope,
+            visits.id,
+            "confidential",
+            &["secret_note".to_string()],
+            "notes",
+        )
+        .await
+        .unwrap();
+    for (kind, title, details) in [
+        (
+            "hypothesis",
+            "Mentoring raises scores",
+            json!({"status": "unverified", "proposed_test": "Welch t-test"}),
+        ),
+        (
+            "variable",
+            "Score",
+            json!({"role": "outcome", "table": "visits", "column": "score", "unit": "points"}),
+        ),
+        (
+            "variable",
+            "Private remarks",
+            json!({"role": "other", "table": "visits", "column": "secret_note"}),
+        ),
+        ("note", "Note body stays out", json!({})),
+    ] {
+        let input = rdl_db::DesignInput {
+            kind: kind.into(),
+            title: title.into(),
+            body: String::new(),
+            details,
+            position: 0,
+        };
+        let d = input.validate().unwrap();
+        e.t.db
+            .create_design_item(&e.scope, e.project, &input, &d)
+            .await
+            .unwrap();
+    }
+    let llm = Scripted::new([plan(SQL)]);
+    ask(&e, "Which school scores higher?", llm.clone()).await;
+    let prompt = llm.seen.lock().unwrap()[0].user.clone();
+    assert!(
+        prompt.contains("[unverified] Mentoring raises scores (proposed test: Welch t-test)"),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains("Score (outcome) = visits.score [points]"),
+        "{prompt}"
+    );
+    assert!(
+        !prompt.contains("Private remarks") && !prompt.contains("secret_note"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("Note body stays out"), "{prompt}");
+}

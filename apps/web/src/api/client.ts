@@ -28,6 +28,8 @@ import {
   Me,
   Project,
   ProjectExport,
+  DesignItem,
+  type DesignInput,
   UploadSessionResponse,
   Workspace,
 } from "./schemas";
@@ -67,6 +69,10 @@ export interface ApiClient {
   archiveProject(tenantId: string, projectId: string): Promise<Project>;
   restoreProject(tenantId: string, projectId: string): Promise<Project>;
   listExports(tenantId: string, projectId: string): Promise<ProjectExport[]>;
+  listDesign(tenantId: string, projectId: string): Promise<DesignItem[]>;
+  createDesignItem(tenantId: string, projectId: string, input: DesignInput): Promise<DesignItem>;
+  updateDesignItem(tenantId: string, itemId: string, input: DesignInput): Promise<DesignItem>;
+  deleteDesignItem(tenantId: string, itemId: string): Promise<void>;
   createExport(tenantId: string, projectId: string): Promise<ProjectExport>;
   downloadExport(tenantId: string, projectId: string, exportId: string): Promise<Blob>;
   deleteProject(tenantId: string, projectId: string, confirmTitle: string, reason: string): Promise<{ job_id: string }>;
@@ -204,6 +210,13 @@ export function createApiClient(
     archiveProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}/archive`, { method: "POST" }),
     restoreProject: (t, p) => request(Project, `/v1/tenants/${t}/projects/${p}/restore`, { method: "POST" }),
     listExports: (t, p) => request(z.array(ProjectExport), `/v1/tenants/${t}/projects/${p}/exports`),
+    listDesign: (t, p) => request(z.array(DesignItem), `/v1/tenants/${t}/projects/${p}/design`),
+    createDesignItem: (t, p, input) =>
+      request(DesignItem, `/v1/tenants/${t}/projects/${p}/design`, { method: "POST", body: JSON.stringify(input) }),
+    updateDesignItem: (t, id, input) => request(DesignItem, `/v1/tenants/${t}/design/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+    async deleteDesignItem(t, id) {
+      await request(z.unknown(), `/v1/tenants/${t}/design/${id}`, { method: "DELETE" });
+    },
     createExport: (t, p) => request(ProjectExport, `/v1/tenants/${t}/projects/${p}/exports`, { method: "POST" }),
     async downloadExport(t, p, e) {
       const token = getToken();

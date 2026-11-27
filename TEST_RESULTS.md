@@ -1,5 +1,16 @@
 # Test Results
 
+## Session 5, 2026-11-27: research design (US-3.2)
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-db --lib design` | each kind's fields checked and normalised; unknown kinds, statuses, roles and dates refused |
+| API | `cargo test -p rdl-api --test design` | one of each kind; six invalid inputs give 422, including evidence not in the project; status update; the kind cannot change; another tenant gets 404 or 403 and cannot cite this project's report; archived: create and delete give 409, allowed again after restore; 4 creates, 1 update and 1 delete audited |
+| Copilot | `cargo test -p rdl-ai --test copilot the_plan_sees_the_research_design_but_not_sensitive_variables` | the plan prompt has the hypothesis and the variable; the variable on a sensitive column and the note are absent |
+| Mutation | sensitive-column filter disabled | test FAILED, as expected; restored |
+| Web | typecheck (incl. contract), lint, test | pass; **58 tests** |
+| UI check | separate agent, five lines | all match; plant (hand-written error box) caught; fixed what it found: a visible h2, no nested labelled regions, import order |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **184 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: isolation across data layers, job telemetry
 | Suite | Command | Result |
 |---|---|---|

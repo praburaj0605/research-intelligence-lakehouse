@@ -6,6 +6,7 @@
 
 pub mod ai;
 pub mod audit;
+pub mod design;
 pub mod jobs;
 pub mod models;
 pub mod profiles;
@@ -25,6 +26,7 @@ pub mod uploads;
 
 pub use ai::{AI_EXECUTE_JOB, AI_INTERPRET_JOB, AI_PLAN_JOB, AiPolicy, AiRun, AiStep, NewAiStep};
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
+pub use design::{DESIGN_KINDS, DesignInput, DesignItem};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
 pub use profiles::{DatasetProfile, NewProfile};

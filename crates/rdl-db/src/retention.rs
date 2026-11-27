@@ -245,7 +245,8 @@ impl Db {
             " 'queries', COALESCE((SELECT jsonb_agg(to_jsonb(q) ORDER BY q.created_at) FROM query_runs q WHERE q.tenant_id = $1 AND q.project_id = $2), '[]'),",
             " 'stats_runs', COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.created_at) FROM stats_runs s WHERE s.tenant_id = $1 AND s.project_id = $2), '[]'),",
             " 'copilot_runs', COALESCE((SELECT jsonb_agg(to_jsonb(a) - 'draft' ORDER BY a.created_at) FROM ai_runs a WHERE a.tenant_id = $1 AND a.project_id = $2), '[]'),",
-            " 'reports', COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.created_at) FROM reports r WHERE r.tenant_id = $1 AND r.project_id = $2), '[]'))"
+            " 'reports', COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.created_at) FROM reports r WHERE r.tenant_id = $1 AND r.project_id = $2), '[]'),",
+            " 'design', COALESCE((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.kind, d.position, d.created_at) FROM project_design_items d WHERE d.tenant_id = $1 AND d.project_id = $2), '[]'))"
         ))
         .bind(scope.tenant_id.as_uuid())
         .bind(project.as_uuid())

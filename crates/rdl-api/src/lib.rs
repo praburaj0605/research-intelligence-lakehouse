@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod auth;
 pub mod config;
+pub mod design;
 pub mod error;
 pub mod project_members;
 pub mod query;
@@ -85,6 +86,7 @@ pub fn app(state: AppState) -> Router {
         .merge(ai::router())
         .merge(stats::router())
         .merge(reports::router())
+        .merge(design::router())
         .merge(project_members::router())
         .merge(settings::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));

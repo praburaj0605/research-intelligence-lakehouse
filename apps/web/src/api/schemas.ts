@@ -485,3 +485,23 @@ export const ProjectExport = z.object({
   error: z.string().nullable(),
 });
 export type ProjectExport = z.infer<typeof ProjectExport>;
+
+/** A project's research design (US-3.2). */
+export const DesignKind = z.enum(["hypothesis", "variable", "note", "milestone"]);
+export type DesignKind = z.infer<typeof DesignKind>;
+export const DesignItem = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  kind: DesignKind,
+  title: z.string(),
+  body: z.string(),
+  details: z.record(z.string(), z.unknown()),
+  position: z.number(),
+  created_by: z.string().uuid(),
+  updated_by: z.string().uuid(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type DesignItem = z.infer<typeof DesignItem>;
+export type DesignInput = { kind: DesignKind; title: string; body?: string; details?: Record<string, unknown>; position?: number };
+

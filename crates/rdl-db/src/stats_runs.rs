@@ -262,6 +262,23 @@ impl Db {
         if n.rows_affected() == 0 {
             return Err(DbError::Conflict("stats run already finished".into()));
         }
+        // The run's outcome (US-10.2); its request is audited as `stats.run`.
+        let ev = if o.status == "succeeded" {
+            AuditEvent::success("stats.complete", "stats_run", id)
+        } else {
+            AuditEvent::failure("stats.complete", "stats_run", id)
+        };
+        let ev = ev.with_metadata(serde_json::json!({
+            "status": o.status, "error_code": o.error_code, "input_rows": o.input_rows,
+            "output_sha256": o.output_sha256, "snapshots": o.snapshots, "elapsed_ms": o.elapsed_ms,
+        }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }

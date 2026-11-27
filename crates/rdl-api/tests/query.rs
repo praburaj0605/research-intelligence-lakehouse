@@ -683,6 +683,17 @@ async fn background_runs_store_page_and_export_results() {
             .any(|a| a["action"] == "query.export"),
         "exports are audited"
     );
+    // The background run's outcome is audited too (US-10.2).
+    assert!(
+        audit["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["action"] == "query.complete"
+                && a["outcome"] == "success"
+                && a["resource_id"] == json!(rid)),
+        "{audit}"
+    );
 
     // Another tenant sees none of it.
     let (tb, tidb, _) = project(&e.s, "qr-bob").await;

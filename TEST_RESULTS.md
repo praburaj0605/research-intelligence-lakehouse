@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 5, 2026-11-27: audit coverage
+| Suite | Command | Result |
+|---|---|---|
+| Copilot | `cargo test -p rdl-ai --test copilot copilot_outcomes_are_audited` | plan, answer (verified, evidence ids), reject and failure each audited once for their run |
+| Mutation | the event in `ai_update` not written | test FAILED, as expected; restored (a first attempt did not apply because of formatting; redone) |
+| API | `query.rs` background runs; `uploads.rs` profile | `query.complete` success for the run; `dataset_file.profile_read` for the file |
+| Engine | copilot statistics test | `stats.complete` carries the run's output hash |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **170 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: project export archive
 | Suite | Command | Result |
 |---|---|---|

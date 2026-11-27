@@ -15,7 +15,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE-V (CI 45765106076): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). The copilot proposes allow-listed analyses, approved with the SQL and cited as evidence E2 (TD-035) |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | DONE-V (CI 45767330325): templates, evidence blocks, generated methods/data versions/caveats, frozen final document with SHA-256, Markdown/HTML/bundle exports (TD-029) |
 | M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
-| M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | IN_PROGRESS: US-3.5, 10.1, 10.3, 10.4, 10.5 done; 10.2 audit coverage, 10.6 per-tenant provider left |
+| M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | IN_PROGRESS: US-3.5, 10.1, 10.2, 10.3, 10.4, 10.5 done; 10.6 per-tenant provider left |
 
 ## Epic 0: Project bootstrap
 | ID | Item | Status | Depends | Notes |
@@ -51,7 +51,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-3.1 | Create project: title, description, domain, questions, tags | DONE-V | — | API + UI. No update/delete yet |
 | US-3.2 | Hypotheses, variables, methodology notes, milestones | TODO | US-3.1 | |
 | US-3.3 | Attach datasets, analyses, reports, documents | PARTIAL | US-4.x | Datasets, analyses, queries, copilot answers and reports live in the project; documents (non-tabular) TODO |
-| US-3.4 | Project activity and analysis history | PARTIAL | US-10.2 | Query, copilot and analysis histories per project; tenant audit log. A single project activity feed TODO |
+| US-3.4 | Project activity and analysis history | PARTIAL | US-10.2 | Audit events: access, query, export, sharing, AI execution | DONE | — | **10.2a DONE-V** (append-only `audit_events`, tenant RLS, same transaction as each change, denied actions, request ids, cursor API). Coverage (TD-037): access (`table.preview`, `dataset_file.profile_read`, `query.run`), outcomes of background work (`query.complete`, `stats.complete`), exports (`query.export`, `stats.export`, `report.export`, `project.export`, `project.export_download`), sharing (`project_member.*`, `project.visibility`, `invitation.create`, `membership.*` incl. SSO), AI (`ai.ask`, `ai.plan`, `ai.approve`, `ai.reject`, `ai.answer`, `ai.run` failure). Non-member probes go to the security log (KI-013) |
 | US-3.5 | Share project with controlled permissions | DONE-V | ID-005 | Access card: restrict to members, add by workspace email, change role, remove; audited |
 
 ## Epic 4: Upload and ingestion (M1)

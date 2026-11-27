@@ -283,6 +283,9 @@ impl Db {
             "UPDATE ai_runs SET status = 'awaiting_approval', category = $3, plan = $4, sql_text = $5, updated_at = now()
              WHERE tenant_id = $1 AND id = $2 AND status = 'planning'",
             id,
+            Some(AuditEvent::success("ai.plan", "ai_run", id).with_metadata(serde_json::json!({
+                "category": category, "sql_bytes": sql.len(), "analysis": plan["analysis"]["type"],
+            }))),
             |q| q.bind(category).bind(plan).bind(sql),
         )
         .await
@@ -295,6 +298,8 @@ impl Db {
             "UPDATE ai_runs SET status = 'failed', error_message = $3, draft = NULL, updated_at = now()
              WHERE tenant_id = $1 AND id = $2 AND status IN ('planning', 'executing')",
             id,
+            Some(AuditEvent::failure("ai.run", "ai_run", id)
+                .with_metadata(serde_json::json!({ "message": m.chars().take(200).collect::<String>() }))),
             |q| q.bind(m),
         )
         .await
@@ -358,6 +363,7 @@ impl Db {
             "UPDATE ai_runs SET status = 'rejected', updated_at = now()
              WHERE tenant_id = $1 AND id = $2 AND status = 'awaiting_approval'",
             id,
+            Some(AuditEvent::success("ai.reject", "ai_run", id)),
             |q| q,
         )
         .await
@@ -380,6 +386,7 @@ impl Db {
             scope,
             "UPDATE ai_runs SET query_run_id = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2",
             id,
+            None,
             |q| q.bind(query_run),
         )
         .await
@@ -400,6 +407,7 @@ impl Db {
             "UPDATE ai_runs SET stats_run_id = $3, draft = $4, updated_at = now()
              WHERE tenant_id = $1 AND id = $2 AND status = 'executing'",
             id,
+            None,
             |q| q.bind(stats_run).bind(draft),
         )
         .await?;
@@ -429,6 +437,10 @@ impl Db {
             "UPDATE ai_runs SET status = 'succeeded', answer = $3, draft = NULL, updated_at = now()
              WHERE tenant_id = $1 AND id = $2 AND status = 'executing'",
             id,
+            Some(AuditEvent::success("ai.answer", "ai_run", id).with_metadata(serde_json::json!({
+                "verified": answer["verified"], "unverified_claims": answer["unverified_claims"],
+                "evidence": answer["evidence"].as_array().map(|a| a.iter().map(|e| e["id"].clone()).collect::<Vec<_>>()),
+            }))),
             |q| q.bind(answer),
         )
         .await
@@ -439,6 +451,7 @@ impl Db {
         scope: &TenantScope,
         sql: &'static str,
         id: Uuid,
+        ev: Option<AuditEvent>,
         bind: impl FnOnce(
             sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
         )
@@ -449,10 +462,20 @@ impl Db {
             .execute(&mut *tx)
             .await
             .map_err(DbError::from_sqlx)?;
-        tx.commit().await?;
         if n.rows_affected() == 0 {
             return Err(DbError::NotFound);
         }
+        // The outcome is audited in the same transaction as the change (US-10.2).
+        if let Some(ev) = ev {
+            audit::record(
+                &mut tx,
+                scope.tenant_id.as_uuid(),
+                scope.actor.as_uuid(),
+                &ev,
+            )
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

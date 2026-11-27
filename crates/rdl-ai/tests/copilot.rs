@@ -474,6 +474,16 @@ async fn approved_analysis_runs_pinned_and_is_cited_as_evidence() {
         .collect();
     assert_eq!(ok, vec![true, true, false, false], "{a}");
     assert_eq!(a["verified"], false);
+    // The statistics run's outcome is audited (US-10.2).
+    let audit = e.t.db.list_audit(&e.scope, 500, None).await.unwrap();
+    let done = audit
+        .iter()
+        .find(|r| r.action == "stats.complete" && r.resource_id == Some(stats_run.id))
+        .unwrap();
+    assert_eq!(
+        done.metadata["output_sha256"],
+        json!(stats_run.output_sha256)
+    );
 }
 
 /// Proposals the policy refuses are left out of the plan, with a limitation
@@ -547,4 +557,49 @@ async fn invalid_or_sensitive_analyses_are_left_out_of_the_plan() {
         let l = plan["limitations"].to_string();
         assert!(l.contains("left out") && l.contains(why), "{analysis}: {l}");
     }
+}
+
+/// US-10.2: each copilot outcome is audited with the change it records:
+/// the plan, the answer, a rejection and a failure.
+#[tokio::test]
+async fn copilot_outcomes_are_audited() {
+    let e = env().await;
+    enable(&e, false).await;
+    let interpretation = json!({"summary": "s", "claims": [
+        {"text": "North's mean score is 80.", "kind": "result", "evidence": ["E1"]}], "limitations": [], "next_steps": []}).to_string();
+    let llm = Scripted::new([plan(SQL), interpretation]);
+    let run = ask(&e, "Which school scores higher?", llm.clone()).await;
+    e.t.db.approve_ai_run(&e.scope, run.id, SQL).await.unwrap();
+    work(&e, Some(llm)).await;
+    assert_eq!(
+        e.t.db.get_ai_run(&e.scope, run.id).await.unwrap().status,
+        "succeeded"
+    );
+
+    let rejected = ask(&e, "Again?", Scripted::new([plan(SQL)])).await;
+    e.t.db.reject_ai_run(&e.scope, rejected.id).await.unwrap();
+    let failed = ask(
+        &e,
+        "Delete?",
+        Scripted::new([plan("DELETE FROM visits"), plan("DROP TABLE visits")]),
+    )
+    .await;
+    assert_eq!(failed.status, "failed");
+
+    let audit = e.t.db.list_audit(&e.scope, 500, None).await.unwrap();
+    let find = |action: &str, id: uuid::Uuid| {
+        audit
+            .iter()
+            .filter(|a| a.action == action && a.resource_id == Some(id))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(find("ai.plan", run.id).len(), 1);
+    let answer = find("ai.answer", run.id);
+    assert_eq!(answer.len(), 1);
+    assert_eq!(answer[0].metadata["verified"], true);
+    assert_eq!(answer[0].metadata["evidence"], json!(["E1"]));
+    assert_eq!(find("ai.reject", rejected.id).len(), 1);
+    let fail = find("ai.run", failed.id);
+    assert_eq!(fail.len(), 1);
+    assert_eq!(fail[0].outcome, "failure");
 }

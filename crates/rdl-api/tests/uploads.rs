@@ -554,6 +554,23 @@ async fn profile_endpoint_returns_the_latest_profile_for_members_only() {
         (Some(1), Some(2), Some(2))
     );
     assert_eq!(p["columns"][1]["name"], "y");
+    // Reading a profile (it holds example values) is a data access (US-10.2).
+    let (_, audit) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert!(
+        audit["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["action"] == "dataset_file.profile_read" && a["resource_id"] == json!(fid)),
+        "{audit}"
+    );
     let other = token("mallory");
     assert_eq!(
         call(&s, "GET", &uri, Some(&other), None).await.0,

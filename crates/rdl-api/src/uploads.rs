@@ -360,7 +360,14 @@ pub async fn get_profile(
     Path((tenant_id, file_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<DatasetProfile>> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
-    Ok(Json(s.db.latest_profile(&scope, file_id).await?))
+    let profile = s.db.latest_profile(&scope, file_id).await?;
+    // A profile holds example values from the data: a data access (US-10.2).
+    s.db.record_audit(
+        &scope,
+        rdl_db::AuditEvent::success("dataset_file.profile_read", "dataset_file", file_id),
+    )
+    .await?;
+    Ok(Json(profile))
 }
 
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/files/{file_id}/table", tag = "tables",

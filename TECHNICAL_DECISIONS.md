@@ -312,3 +312,13 @@ _2026-11-27_
 - **Limits.** The archive size is bounded only by the table row limit and the worker's temporary disk (20 Gi in Kubernetes). Exports are not deleted automatically before the project is erased; a cleanup sweep could come later.
 Accepted.
 
+## TD-037: Audit coverage of outcomes and data access (US-10.2)
+_2026-11-27_
+- **What was missing.** Requests were audited, but not the outcomes of background work, and not every data read. The following are now audited:
+  - `query.complete` and `stats.complete`: written by `finish_query_run` and `finish_stats_run`, with the status, rows, error code, and the statistics run's output hash and snapshots;
+  - `ai.plan`, `ai.answer` (whether it is verified, how many claims are unverified, the evidence ids), `ai.reject`, and `ai.run` with outcome failure;
+  - `dataset_file.profile_read`: a profile holds example values, so reading one is a data access, like `table.preview`.
+- **Same transaction.** Each event is written in the same transaction as the change it records (`ai_update` takes the event). An outcome is never recorded without its event, or the other way round.
+- **Not audited.** Reading metadata (lists, schemas, versions) and keyword search are not audited, because they show no data values. Search results show table titles and descriptions, which follow the project's visibility.
+Accepted.
+

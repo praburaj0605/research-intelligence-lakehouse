@@ -272,6 +272,22 @@ impl Db {
         if n.rows_affected() == 0 {
             return Err(DbError::Conflict("query run already finished".into()));
         }
+        // The background run's outcome (US-10.2); its request is audited as `job.enqueue`.
+        let ev = if o.status == "succeeded" {
+            AuditEvent::success("query.complete", "query_run", id)
+        } else {
+            AuditEvent::failure("query.complete", "query_run", id)
+        };
+        let ev = ev.with_metadata(serde_json::json!({
+            "status": o.status, "rows": o.row_count, "truncated": o.truncated, "error_code": o.error_code, "elapsed_ms": o.elapsed_ms,
+        }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }

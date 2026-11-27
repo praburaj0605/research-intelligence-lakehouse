@@ -5,6 +5,10 @@ metadata:
   name: rdl
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    # Per client address, in front of the API's own per-caller limit (KI-033).
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
 spec:
   ingressClassName: nginx
   tls: [{ hosts: [research.example.edu], secretName: rdl-tls }]

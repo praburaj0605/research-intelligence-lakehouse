@@ -6,6 +6,7 @@ pub mod config;
 pub mod error;
 pub mod project_members;
 pub mod query;
+pub mod ratelimit;
 pub mod reports;
 mod routes;
 pub mod settings;
@@ -32,6 +33,8 @@ pub struct AppState {
     pub lake: Option<rdl_lake::Lake>,
     /// Per-tenant query concurrency (US-6.3).
     pub query_slots: Arc<query::QuerySlots>,
+    /// Request rate limiting per caller (KI-033).
+    pub rate_limiter: Arc<ratelimit::RateLimiter>,
 }
 
 impl AppState {
@@ -39,7 +42,9 @@ impl AppState {
         settings.validate()?;
         let auth = Arc::new(auth::Authenticator::from_settings(&settings.auth)?);
         let storage = settings.storage.build()?;
+        let rate_limiter = Arc::new(ratelimit::RateLimiter::new(settings.rate_limit.clone()));
         Ok(Self {
+            rate_limiter,
             db,
             settings: Arc::new(settings),
             auth,
@@ -86,8 +91,13 @@ pub fn app(state: AppState) -> Router {
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,
     ));
+    let limiter = state.rate_limiter.clone();
     api.merge(parts)
         .with_state(state)
+        .layer(axum::middleware::from_fn_with_state(
+            limiter,
+            ratelimit::limit,
+        ))
         // route_layer: runs after routing, so MatchedPath is available.
         .route_layer(axum::middleware::from_fn(telemetry::record_metrics))
         .layer(axum::middleware::from_fn(request_id_scope))

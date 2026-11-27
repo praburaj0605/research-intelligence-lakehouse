@@ -330,3 +330,9 @@ _2026-11-27_
 - **Why not tenant-supplied keys.** Storing third-party keys per tenant would need envelope encryption, rotation and a disclosure story. Named providers meet the need (data residency, in-house models) without that. A later decision can add keys when a customer needs one.
 Accepted.
 
+## TD-039: Request rate limiting and hash-pinned engine dependencies (KI-033, KI-028)
+_2026-11-27_
+- **Rate limits.** A token bucket per caller runs in each API process (`RDL_RATE_LIMIT__REQUESTS_PER_MINUTE`, default 600, and `__BURST`, default 120; 0 turns it off). A caller is the bearer token, hashed, or else the client address from the first `X-Forwarded-For` entry, which the ingress sets. Health and metrics are exempt. Refused requests get 429 with `Retry-After`. The ingress adds limits per client address in front. Buckets are not shared across replicas; the per-tenant quotas remain the hard limits on expensive work. A shared store (Redis) was rejected for now: it adds a dependency for little gain at pilot scale.
+- **Engine dependencies.** `requirements.in` holds the direct pins (they define the engine version). `requirements.lock` is compiled from it with `pip-compile --generate-hashes` and installed with `--require-hashes --only-binary=:all:`, so every package is a known wheel. CI fails if the lock does not match `requirements.in`.
+Accepted.
+

@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 5, 2026-11-27: rate limiting and hash-pinned engine dependencies
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-api --lib ratelimit` | burst, then the rate, then refill; separate callers; never above the burst; 0 = off |
+| API | `cargo test -p rdl-api --test api requests_are_rate_limited_per_caller` | the 4th request in a burst of 3 gets 429 with Retry-After; another token is unaffected; `/healthz` never limited |
+| Manifests | kustomize + kubeconform (production) | valid with the ingress limits |
+| Engine | fresh venv, `pip install --require-hashes --only-binary=:all: -r requirements.lock`, `pytest` | installs; **18 passed** (R reference results unchanged) |
+| Lock | `pip-compile` from `requirements.in` vs `requirements.lock`; `pip-audit --require-hashes` | identical; no known vulnerabilities |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **176 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: threat model (DG-7)
 | Suite | Command | Result |
 |---|---|---|

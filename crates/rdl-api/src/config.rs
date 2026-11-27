@@ -161,6 +161,8 @@ pub struct Settings {
     /// Other named providers a tenant may choose instead of `ai` (US-10.6),
     /// e.g. `RDL_AI_PROVIDERS__INHOUSE__PROVIDER=openai_compatible`.
     pub ai_providers: std::collections::BTreeMap<String, rdl_ai::AiSettings>,
+    /// Request rate limit per caller (KI-033); `RDL_RATE_LIMIT__REQUESTS_PER_MINUTE=0` turns it off.
+    pub rate_limit: crate::ratelimit::RateLimitSettings,
     /// Statistics engine (M5, TD-028). `RDL_STATS__ENABLED`, `RDL_STATS__PYTHON`, …
     pub stats: rdl_stats::StatsSettings,
     pub log_json: bool,
@@ -280,6 +282,8 @@ struct Raw {
     #[serde(default)]
     ai_providers: std::collections::BTreeMap<String, rdl_ai::AiSettings>,
     #[serde(default)]
+    rate_limit: crate::ratelimit::RateLimitSettings,
+    #[serde(default)]
     stats: rdl_stats::StatsSettings,
     log_json: bool,
     otel_enabled: bool,
@@ -390,6 +394,7 @@ impl Settings {
             query: r.query,
             ai: r.ai,
             ai_providers: r.ai_providers,
+            rate_limit: r.rate_limit,
             stats: r.stats,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
@@ -531,6 +536,7 @@ mod tests {
             lake: Default::default(),
             ai: Default::default(),
             ai_providers: Default::default(),
+            rate_limit: Default::default(),
             stats: Default::default(),
             query: Default::default(),
             log_json: false,

@@ -28,6 +28,11 @@ pub fn settings(auth: AuthSettings) -> Settings {
         lake: Default::default(),
         ai: Default::default(),
         ai_providers: Default::default(),
+        // Tests make many requests from one token; limiting has its own test.
+        rate_limit: rdl_api::ratelimit::RateLimitSettings {
+            requests_per_minute: 0,
+            burst: 0,
+        },
         stats: Default::default(),
         query: rdl_api::config::QuerySettings {
             timeout_secs: 5,

@@ -117,6 +117,9 @@ services:
       RDL_DATABASE_URL: postgres://rdl_api:rdl_api_dev@postgres:5432/rdl
       RDL_MIGRATE_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/rdl
       RDL_RUN_MIGRATIONS: "true"
+      # Dev and CI make many quick requests from one token (smoke test).
+      RDL_RATE_LIMIT__REQUESTS_PER_MINUTE: "6000"
+      RDL_RATE_LIMIT__BURST: "2000"
       RDL_AUTH__ISSUER: ${RDL_AUTH__ISSUER:-rdl-dev}
       RDL_AUTH__AUDIENCE: ${RDL_AUTH__AUDIENCE:-rdl-api}
       RDL_AUTH__HS256_SECRET: ${RDL_AUTH__HS256_SECRET:?set in .env}

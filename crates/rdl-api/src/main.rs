@@ -27,9 +27,12 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(env = ?settings.env, auth_mode = ?settings.auth.mode, "configuration loaded");
     let lake = settings.lake.connect().await?;
     let state = AppState::new(db, settings)?.with_lake(lake);
-    axum::serve(listener, app(state))
-        .with_graceful_shutdown(shutdown())
-        .await?;
+    axum::serve(
+        listener,
+        app(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
     Ok(())
 }
 

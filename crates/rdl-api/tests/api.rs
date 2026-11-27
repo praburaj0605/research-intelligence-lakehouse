@@ -777,3 +777,60 @@ async fn cross_tenant_probes_reach_the_platform_security_log() {
         "the API cannot read it"
     );
 }
+
+/// KI-033: requests beyond the burst are refused with 429 and Retry-After,
+/// per caller; health checks are never limited.
+#[tokio::test]
+async fn requests_are_rate_limited_per_caller() {
+    let base = common::state_with(common::dev_auth()).await;
+    let mut settings = (*base.settings).clone();
+    settings.rate_limit = rdl_api::ratelimit::RateLimitSettings {
+        requests_per_minute: 6,
+        burst: 3,
+    };
+    let s = rdl_api::AppState::new(base.db.clone(), settings).unwrap();
+    let app = rdl_api::app(s);
+    let get = |path: &str, auth: Option<&str>| {
+        let mut b = axum::http::Request::builder().uri(path);
+        if let Some(a) = auth {
+            b = b.header("authorization", a);
+        }
+        b.body(axum::body::Body::empty()).unwrap()
+    };
+    use tower::ServiceExt;
+    for _ in 0..3 {
+        let r = app
+            .clone()
+            .oneshot(get("/v1/me", Some("Bearer one")))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), axum::http::StatusCode::UNAUTHORIZED);
+    }
+    let r = app
+        .clone()
+        .oneshot(get("/v1/me", Some("Bearer one")))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), axum::http::StatusCode::TOO_MANY_REQUESTS);
+    let retry: u64 = r.headers()["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=10).contains(&retry), "{retry}");
+    // Another caller is not affected; health checks never are.
+    let r = app
+        .clone()
+        .oneshot(get("/v1/me", Some("Bearer two")))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), axum::http::StatusCode::UNAUTHORIZED);
+    for _ in 0..10 {
+        let r = app
+            .clone()
+            .oneshot(get("/healthz", Some("Bearer one")))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), axum::http::StatusCode::OK);
+    }
+}

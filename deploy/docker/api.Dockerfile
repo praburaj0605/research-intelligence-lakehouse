@@ -12,7 +12,8 @@ RUN cargo build --release --locked -p rdl-api --bin rdl-api --bin rdl-worker
 # requests), as a child process with a clean environment and resource limits.
 FROM python:3.13-slim-bookworm AS stats
 COPY services/stats /opt/rdl-stats
-RUN pip install --no-cache-dir -r /opt/rdl-stats/requirements.lock \
+# Every dependency is pinned by SHA-256 (KI-028); the engine itself adds none.
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /opt/rdl-stats/requirements.lock \
  && pip install --no-cache-dir --no-deps /opt/rdl-stats \
  && useradd --system --uid 10001 rdl
 COPY --from=build /src/target/release/rdl-worker /usr/local/bin/rdl-worker

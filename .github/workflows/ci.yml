@@ -74,9 +74,17 @@ jobs:
       - name: Statistics engine tests
         run: |
           python -m venv /tmp/statsenv
-          /tmp/statsenv/bin/pip install -q -r services/stats/requirements.lock pytest ./services/stats
+          # Hash-checked install of the engine's dependencies (KI-028).
+          /tmp/statsenv/bin/pip install -q --require-hashes --only-binary=:all: -r services/stats/requirements.lock
+          /tmp/statsenv/bin/pip install -q pytest
+          /tmp/statsenv/bin/pip install -q --no-deps ./services/stats
           cd services/stats && /tmp/statsenv/bin/python -m pytest -q
-          /tmp/statsenv/bin/pip install -q pip-audit && /tmp/statsenv/bin/pip-audit -r requirements.lock
+          /tmp/statsenv/bin/pip install -q pip-audit && /tmp/statsenv/bin/pip-audit --require-hashes --disable-pip -r requirements.lock
+          # The lock must match requirements.in.
+          /tmp/statsenv/bin/pip install -q pip-tools
+          cp requirements.lock /tmp/lock.before
+          /tmp/statsenv/bin/pip-compile -q --generate-hashes --allow-unsafe --strip-extras --no-header -o /tmp/lock.after requirements.in
+          diff <(grep -v '^#' /tmp/lock.before) <(grep -v '^#' /tmp/lock.after) || { echo "::error::requirements.lock is out of date with requirements.in"; exit 1; }
       - run: cargo test --workspace --locked
         env:
           RDL_TEST_STATS_PYTHON: /tmp/statsenv/bin/python

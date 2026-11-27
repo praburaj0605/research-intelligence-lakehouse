@@ -1,7 +1,7 @@
 # Production Readiness
-_Last updated: 2026-11-25 (Session 1)_
+_Last updated: 2026-11-27 (Session 5)_
 
-**Overall: NOT READY.** M0 is done; M1 is about 80% (profiling and malware scan open); M2–M8 haven't started. Rough MVP backlog completion is about 25%.
+**Overall: feature-complete for the MVP; NOT yet production-ready.** Every MVP story (M0–M8) is built and tested locally: 201 Rust and 65 web tests, mutation-checked guarantees, and separate UI checks. What remains: (1) CI verification of commits from 7a130e3 on, blocked by GitHub Actions billing (KI-034), including the container smoke test and the statistics engine sandbox in its image; (2) DG-6 storage drills on RustFS (lifecycle rules, per-tenant credentials, backup and restore), which need containers; (3) the external penetration test (DG-7); (4) a pilot with real users, and an evaluation of the copilot against a real model provider.
 
 | Area | Status | Evidence / gap |
 |------|--------|----------------|
@@ -10,24 +10,21 @@ _Last updated: 2026-11-25 (Session 1)_
 | Authorization (RBAC) | 🟡 Partial | Tenant-level roles enforced; no project-level permissions, no ABAC |
 | Authentication | 🟢 | OIDC/JWKS + PKCE + optional MFA + invitations with verified emails; verified against real Keycloak in CI. Pilot IdP still to test |
 | Audit | 🟡 Foundation | Append-only, tenant-isolated, same-transaction; data-access/query/export events come with those features |
-| Ingestion / storage | 🟡 Core done | Resumable upload, validation, 5 formats → Parquet, immutable raw + manifest, RustFS verified. Malware scan (ClamAV) done. **Missing: profiling, retention** |
-| Lakehouse / query | 🔴 Not started | M2–M3 (Iceberg, DataFusion) |
+| Ingestion / storage | 🟢 Core done | Resumable upload, validation, malware scan, 5 data formats → Parquet, documents kept as uploaded (TD-043), immutable raw + manifest, profiling with column meanings (TD-044), retention. **Open:** DG-6 RustFS lifecycle rules, per-tenant credentials, backup/restore drill |
+| Lakehouse / query | 🟢 Built and CI-verified to M6 | Iceberg via Lakekeeper, DataFusion with scoped read-only contexts, quotas, snapshot-pinned queries (TD-018–TD-025) |
 | Background jobs | 🟢 | Durable queue, leases, fencing, retries, cancellation, scope re-validation |
 | AI copilot | 🟡 Built and tested with a scripted model; off by default; needs a provider key and an evaluation against a real model before use | M4 |
 | Statistics | 🟡 Built and tested against published reference results; reproducible reruns. Engine sandbox hardening (KI-027) and hash-pinned Python deps (KI-028) are open | M5 |
 | Reports | 🟡 Built and tested: frozen final documents with SHA-256, escaped HTML, reproducibility bundle. Sharing beyond project members and PDF are not built | M6 |
-| Frontend | 🟡 Foundation | Design system, routing, OIDC login, projects + audit pages; bundle size (KI-014) |
+| Frontend | 🟢 | Design system, routing, OIDC login; projects, files, query, copilot, analysis, reports, research design, activity, data suggestions, search, settings; route-level code splitting |
 | CI/CD | 🟢 CI + release pipeline | CI (fmt, clippy, tests vs Postgres, audits, compose smoke test with web, manifest validation). Release workflow publishes signed images with SBOM and provenance on tags (TD-034); first tag not yet cut |
 | Deployment | 🟡 Packaged, not yet applied | Kustomize staging, production and dedicated overlays, validated against Kubernetes 1.31 in CI; migration Job; runbook with rollback (`deploy/k8s/README.md`). Needs the user's cluster, database, storage, IdP and a backup-restore drill |
-| Observability | 🟢 API | OTLP traces + metrics, W3C propagation; jobs/workers pending |
+| Observability | 🟢 | OTLP traces + metrics for the API and jobs (`rdl.job.duration`, `rdl.job.queue_wait`), W3C propagation |
 | Secrets | 🟡 | Env-based, redacted; no secret manager |
 | Backups / DR | 🔴 | Not started |
-| Threat model / pentest | 🔴 | DG-7 |
+| Threat model / pentest | 🟡 Threat model done; pentest open | `docs/security/threat-model.md`; KI-027, KI-028 and KI-033 are mitigated or resolved. The external pentest (DG-7) needs a tester |
 
 ## Threat model (DG-7), 2026-11-27
-`docs/security/threat-model.md` reviews the built system. Before institutional production, fix or accept:
-- KI-027 (statistics engine isolation);
-- KI-028 (hash-pinned Python dependencies);
-- KI-033 (request rate limiting: configure it at the ingress now).
+`docs/security/threat-model.md` reviews the built system. Its three pre-production items are done: KI-027 (Landlock sandbox for the statistics engine, TD-040; still to be confirmed in the container image once CI runs), KI-028 (hash-pinned Python lock) and KI-033 (per-caller rate limit; also configure one at the ingress).
 
-Then run the external penetration test from the plan in §6 of the threat model.
+Next, run the external penetration test from the plan in §6 of the threat model.

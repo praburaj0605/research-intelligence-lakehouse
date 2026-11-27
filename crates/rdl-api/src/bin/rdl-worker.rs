@@ -104,6 +104,7 @@ async fn main() -> anyhow::Result<()> {
                         llm,
                         lake,
                         limits: rdl_ai::CopilotLimits::default(),
+                        statistics: settings.stats.enabled,
                     },
                 );
             }

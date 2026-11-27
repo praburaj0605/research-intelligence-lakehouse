@@ -322,7 +322,7 @@ export function fakeApi(
       const now = new Date().toISOString();
       const run: AiRun = {
         id: crypto.randomUUID(), project_id: p, actor_id: "u1", question, status: "planning", category: null, plan: null, sql_text: null,
-        query_run_id: null, answer: null, error_message: null, job_id: crypto.randomUUID(), created_at: now, updated_at: now,
+        query_run_id: null, answer: null, error_message: null, job_id: crypto.randomUUID(), stats_run_id: null, created_at: now, updated_at: now,
       };
       extras.aiRuns.unshift(run);
       return { ...run };

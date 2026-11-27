@@ -234,6 +234,11 @@ export const AiPlan = z.object({
   assumptions: texts,
   expected_output: z.string().catch(""),
   limitations: texts,
+  /** One statistical analysis to run after approval (TD-035). */
+  analysis: z
+    .object({ type: z.string(), table: z.string(), params: z.record(z.string(), z.unknown()).catch({}) })
+    .nullable()
+    .catch(null),
 });
 export type AiPlan = z.infer<typeof AiPlan>;
 
@@ -253,6 +258,11 @@ export const AiEvidence = z.object({
   output_sha256: z.string().catch(""),
   rows: z.number().catch(0),
   truncated: z.boolean().catch(false),
+  /** E2: the statistical result. */
+  stats_run_id: z.string().nullable().catch(null),
+  analysis: z.string().catch(""),
+  table: z.string().catch(""),
+  n: z.number().nullable().catch(null),
 });
 
 export const AiAnswer = z.object({
@@ -279,6 +289,7 @@ export const AiRun = z.object({
   answer: AiAnswer.nullable(),
   error_message: z.string().nullable(),
   job_id: z.string().uuid().nullable(),
+  stats_run_id: z.string().uuid().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 });

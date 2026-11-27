@@ -1,5 +1,17 @@
 # Test Results
 
+## Session 5, 2026-11-27: copilot statistics tools
+| Suite | Command | Result |
+|---|---|---|
+| Unit | `cargo test -p rdl-ai --lib verify` | numbers must be in the evidence a claim cites (E2 numbers do not verify an E1-only claim) |
+| Copilot | `cargo test -p rdl-ai --test copilot` (real engine) | t-test proposed → nothing runs before approval → approved → stats run pinned to the query's snapshot → answer cites E2 with its run id and output hash; claims checked per evidence; draft cleared |
+| Copilot | same | unknown type, sensitive column, unknown table and a missing parameter are each left out with a limitation; the SQL still reaches approval |
+| Mutation | analysis input not checked against the AI policy | test FAILED (the sensitive-column analysis kept), as expected; restored |
+| Web | typecheck, lint, test | pass; **52 tests** (plan shows the analysis; E2 line and link) |
+| UI check | separate agent, three checklist lines | all match; calibration plant (inline style instead of `meta`) caught. Noted: raw analysis names, not the Analyze page's labels |
+| CI (ecd880e) | rust, web, manifests | green (KI-030 fix confirmed); release: images built, attestation refused on a private user repository, now conditional |
+| Workspace | fmt, clippy, `cargo test --workspace` | clean; **168 passed / 0 failed** |
+
 ## Session 5, 2026-11-27: deployment packaging, flags, file secrets
 | Suite | Command | Result |
 |---|---|---|

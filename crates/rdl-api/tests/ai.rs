@@ -122,6 +122,7 @@ async fn ask_plan_approve_answer_through_the_api() {
                     llm,
                     lake,
                     limits: rdl_ai::CopilotLimits::default(),
+                    statistics: false,
                 },
             );
             while w.run_once().await.unwrap().is_some() {}

@@ -11,6 +11,42 @@ pub struct Evidence {
     pub row_count: usize,
 }
 
+impl Evidence {
+    /// A statistics result as evidence: one row per value (`field`, `value`),
+    /// so its numbers can be checked like a query result's. `row_count` is
+    /// the analysis's number of observations.
+    pub fn from_result(result: &Value) -> Self {
+        fn walk(path: &str, v: &Value, out: &mut Vec<Vec<Value>>) {
+            match v {
+                Value::Object(m) => {
+                    for (k, x) in m {
+                        let p = if path.is_empty() {
+                            k.clone()
+                        } else {
+                            format!("{path}.{k}")
+                        };
+                        walk(&p, x, out);
+                    }
+                }
+                Value::Array(a) => {
+                    for (i, x) in a.iter().enumerate().take(500) {
+                        walk(&format!("{path}[{i}]"), x, out);
+                    }
+                }
+                Value::Null => {}
+                other => out.push(vec![Value::String(path.to_string()), other.clone()]),
+            }
+        }
+        let mut rows = Vec::new();
+        walk("", result, &mut rows);
+        Self {
+            columns: vec!["field".into(), "value".into()],
+            rows,
+            row_count: result["n"].as_u64().unwrap_or(0) as usize,
+        }
+    }
+}
+
 /// Numbers written in a text: `1,234.5`, `-3`, `42%`. Returns (value, decimals, percent).
 pub fn numbers_in(text: &str) -> Vec<(f64, usize, bool)> {
     let b = text.as_bytes();
@@ -90,9 +126,14 @@ fn matches(x: f64, decimals: usize, pct: bool, ev: &[f64]) -> bool {
         .any(|&v| (v - x).abs() <= tol || (pct && (v * 100.0 - x).abs() <= tol))
 }
 
-/// Turn the model's interpretation into a checked answer.
-pub fn verify_answer(interp: &Value, e: &Evidence, question: &str) -> Value {
-    let ev = evidence_numbers(e);
+/// Turn the model's interpretation into a checked answer. `evidence` lists
+/// what the model saw by id (`E1`, `E2`); a result claim's numbers must
+/// appear in the evidence it cites.
+pub fn verify_answer(interp: &Value, evidence: &[(&str, &Evidence)], question: &str) -> Value {
+    let known: Vec<(&str, Vec<f64>)> = evidence
+        .iter()
+        .map(|(id, e)| (*id, evidence_numbers(e)))
+        .collect();
     let in_question: Vec<f64> = numbers_in(question)
         .into_iter()
         .map(|(v, _, _)| v)
@@ -120,12 +161,17 @@ pub fn verify_answer(interp: &Value, e: &Evidence, question: &str) -> Value {
             .filter_map(|v| v.as_str().map(String::from))
             .collect();
         let mut problems = Vec::new();
-        if !cites.iter().any(|x| x == "E1") {
+        if !cites.iter().any(|x| known.iter().any(|(id, _)| id == x)) {
             problems.push("cites no evidence".to_string());
         }
-        if let Some(bad) = cites.iter().find(|x| x.as_str() != "E1") {
+        if let Some(bad) = cites.iter().find(|x| !known.iter().any(|(id, _)| id == x)) {
             problems.push(format!("cites unknown evidence {bad}"));
         }
+        let ev: Vec<f64> = known
+            .iter()
+            .filter(|(id, _)| cites.iter().any(|c| c == id))
+            .flat_map(|(_, n)| n.iter().copied())
+            .collect();
         if kind == "result" {
             for (x, d, pct) in numbers_in(&text) {
                 if !matches(x, d, pct, &ev) && !in_question.contains(&x) {
@@ -198,7 +244,7 @@ mod tests {
             ],
             "limitations": ["small sample"]
         });
-        let a = verify_answer(&interp, &ev(), "How did schools do in 2024?");
+        let a = verify_answer(&interp, &[("E1", &ev())], "How did schools do in 2024?");
         let ok: Vec<bool> = a["claims"]
             .as_array()
             .unwrap()
@@ -221,5 +267,31 @@ mod tests {
                 .contains("no evidence")
                 || a["claims"][5]["problems"].to_string().contains("E9")
         );
+    }
+
+    #[test]
+    fn numbers_must_be_in_the_evidence_they_cite() {
+        let stats = Evidence::from_result(&json!({
+            "n": 40, "p_value": 0.0213,
+            "statistic": {"name": "t", "value": 2.41, "df": 37.6},
+            "effect_size": {"value": 0.74, "ci": [0.1, 1.38], "level": 0.95}
+        }));
+        assert_eq!(stats.row_count, 40);
+        let interp = json!({"summary": "s", "claims": [
+            {"text": "Welch's t = 2.41 with p = 0.0213.", "kind": "result", "evidence": ["E2"]},
+            {"text": "The effect size is 0.74 (95% CI 0.1 to 1.38), from 40 observations.", "kind": "result", "evidence": ["E2"]},
+            {"text": "North's mean is 79.75 and t is 2.41.", "kind": "result", "evidence": ["E1", "E2"]},
+            {"text": "North's mean is 79.75 and t is 2.41.", "kind": "result", "evidence": ["E1"]},
+            {"text": "Visits number 1,234.", "kind": "result", "evidence": ["E2"]}
+        ]});
+        let a = verify_answer(&interp, &[("E1", &ev()), ("E2", &stats)], "q");
+        let ok: Vec<bool> = a["claims"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["verified"].as_bool().unwrap())
+            .collect();
+        // A number from E2 does not verify a claim that cites only E1, and the reverse.
+        assert_eq!(ok, vec![true, true, true, false, false]);
     }
 }

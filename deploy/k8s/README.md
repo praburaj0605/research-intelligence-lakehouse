@@ -75,8 +75,12 @@ kubectl diff -k deploy/k8s/overlays/production
    - `ghcr.io/praburaj0605/research-intelligence-lakehouse/web`.
 
    On every push to main the workflow also publishes the `main` tag, which staging runs. Each image comes with an SBOM and a signed build-provenance attestation.
-2. Confirm that each image's attestation is valid:
-   `gh attestation verify oci://ghcr.io/…/api:v0.2.0 --repo praburaj0605/research-intelligence-lakehouse`.
+2. Check the image's supply-chain records. The SBOM and the build provenance
+   are pushed with every image:
+   `docker buildx imagetools inspect ghcr.io/…/api:v0.2.0 --format '{{ json .Provenance }}'`.
+   GitHub also stores a signed attestation, which you check with
+   `gh attestation verify oci://ghcr.io/…/api:v0.2.0 --repo praburaj0605/research-intelligence-lakehouse`,
+   but only once the repository is public or moved to an organization.
 3. Change `newTag` for each image in the overlay you are promoting. Start with
    staging, then production. Open a pull request: the reviewed change is the
    deployment record.

@@ -10,6 +10,7 @@ rdl-core.workspace = true
 rdl-db.workspace = true
 rdl-jobs.workspace = true
 rdl-lake.workspace = true
+rdl-stats = { path = "../rdl-stats" }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

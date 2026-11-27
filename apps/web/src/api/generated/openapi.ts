@@ -964,6 +964,11 @@ export interface components {
             error_message: string | null;
             /** Format: uuid */
             job_id: string | null;
+            /**
+             * Format: uuid
+             * @description The statistics run of the approved analysis, if the plan proposed one.
+             */
+            stats_run_id: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */

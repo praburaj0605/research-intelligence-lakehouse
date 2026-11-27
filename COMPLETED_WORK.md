@@ -1,6 +1,14 @@
 # Completed Work
 
 ## Session 5 (cont.), 2026-11-27
+### Copilot statistics tools (TD-035)
+| Item | Implementation | Verified by |
+|------|----------------|-------------|
+| Data | `migrations/0022_copilot_statistics.sql` (`ai_runs.stats_run_id`, `draft`); `set_ai_draft`, `AI_INTERPRET_JOB`; `rdl-db/build.rs` rebuilds on new migrations | copilot tests |
+| Workflow | `rdl-ai/src/copilot.rs`: `check_analysis`, plan proposal, execute submits a pinned stats run, `interpret` job, `finish` with E1/E2 | `rdl-ai/tests/copilot.rs` 2 new tests, mutation |
+| Verification | `verify.rs`: evidence by id, `Evidence::from_result` | unit test |
+| Web | CopilotPage: analysis in the plan, E2 line, link to Recent analyses | `copilot.test.tsx`, separate UI check |
+
 ### US-1.2, US-1.5, US-10.5: deployment packaging (TD-034)
 | Item | Implementation | Verified by |
 |------|----------------|-------------|

@@ -43,12 +43,26 @@ function PlanView({ plan }: { plan: AiPlan }) {
       <List label="Steps" items={plan.steps} />
       <List label="Assumptions" items={plan.assumptions} />
       <List label="Known limitations" items={plan.limitations} />
+      {plan.analysis && (
+        <List
+          label="Statistical analysis"
+          items={[
+            `${plan.analysis.type} on table ${plan.analysis.table}` +
+              (Object.keys(plan.analysis.params).length > 0
+                ? `: ${Object.entries(plan.analysis.params)
+                    .map(([k, v]) => `${k} = ${typeof v === "string" ? v : JSON.stringify(v)}`)
+                    .join(", ")}`
+                : ""),
+          ]}
+        />
+      )}
     </div>
   );
 }
 
 function AnswerView({ answer }: { answer: AiAnswer }) {
   const ev = answer.evidence[0];
+  const stats = answer.evidence.find((e) => e.id === "E2");
   return (
     <section className="stack" aria-labelledby="answer-h">
       <h2 id="answer-h" className="section-title">
@@ -80,6 +94,13 @@ function AnswerView({ answer }: { answer: AiAnswer }) {
         <p className="meta">
           Evidence {ev.id}: {ev.rows.toLocaleString()} rows{ev.truncated ? " (row limit reached)" : ""} · result{" "}
           <code title={ev.output_sha256}>{ev.output_sha256.slice(0, 12)}</code> · query <code title={ev.sql_sha256}>{ev.sql_sha256.slice(0, 12)}</code>
+        </p>
+      )}
+      {stats && (
+        <p className="meta">
+          Evidence {stats.id}: {stats.analysis} on {stats.table}
+          {stats.n !== null ? `, ${stats.n.toLocaleString()} observations` : ""} · result{" "}
+          <code title={stats.output_sha256}>{stats.output_sha256.slice(0, 12)}</code>
         </p>
       )}
     </section>
@@ -217,6 +238,11 @@ function RunView({ runId }: { runId: string }) {
       {r.query_run_id && (
         <p className="meta">
           The query ran as a recorded run; see <Link to={`/projects/${r.project_id}/query`}>Recent queries</Link>.
+        </p>
+      )}
+      {r.stats_run_id && (
+        <p className="meta">
+          The statistical analysis ran as a recorded run; see <Link to={`/projects/${r.project_id}/analyze`}>Recent analyses</Link>.
         </p>
       )}
       <Trace runId={r.id} />

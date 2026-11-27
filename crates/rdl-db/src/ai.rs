@@ -9,6 +9,8 @@ use uuid::Uuid;
 
 pub const AI_PLAN_JOB: &str = "copilot.plan";
 pub const AI_EXECUTE_JOB: &str = "copilot.execute";
+/// Interprets the evidence once the run's statistics run has finished.
+pub const AI_INTERPRET_JOB: &str = "copilot.interpret";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -48,10 +50,16 @@ pub struct AiRun {
     pub error_message: Option<String>,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub job_id: Option<Uuid>,
+    /// The statistics run of the approved analysis, if the plan proposed one.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub stats_run_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     #[serde(skip)]
     pub tenant_id: Uuid,
+    /// Evidence held between the query and the interpretation (internal).
+    #[serde(skip)]
+    pub draft: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
@@ -227,7 +235,7 @@ impl Db {
         let mut tx = self.tenant_tx(scope).await?;
         let r = sqlx::query_as::<_, AiRun>(
             "SELECT r.id, r.tenant_id, r.project_id, r.actor_id, r.question, r.category, r.plan, r.sql_text,
-                    r.query_run_id, r.answer, r.error_message, r.job_id, r.created_at, r.updated_at,
+                    r.query_run_id, r.answer, r.error_message, r.job_id, r.stats_run_id, r.draft, r.created_at, r.updated_at,
                     CASE WHEN r.status IN ('planning', 'executing') AND j.status = 'cancelled' THEN 'cancelled'
                          WHEN r.status IN ('planning', 'executing') AND j.status = 'failed' THEN 'failed'
                          ELSE r.status END AS status
@@ -284,7 +292,7 @@ impl Db {
         let m: String = message.chars().take(1000).collect();
         self.ai_update(
             scope,
-            "UPDATE ai_runs SET status = 'failed', error_message = $3, updated_at = now()
+            "UPDATE ai_runs SET status = 'failed', error_message = $3, draft = NULL, updated_at = now()
              WHERE tenant_id = $1 AND id = $2 AND status IN ('planning', 'executing')",
             id,
             |q| q.bind(m),
@@ -377,6 +385,39 @@ impl Db {
         .await
     }
 
+    /// Keep evidence E1 and the analysis's statistics run while the
+    /// interpretation waits for it, and queue the interpretation.
+    pub async fn set_ai_draft(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+        project: rdl_core::ProjectId,
+        stats_run: Uuid,
+        draft: &serde_json::Value,
+    ) -> DbResult<()> {
+        self.ai_update(
+            scope,
+            "UPDATE ai_runs SET stats_run_id = $3, draft = $4, updated_at = now()
+             WHERE tenant_id = $1 AND id = $2 AND status = 'executing'",
+            id,
+            |q| q.bind(stats_run).bind(draft),
+        )
+        .await?;
+        self.enqueue_job(
+            scope,
+            crate::NewJob {
+                kind: AI_INTERPRET_JOB.into(),
+                idempotency_key: format!("{AI_INTERPRET_JOB}:{id}"),
+                project_id: Some(project),
+                payload: serde_json::json!({ "ai_run_id": id }),
+                // Retries are the wait for the statistics run: about 40 minutes with backoff.
+                max_attempts: 12,
+            },
+        )
+        .await
+        .map(|_| ())
+    }
+
     pub async fn set_ai_answer(
         &self,
         scope: &TenantScope,
@@ -385,7 +426,7 @@ impl Db {
     ) -> DbResult<()> {
         self.ai_update(
             scope,
-            "UPDATE ai_runs SET status = 'succeeded', answer = $3, updated_at = now()
+            "UPDATE ai_runs SET status = 'succeeded', answer = $3, draft = NULL, updated_at = now()
              WHERE tenant_id = $1 AND id = $2 AND status = 'executing'",
             id,
             |q| q.bind(answer),

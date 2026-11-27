@@ -34,10 +34,15 @@ describe("CopilotPage", () => {
     Object.assign(run, {
       status: "awaiting_approval",
       sql_text: SQL,
-      plan: { understanding: "Mean score per school", datasets: ["visits"], steps: ["Group by school"], assumptions: [], expected_output: "", limitations: [] },
+      plan: { understanding: "Mean score per school", datasets: ["visits"], steps: ["Group by school"], assumptions: [], expected_output: "", limitations: [],
+              analysis: { type: "ttest", table: "visits", params: { kind: "two_sample", value: "score", group: "school" } } },
     });
     expect(await screen.findByText("Mean score per school", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(api.approvals).toHaveLength(0);
+    // The proposed test is reviewed with the SQL.
+    expect(screen.getByRole("list", { name: "Statistical analysis" })).toHaveTextContent(
+      "ttest on table visits: kind = two_sample, value = score, group = school",
+    );
     const sql = screen.getByLabelText("SQL to run");
     expect(sql).toHaveValue(SQL);
 
@@ -65,14 +70,20 @@ describe("CopilotPage", () => {
         next_steps: [],
         verified: false,
         unverified_claims: 1,
-        evidence: [{ id: "E1", query_run_id: null, sql_sha256: "a".repeat(64), output_sha256: "b".repeat(64), rows: 2, truncated: false }],
+        evidence: [
+          { id: "E1", query_run_id: null, sql_sha256: "a".repeat(64), output_sha256: "b".repeat(64), rows: 2, truncated: false },
+          { id: "E2", type: "statistical_result", stats_run_id: "s1", analysis: "ttest", table: "visits", output_sha256: "c".repeat(64), n: 8 },
+        ],
       },
+      stats_run_id: crypto.randomUUID(),
     });
     const claims = await screen.findByRole("list", { name: "Claims" }, { timeout: 3000 });
     expect(within(claims).getAllByRole("listitem")).toHaveLength(2);
     expect(within(claims).getByText("number 99 is not in the result")).toBeInTheDocument();
     expect(screen.getByText("1 claim could not be checked")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Limitations" })).toHaveTextContent("3 rows only");
+    expect(screen.getByText(/Evidence E2: ttest on visits, 8 observations/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Recent analyses" })).toHaveAttribute("href", `/projects/${run.project_id}/analyze`);
   });
 
   it("shows why a question cannot be asked while the copilot is off", async () => {

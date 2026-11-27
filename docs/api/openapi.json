@@ -4595,6 +4595,7 @@
           "answer",
           "error_message",
           "job_id",
+          "stats_run_id",
           "created_at",
           "updated_at"
         ],
@@ -4671,6 +4672,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "stats_run_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The statistics run of the approved analysis, if the plan proposed one."
           },
           "created_at": {
             "type": "string",

@@ -53,7 +53,10 @@ jobs:
           provenance: mode=max
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-      - uses: actions/attest-build-provenance@v3
+      # GitHub stores attestations only for public (or organization) repositories;
+      # the SBOM and provenance from the build above are pushed with the image either way.
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v3
         with:
           subject-name: ghcr.io/${{ github.repository }}/${{ matrix.name }}
           subject-digest: ${{ steps.build.outputs.digest }}

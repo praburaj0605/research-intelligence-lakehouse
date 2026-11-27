@@ -275,3 +275,18 @@ _2026-11-27_
 - **Web runtime configuration.** The web image is built once. At start, its entrypoint writes `/config.js` (API base, OIDC authority, client and scope, upload limit) and the nginx server block with the CSP and security headers, and proxies `/api/` to the API. The same image serves every environment.
 Accepted.
 
+## TD-035: The copilot proposes statistical analyses (doc 03)
+_2026-11-27_
+- **What the model may propose.** When statistics are enabled, a plan may add one analysis next to its SQL: `{"type", "table", "params"}`. The type comes from the engine's allow-list (describe, correlation, ttest, chisquare, anova, regression). The model never writes code, and the parameters are column names and options only.
+- **Checks.** The analysis is checked twice, when the plan is made and again before it runs. The checks are:
+  - the type is on the allow-list;
+  - the parameters have the shape the engine expects (`rdl_stats::input_columns`) and are at most 8 KB;
+  - its input query passes the same AI policy and planning checks as the SQL: only tables the AI may see, no sensitive columns, and known names.
+
+  A refused proposal is left out of the plan, with a limitation saying why, and the SQL still goes to approval.
+- **Approval and execution.** The researcher approves the analysis together with the SQL. It then runs as an ordinary statistics run, pinned to the snapshot the query read, so E1 and E2 come from the same version of the table. The run is listed on the Analyze page and can be rerun there.
+- **Waiting without blocking a worker.** `copilot.execute` runs the query, submits the statistics run, keeps evidence E1 in `ai_runs.draft` (migration 0022) and queues `copilot.interpret`. That job waits up to 20 s per attempt, then retries with backoff, 12 attempts or about 40 minutes in all. On its last attempt it answers from E1 alone and says so.
+- **Verification.** Claims cite E1, E2 or both. A result claim's numbers must appear in the evidence it cites; a number from E2 does not verify a claim that cites only E1. A statistics result is checked through its numeric fields (`Evidence::from_result`).
+- **Limits.** One analysis per question. An analysis that failed, or did not finish in time, becomes a limitation of the answer. The researcher cannot drop the analysis while keeping the SQL; they reject the plan and ask again.
+Accepted.
+

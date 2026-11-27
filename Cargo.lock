@@ -4818,6 +4818,7 @@ dependencies = [
  "rdl-ingest",
  "rdl-jobs",
  "rdl-lake",
+ "rdl-stats",
  "rdl-storage",
  "reqwest 0.13.5",
  "serde",

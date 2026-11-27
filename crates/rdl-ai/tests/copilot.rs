@@ -112,6 +112,18 @@ async fn upload(e: &Env, name: &str, content: &[u8]) {
 
 /// Run all queued jobs; the copilot uses `llm` when given.
 async fn work(e: &Env, llm: Option<Arc<Scripted>>) {
+    work_with(e, llm, None).await
+}
+
+/// The interpreter with `rdl_stats` installed, for tests that run the engine.
+fn stats_python() -> Option<String> {
+    std::env::var("RDL_TEST_STATS_PYTHON")
+        .ok()
+        .filter(|p| !p.is_empty())
+}
+
+/// As `work`, with the statistics engine when `stats` is given.
+async fn work_with(e: &Env, llm: Option<Arc<Scripted>>, stats: Option<&rdl_stats::StatsSettings>) {
     let mut w = Worker::new(e.t.worker.clone(), WorkerConfig::new("ai"));
     rdl_ingest::register_with(
         &mut w,
@@ -120,6 +132,15 @@ async fn work(e: &Env, llm: Option<Arc<Scripted>>) {
         rdl_ingest::IngestOptions { tables: true },
     );
     rdl_lake::job::register(&mut w, e.storage.clone(), e.lake.clone());
+    if let Some(settings) = stats {
+        rdl_stats::register(
+            &mut w,
+            e.storage.clone(),
+            e.lake.clone(),
+            settings.clone(),
+            rdl_lake::query::QueryLimits::default(),
+        );
+    }
     if let Some(llm) = llm {
         rdl_ai::copilot::register(
             &mut w,
@@ -127,6 +148,7 @@ async fn work(e: &Env, llm: Option<Arc<Scripted>>) {
                 llm,
                 lake: e.lake.clone(),
                 limits: CopilotLimits::default(),
+                statistics: stats.is_some(),
             },
         );
     }
@@ -351,4 +373,178 @@ async fn policy_gates_and_tenant_isolation() {
             .unwrap()
             .is_empty()
     );
+}
+
+const SCORES: &[u8] = b"school,score,mentor\nNorth,70,Ana\nNorth,90,Ben\nNorth,85,Ana\nNorth,78,Cy\nSouth,64,Dee\nSouth,60,Eve\nSouth,71,Dee\nSouth,58,Fay\n";
+const SCORES_SQL: &str = "SELECT school, avg(score) AS mean_score, count(*) AS n FROM scores GROUP BY school ORDER BY school";
+
+fn plan_with(analysis: serde_json::Value) -> String {
+    json!({"category": "inferential", "understanding": "Do the schools differ?", "datasets": ["scores"],
+           "steps": ["Means per school", "Welch t-test"], "assumptions": [], "sql": SCORES_SQL,
+           "expected_output": "Means and a test", "limitations": [], "needs_clarification": "",
+           "analysis": analysis}).to_string()
+}
+
+/// TD-035: a proposed analysis is validated with the plan, runs after
+/// approval as a statistics run pinned to the query's snapshot, and the
+/// answer cites it as E2; its numbers verify only claims that cite E2.
+#[tokio::test]
+async fn approved_analysis_runs_pinned_and_is_cited_as_evidence() {
+    let Some(python) = stats_python() else {
+        eprintln!("RDL_TEST_STATS_PYTHON not set; skipping");
+        return;
+    };
+    let stats = rdl_stats::StatsSettings {
+        enabled: true,
+        python,
+        timeout_secs: 120,
+        ..Default::default()
+    };
+    let e = env().await;
+    enable(&e, false).await;
+    upload(&e, "scores.csv", SCORES).await;
+    let analysis = json!({"type": "ttest", "table": "scores",
+                          "params": {"kind": "two_sample", "value": "score", "group": "school"}});
+    let interpretation = json!({
+        "summary": "North scored higher.",
+        "claims": [
+            {"text": "North's mean score is 80.75 and South's is 63.25.", "kind": "result", "evidence": ["E1"]},
+            {"text": "The test used 8 observations.", "kind": "result", "evidence": ["E2"]},
+            {"text": "The test used 8 observations.", "kind": "result", "evidence": ["E1"]},
+            {"text": "The difference is significant with p = 0.987654.", "kind": "result", "evidence": ["E2"]}
+        ],
+        "limitations": [], "next_steps": []
+    }).to_string();
+    let llm = Scripted::new([plan_with(analysis.clone()), interpretation]);
+    let run =
+        e.t.db
+            .create_ai_run(&e.scope, e.project, "Do North and South differ?")
+            .await
+            .unwrap();
+    work_with(&e, Some(llm.clone()), Some(&stats)).await;
+    let run = e.t.db.get_ai_run(&e.scope, run.id).await.unwrap();
+    assert_eq!(run.status, "awaiting_approval", "{:?}", run.error_message);
+    assert_eq!(run.plan.as_ref().unwrap()["analysis"], analysis);
+    // Nothing ran before approval.
+    assert!(run.stats_run_id.is_none());
+    assert!(
+        e.t.db
+            .list_stats_runs(&e.scope, e.project, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    e.t.db
+        .approve_ai_run(&e.scope, run.id, SCORES_SQL)
+        .await
+        .unwrap();
+    work_with(&e, Some(llm), Some(&stats)).await;
+    let done = e.t.db.get_ai_run(&e.scope, run.id).await.unwrap();
+    assert_eq!(done.status, "succeeded", "{:?}", done.error_message);
+    assert!(done.draft.is_none(), "the draft is cleared with the answer");
+    let stats_run =
+        e.t.db
+            .get_stats_run(&e.scope, done.stats_run_id.unwrap())
+            .await
+            .unwrap();
+    assert_eq!(
+        stats_run.status, "succeeded",
+        "{:?}",
+        stats_run.error_message
+    );
+    assert_eq!(stats_run.analysis, "ttest");
+    let a = done.answer.unwrap();
+    // Pinned to the snapshot the query read.
+    assert_eq!(
+        stats_run.pins["scores"],
+        a["evidence"][0]["snapshots"]["scores"]
+    );
+    assert_eq!(a["evidence"][1]["id"], "E2");
+    assert_eq!(a["evidence"][1]["stats_run_id"], json!(stats_run.id));
+    assert_eq!(
+        a["evidence"][1]["output_sha256"],
+        json!(stats_run.output_sha256)
+    );
+    let ok: Vec<bool> = a["claims"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["verified"].as_bool().unwrap())
+        .collect();
+    assert_eq!(ok, vec![true, true, false, false], "{a}");
+    assert_eq!(a["verified"], false);
+}
+
+/// Proposals the policy refuses are left out of the plan, with a limitation
+/// saying why; the SQL plan still goes to approval.
+#[tokio::test]
+async fn invalid_or_sensitive_analyses_are_left_out_of_the_plan() {
+    let e = env().await;
+    enable(&e, false).await;
+    upload(&e, "scores.csv", SCORES).await;
+    let table =
+        e.t.db
+            .list_dataset_tables(&e.scope, e.project)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|t| t.alias == "scores")
+            .unwrap();
+    e.t.db
+        .classify_table(
+            &e.scope,
+            table.id,
+            "confidential",
+            &["mentor".to_string()],
+            "names",
+        )
+        .await
+        .unwrap();
+    let cases = [
+        (
+            json!({"type": "bogus", "table": "scores", "params": {}}),
+            "type must be one of",
+        ),
+        (
+            json!({"type": "chisquare", "table": "scores", "params": {"row": "school", "col": "mentor"}}),
+            "mentor",
+        ),
+        (
+            json!({"type": "anova", "table": "nowhere", "params": {"value": "score", "group": "school"}}),
+            "nowhere",
+        ),
+        (
+            json!({"type": "ttest", "table": "scores", "params": {"kind": "two_sample", "value": "score"}}),
+            "group",
+        ),
+    ];
+    for (analysis, why) in cases {
+        let llm = Scripted::new([plan_with(analysis.clone())]);
+        let run =
+            e.t.db
+                .create_ai_run(&e.scope, e.project, "Differ?")
+                .await
+                .unwrap();
+        // The engine need not exist: proposals are checked without it.
+        work_with(
+            &e,
+            Some(llm),
+            Some(&rdl_stats::StatsSettings {
+                enabled: true,
+                ..Default::default()
+            }),
+        )
+        .await;
+        let run = e.t.db.get_ai_run(&e.scope, run.id).await.unwrap();
+        assert_eq!(
+            run.status, "awaiting_approval",
+            "{analysis}: {:?}",
+            run.error_message
+        );
+        let plan = run.plan.unwrap();
+        assert!(plan.get("analysis").is_none(), "{analysis} kept");
+        let l = plan["limitations"].to_string();
+        assert!(l.contains("left out") && l.contains(why), "{analysis}: {l}");
+    }
 }

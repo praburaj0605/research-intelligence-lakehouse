@@ -23,7 +23,7 @@ pub mod tables;
 pub mod testing;
 pub mod uploads;
 
-pub use ai::{AI_EXECUTE_JOB, AI_PLAN_JOB, AiPolicy, AiRun, AiStep, NewAiStep};
+pub use ai::{AI_EXECUTE_JOB, AI_INTERPRET_JOB, AI_PLAN_JOB, AiPolicy, AiRun, AiStep, NewAiStep};
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;

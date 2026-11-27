@@ -7,14 +7,14 @@ _Last updated: 2026-11-27 (Session 5)_
 |------|--------|----------------|
 | Requirements | ✅ | `docs/specs/` |
 | Tenant isolation (metadata) | 🟢 Strong | RLS + explicit filters + startup guard; 12 isolation tests; mutation-tested |
-| Authorization (RBAC) | 🟡 Partial | Tenant-level roles enforced; no project-level permissions, no ABAC |
+| Authorization (RBAC) | 🟢 | Tenant roles, plus project-level membership and roles for restricted projects, enforced by RLS and write triggers (TD-030); SSO group→role mapping (TD-033); no ABAC |
 | Authentication | 🟢 | OIDC/JWKS + PKCE + optional MFA + invitations with verified emails; verified against real Keycloak in CI. Pilot IdP still to test |
-| Audit | 🟡 Foundation | Append-only, tenant-isolated, same-transaction; data-access/query/export events come with those features |
+| Audit | 🟢 | Append-only, tenant-isolated, same-transaction; data access, queries, exports, downloads, AI runs, decisions and admin changes covered (TD-037) |
 | Ingestion / storage | 🟢 Core done | Resumable upload, validation, malware scan, 5 data formats → Parquet, documents kept as uploaded (TD-043), immutable raw + manifest, profiling with column meanings (TD-044), retention. **Open:** DG-6 RustFS lifecycle rules, per-tenant credentials, backup/restore drill |
 | Lakehouse / query | 🟢 Built and CI-verified to M6 | Iceberg via Lakekeeper, DataFusion with scoped read-only contexts, quotas, snapshot-pinned queries (TD-018–TD-025) |
 | Background jobs | 🟢 | Durable queue, leases, fencing, retries, cancellation, scope re-validation |
 | AI copilot | 🟡 Built and tested with a scripted model; off by default; needs a provider key and an evaluation against a real model before use | M4 |
-| Statistics | 🟡 Built and tested against published reference results; reproducible reruns. Engine sandbox hardening (KI-027) and hash-pinned Python deps (KI-028) are open | M5 |
+| Statistics | 🟡 Built and tested against published reference results; reproducible reruns; engine confined by Landlock (TD-040) and hash-pinned (KI-028). To confirm in the container image once CI runs | M5 |
 | Reports | 🟡 Built and tested: frozen final documents with SHA-256, escaped HTML, reproducibility bundle. Sharing beyond project members and PDF are not built | M6 |
 | Frontend | 🟢 | Design system, routing, OIDC login; projects, files, query, copilot, analysis, reports, research design, activity, data suggestions, search, settings; route-level code splitting |
 | CI/CD | 🟢 CI + release pipeline | CI (fmt, clippy, tests vs Postgres, audits, compose smoke test with web, manifest validation). Release workflow publishes signed images with SBOM and provenance on tags (TD-034); first tag not yet cut |

@@ -166,3 +166,18 @@ pub(super) async fn export(
     let rows = sink.finish()?;
     Ok(Exported { rows, max_cursor: max.into_string() })
 }
+/// EN-2.5: `COUNT(*)` and `COUNT(column)` for each column, in one query.
+pub(super) async fn counts(src: &Source, t: &Target, schema: &str, table: &str, cols: &[String], timeout: Duration) -> Result<Vec<i64>, ConnectorError> {
+    let mut conn = connect(src, t, timeout).await?;
+    let list = std::iter::once("COUNT(*)".to_string())
+        .chain(cols.iter().map(|c| format!("COUNT({})", quote(c, '"', '"'))))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!("SELECT {list} FROM {}.{}", quote(schema, '"', '"'), quote(table, '"', '"'));
+    let row = sqlx::query(AssertSqlSafe(sql))
+        .fetch_one(&mut conn)
+        .await
+        .map_err(|e| ConnectorError::Source(format!("Could not count rows: {e}")))?;
+    (0..=cols.len()).map(|i| row.try_get::<i64, _>(i).map_err(|e| ConnectorError::Source(e.to_string()))).collect()
+}
+

@@ -12,6 +12,8 @@ import {
   AiPolicy,
   AiProviderOption,
   AiUsage,
+  PlanResult,
+  Reconciliation,
   ProviderTest,
   AiRun,
   AiStep,
@@ -99,6 +101,8 @@ export interface ApiClient {
   deleteConnection(tenantId: string, id: string): Promise<void>;
   testConnection(tenantId: string, id: string): Promise<ConnectionTest>;
   connectionTables(tenantId: string, id: string): Promise<SourceTable[]>;
+  planImports(tenantId: string, projectId: string, plan: { connection_id: string; dry_run: boolean; tables: { schema: string; table: string }[] }): Promise<PlanResult[]>;
+  reconcileImport(tenantId: string, importId: string): Promise<Reconciliation>;
   listImports(tenantId: string, projectId: string): Promise<DataImport[]>;
   createImport(tenantId: string, projectId: string, i: NewImport): Promise<DataImport>;
   runImport(tenantId: string, importId: string): Promise<void>;
@@ -319,6 +323,8 @@ export function createApiClient(
     },
     testConnection: (t, id) => request(ConnectionTest, `/v1/tenants/${t}/connections/${id}/test`, { method: "POST" }),
     connectionTables: (t, id) => request(z.array(SourceTable), `/v1/tenants/${t}/connections/${id}/tables`),
+    planImports: (t, p, plan) => request(z.array(PlanResult), `/v1/tenants/${t}/projects/${p}/imports/plan`, { method: "POST", body: JSON.stringify(plan) }),
+    reconcileImport: (t, id) => request(Reconciliation, `/v1/tenants/${t}/imports/${id}/reconcile`),
     listImports: (t, p) => request(z.array(DataImport), `/v1/tenants/${t}/projects/${p}/imports`),
     createImport: async (t, p, i) =>
       (await request(ImportStarted, `/v1/tenants/${t}/projects/${p}/imports`, { method: "POST", body: JSON.stringify(i) })).import,

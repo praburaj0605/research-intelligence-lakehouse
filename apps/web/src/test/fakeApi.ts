@@ -44,6 +44,8 @@ export interface FakeExtras {
   connections: (DataConnection & { password: string })[];
   sourceTables: SourceTable[];
   imports: DataImport[];
+  /** Rows the source has now, for reconciliation (default: what was imported). */
+  sourceRows?: number;
   connectorsDisabled: boolean;
   settingsForbidden: boolean;
   features: Features;
@@ -138,6 +140,7 @@ export function fakeApi(
       { schema: "public", name: "visits", columns: [{ name: "id", source_type: "bigint", cursor: true }] },
     ] as SourceTable[],
     imports: [] as DataImport[],
+    sourceRows: undefined as number | undefined,
     connectorsDisabled: false,
     features: { lakehouse: true, copilot: true, statistics: true } as Features,
     downloads: [] as string[],
@@ -467,6 +470,24 @@ export function fakeApi(
       return { ok: !blocked, error: row.last_test_error, tables: blocked ? 0 : extras.sourceTables.length };
     },
     connectionTables: async () => structuredClone(extras.sourceTables),
+    planImports: async (_t: string, p: string, plan: { connection_id: string; dry_run: boolean; tables: { schema: string; table: string }[] }) =>
+      plan.tables.map((t) => {
+        const known = extras.sourceTables.some((x) => x.schema === t.schema && x.name === t.table);
+        const dup = extras.imports.some((i) => i.project_id === p && i.source_schema === t.schema && i.source_table === t.table);
+        if (!known) return { ...t, ok: false, error: `${t.schema}.${t.table} was not found, or this connection cannot read it.`, import_id: null };
+        if (plan.dry_run) return { ...t, ok: true, error: null, import_id: null };
+        if (dup) return { ...t, ok: false, error: "This table is already imported into this project.", import_id: null };
+        const id = crypto.randomUUID();
+        extras.imports.push({ id, project_id: p, connection_id: plan.connection_id, source_schema: t.schema, source_table: t.table, mode: "full", cursor_column: null, cursor_value: null, refresh_hours: null, next_run_at: null, table_id: null, last_status: "pending", last_error: null, last_run_at: null, last_row_count: null, created_by: "u1", created_at: "2026-11-28T00:00:00Z" });
+        return { ...t, ok: true, error: null, import_id: id };
+      }),
+    reconcileImport: async (_t: string, id: string) => {
+      const i = extras.imports.find((x) => x.id === id);
+      if (!i?.table_id) throw new ApiError(409, "conflict", "Nothing has been imported yet.");
+      const rows = i.last_row_count ?? 0;
+      const source = extras.sourceRows ?? rows;
+      return { source_rows: source, imported_rows: rows, last_run_rows: rows, columns: [{ name: "name", source_non_null: source, imported_non_null: rows, matches: source === rows }], matches: source === rows };
+    },
     listImports: async (_t: string, p: string) => extras.imports.filter((i) => i.project_id === p).map((i) => ({ ...i })),
     createImport: async (_t: string, p: string, i: NewImport) => {
       if (i.mode === "incremental" && !i.cursor_column) throw new ApiError(422, "invalid", "invalid input: cursor_column");

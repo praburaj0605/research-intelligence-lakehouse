@@ -2515,6 +2515,188 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan": {
+      "post": {
+        "tags": [
+          "connectors"
+        ],
+        "summary": "EN-2.5 migration assistant: check many tables at once, then import them.",
+        "operationId": "plan_imports",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "One result per table, in order; created imports start at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlanResult"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/imports/{import_id}/reconcile": {
+      "get": {
+        "tags": [
+          "connectors"
+        ],
+        "summary": "EN-2.5 reconciliation report: row counts and non-null counts per column,\nsource against the imported table.",
+        "operationId": "reconcile_import",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "import_id",
+            "in": "path",
+            "description": "Import id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts compared (audited `import.reconcile`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reconciliation"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing has been imported yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The source could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ai/providers": {
       "get": {
         "tags": [
@@ -7276,6 +7458,36 @@
           }
         }
       },
+      "ColumnCheck": {
+        "type": "object",
+        "required": [
+          "name",
+          "imported_non_null"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source_non_null": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Values that are not null, in the source (`None` when not counted there)."
+          },
+          "imported_non_null": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matches": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "CompletedUpload": {
         "type": "object",
         "required": [
@@ -8419,6 +8631,38 @@
           }
         }
       },
+      "ImportPlan": {
+        "type": "object",
+        "required": [
+          "connection_id",
+          "tables"
+        ],
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedTable"
+            },
+            "description": "1-50 tables (as listed by the connection), each imported whole."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Only check that each table can be read (its first rows); create nothing."
+          },
+          "refresh_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Refresh schedule for the created imports, in hours; omit for on demand."
+          }
+        }
+      },
       "ImportStarted": {
         "type": "object",
         "required": [
@@ -8605,6 +8849,55 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PlanResult": {
+        "type": "object",
+        "required": [
+          "schema",
+          "table",
+          "ok"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why this table cannot be read or imported, in plain words."
+          },
+          "import_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The created import (not on a dry run)."
+          }
+        }
+      },
+      "PlannedTable": {
+        "type": "object",
+        "required": [
+          "schema",
+          "table"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
           }
         }
       },
@@ -9115,6 +9408,47 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "Reconciliation": {
+        "type": "object",
+        "required": [
+          "imported_rows",
+          "columns",
+          "matches"
+        ],
+        "properties": {
+          "source_rows": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Rows in the source now; `None` for catalogs and files (counted at copy time)."
+          },
+          "imported_rows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows in the project's table (its current version)."
+          },
+          "last_run_rows": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Rows the last run copied."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnCheck"
+            }
+          },
+          "matches": {
+            "type": "boolean",
+            "description": "True when every count that could be compared is equal."
           }
         }
       },

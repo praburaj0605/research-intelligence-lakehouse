@@ -96,6 +96,43 @@ describe("Iceberg catalog connections (EN-2.1)", () => {
   });
 });
 
+describe("Migration assistant (EN-2.5)", () => {
+  const conn = { id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres" as const, host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", tls: "verify_full" as const, password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" };
+
+  it("checks several tables first, then imports them", async () => {
+    const api = fakeApi();
+    api.connections.push(conn);
+    const p = await api.createProject(T1, W1, { title: "Cohort" });
+    open(api, `/projects/${p.id}`);
+    await userEvent.selectOptions(await screen.findByLabelText("Connection"), "Registry");
+    const many = await screen.findByRole("group", { name: "Several tables at once" });
+    await userEvent.click(within(many).getByLabelText("public.students"));
+    await userEvent.click(within(many).getByLabelText("public.visits"));
+    await userEvent.click(within(many).getByRole("button", { name: "Check 2 tables" }));
+    const checked = await within(many).findByRole("list", { name: "Check results" });
+    expect(within(checked).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["public.students: can be read", "public.visits: can be read"]);
+    expect(api.imports).toHaveLength(0);
+    await userEvent.click(within(many).getByRole("button", { name: "Import 2 tables" }));
+    expect(await within(many).findByRole("list", { name: "Import results" })).toHaveTextContent("public.visits: import started");
+    expect(api.imports.map((i) => `${i.source_schema}.${i.source_table}`)).toEqual(["public.students", "public.visits"]);
+    expect(await screen.findByRole("listitem", { name: "Import of public.visits" })).toBeInTheDocument();
+  });
+
+  it("compares an import with its source", async () => {
+    const api = fakeApi();
+    api.connections.push(conn);
+    const p = await api.createProject(T1, W1, { title: "Cohort" });
+    api.imports.push({ id: crypto.randomUUID(), project_id: p.id, connection_id: conn.id, source_schema: "public", source_table: "students", mode: "full", cursor_column: null, cursor_value: null, refresh_hours: null, next_run_at: null, table_id: crypto.randomUUID(), last_status: "succeeded", last_error: null, last_run_at: null, last_row_count: 3, created_by: "u1", created_at: "" });
+    api.sourceRows = 5;
+    open(api, `/projects/${p.id}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Check public.students against the source" }));
+    expect(await screen.findByText("Differs from the source: 5 rows there, 3 here; columns that differ: name. Re-import to catch up.")).toBeInTheDocument();
+    api.sourceRows = 3;
+    await userEvent.click(screen.getByRole("button", { name: "Check public.students against the source" }));
+    expect(await screen.findByText(/^Matches the source: 3 rows/)).toBeInTheDocument();
+  });
+});
+
 describe("File connections (EN-2.2)", () => {
   it("asks only for what each storage needs", async () => {
     const api = fakeApi();

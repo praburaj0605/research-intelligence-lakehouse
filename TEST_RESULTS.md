@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 6, 2026-11-28: migration assistant (TD-058)
+| Check | How | Result |
+|---|---|---|
+| Reconcile | real PostgreSQL source: after import 3 = 3 rows, a column with a null counted 2 = 2; after the source changed 5 ≠ 3 (`matches` false); after the refresh 5 = 5 | pass |
+| Plan | dry run: readable table ok, missing table refused with a reason, nothing created; real run refuses a table already imported; empty plan 422 | pass |
+| Web | check then import several tables; reconciliation messages for differs and matches | pass |
+| Faults caught | server ignores `dry_run`; web sends a dry run as an import | each fails its test |
+
 ## Session 6, 2026-11-28: Parquet and Delta folders (TD-057)
 | Check | How | Result |
 |---|---|---|

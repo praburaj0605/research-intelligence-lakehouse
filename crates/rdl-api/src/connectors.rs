@@ -31,6 +31,8 @@ pub fn router() -> Router<AppState> {
         .route("/v1/tenants/{tenant_id}/projects/{project_id}/imports", get(list_imports).post(create_import))
         .route("/v1/tenants/{tenant_id}/imports/{import_id}", put(schedule_import).delete(delete_import))
         .route("/v1/tenants/{tenant_id}/imports/{import_id}/run", post(run_import))
+        .route("/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan", post(plan_imports))
+        .route("/v1/tenants/{tenant_id}/imports/{import_id}/reconcile", get(reconcile_import))
 }
 
 fn enabled(s: &AppState) -> ApiResult<Arc<ImportSettings>> {
@@ -310,4 +312,192 @@ pub async fn delete_import(State(s): State<AppState>, u: AuthUser, Path((tenant_
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
     s.db.delete_import(&scope, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Most tables in one plan (EN-2.5).
+const MAX_PLAN_TABLES: usize = 50;
+
+#[derive(Deserialize, ToSchema)]
+pub struct PlannedTable {
+    schema: String,
+    table: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ImportPlan {
+    connection_id: Uuid,
+    /// 1-50 tables (as listed by the connection), each imported whole.
+    tables: Vec<PlannedTable>,
+    /// Only check that each table can be read (its first rows); create nothing.
+    #[serde(default)]
+    dry_run: bool,
+    /// Refresh schedule for the created imports, in hours; omit for on demand.
+    refresh_hours: Option<i32>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PlanResult {
+    schema: String,
+    table: String,
+    ok: bool,
+    /// Why this table cannot be read or imported, in plain words.
+    error: Option<String>,
+    /// The created import (not on a dry run).
+    import_id: Option<Uuid>,
+}
+
+/// EN-2.5 migration assistant: check many tables at once, then import them.
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan", tag = "connectors",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    request_body = ImportPlan,
+    responses((status = 200, description = "One result per table, in order; created imports start at once", body = Vec<PlanResult>),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
+              (status = 422, body = crate::error::ErrorBody), (status = 503, body = crate::error::ErrorBody)))]
+pub async fn plan_imports(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<ImportPlan>,
+) -> ApiResult<Json<Vec<PlanResult>>> {
+    let cfg = enabled(&s)?;
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    let project = ProjectId(project_id);
+    s.db.get_project(&scope, project).await?;
+    if b.tables.is_empty() || b.tables.len() > MAX_PLAN_TABLES {
+        return Err(ApiError::Invalid(format!("a plan has 1 to {MAX_PLAN_TABLES} tables")));
+    }
+    let src = source_for(&s, &scope, &cfg, b.connection_id).await?;
+    let probe_timeout = cfg.limits.timeout.min(std::time::Duration::from_secs(60));
+    let mut out = Vec::with_capacity(b.tables.len());
+    for t in &b.tables {
+        let (schema, table) = (t.schema.trim(), t.table.trim());
+        let result = if b.dry_run {
+            rdl_ingest::connectors::probe(&src, &cfg.policy, schema, table, probe_timeout)
+                .await
+                .map(|_| None)
+                .map_err(|e| e.to_string())
+        } else {
+            let created = s
+                .db
+                .create_import(
+                    &scope,
+                    &NewDataImport {
+                        project,
+                        connection_id: b.connection_id,
+                        source_schema: schema,
+                        source_table: table,
+                        mode: "full",
+                        cursor_column: None,
+                        refresh_hours: b.refresh_hours,
+                    },
+                )
+                .await;
+            match created {
+                Ok(imp) => enqueue(&s, &scope, &imp).await.map(|_| Some(imp.id)).map_err(|e| e.to_string()),
+                Err(e) => Err(ApiError::from(e).to_string()),
+            }
+        };
+        out.push(match result {
+            Ok(import_id) => PlanResult { schema: schema.into(), table: table.into(), ok: true, error: None, import_id },
+            Err(error) => PlanResult { schema: schema.into(), table: table.into(), ok: false, error: Some(error), import_id: None },
+        });
+    }
+    Ok(Json(out))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ColumnCheck {
+    name: String,
+    /// Values that are not null, in the source (`None` when not counted there).
+    source_non_null: Option<i64>,
+    imported_non_null: i64,
+    matches: Option<bool>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Reconciliation {
+    /// Rows in the source now; `None` for catalogs and files (counted at copy time).
+    source_rows: Option<i64>,
+    /// Rows in the project's table (its current version).
+    imported_rows: i64,
+    /// Rows the last run copied.
+    last_run_rows: Option<i64>,
+    columns: Vec<ColumnCheck>,
+    /// True when every count that could be compared is equal.
+    matches: bool,
+}
+
+/// EN-2.5 reconciliation report: row counts and non-null counts per column,
+/// source against the imported table.
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/imports/{import_id}/reconcile", tag = "connectors",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("import_id" = Uuid, Path, description = "Import id")),
+    responses((status = 200, description = "Counts compared (audited `import.reconcile`)", body = Reconciliation),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, description = "Nothing has been imported yet", body = crate::error::ErrorBody),
+              (status = 502, description = "The source could not be read", body = crate::error::ErrorBody),
+              (status = 503, body = crate::error::ErrorBody)))]
+pub async fn reconcile_import(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Reconciliation>> {
+    let cfg = enabled(&s)?;
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    let imp = s.db.get_import(&scope, id).await?;
+    let project = ProjectId(imp.project_id);
+    let table_id = imp.table_id.ok_or_else(|| ApiError::Conflict("Nothing has been imported yet.".into()))?;
+    let lake = s.lake.as_ref().ok_or_else(|| ApiError::Conflict("This deployment has no lakehouse tables.".into()))?;
+    let table = s
+        .db
+        .list_dataset_tables(&scope, project)
+        .await?
+        .into_iter()
+        .find(|t| t.id == table_id)
+        .ok_or(ApiError::NotFound)?;
+    let cols: Vec<String> = table.schema["fields"]
+        .as_array()
+        .map(|f| f.iter().filter_map(|c| c["name"].as_str().map(String::from)).collect())
+        .unwrap_or_default();
+
+    // The imported side: one aggregate query over the current version.
+    let quote = |c: &str| format!("\"{}\"", c.replace('"', "\"\""));
+    let list = std::iter::once("COUNT(*)".to_string()).chain(cols.iter().map(|c| format!("COUNT({})", quote(c)))).collect::<Vec<_>>().join(", ");
+    let sql = format!("SELECT {list} FROM {}", quote(&table.alias));
+    let tables = rdl_lake::runs::project_tables(&s.db, &scope, project, &Default::default())
+        .await
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!(e.to_string())))?;
+    let mut limits = rdl_lake::query::QueryLimits { max_rows: 1, ..s.settings.query.limits() };
+    limits.timeout = limits.timeout.max(std::time::Duration::from_secs(30));
+    let r = lake
+        .query(&tables, &sql, limits)
+        .await
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!(e.to_string())))?;
+    let as_i64 = |v: &serde_json::Value| v.as_i64().or_else(|| v.as_str().and_then(|x| x.parse().ok())).unwrap_or(0);
+    let imported: Vec<i64> = r.rows.first().map(|row| row.iter().map(as_i64).collect()).unwrap_or_default();
+
+    // The source side.
+    let src = source_for(&s, &scope, &cfg, imp.connection_id).await?;
+    let source = rdl_ingest::connectors::source_counts(&src, &cfg.policy, &imp.source_schema, &imp.source_table, &cols, cfg.limits.timeout)
+        .await
+        .map_err(|e| ApiError::Status(StatusCode::BAD_GATEWAY, "source_error", e.to_string()))?;
+
+    let columns: Vec<ColumnCheck> = cols
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let src_n = source.as_ref().and_then(|v| v.get(i + 1).copied());
+            let imp_n = imported.get(i + 1).copied().unwrap_or(0);
+            ColumnCheck { name: name.clone(), source_non_null: src_n, imported_non_null: imp_n, matches: src_n.map(|n| n == imp_n) }
+        })
+        .collect();
+    let source_rows = source.as_ref().and_then(|v| v.first().copied());
+    let imported_rows = imported.first().copied().unwrap_or(0);
+    let matches = source_rows.is_none_or(|n| n == imported_rows) && columns.iter().all(|c| c.matches != Some(false));
+    s.db.record_audit(
+        &scope,
+        rdl_db::AuditEvent::success("import.reconcile", "data_import", id)
+            .with_metadata(serde_json::json!({ "matches": matches, "source_rows": source_rows, "imported_rows": imported_rows })),
+    )
+    .await?;
+    Ok(Json(Reconciliation { source_rows, imported_rows, last_run_rows: imp.last_row_count, columns, matches }))
 }

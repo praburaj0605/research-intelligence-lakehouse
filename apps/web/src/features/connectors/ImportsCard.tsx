@@ -6,6 +6,7 @@ import type { DataImport } from "../../api/schemas";
 import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Button, Card, EmptyState, Loading, SelectField } from "../../design-system/components";
 import { SCHEDULES, scheduleLabel } from "./labels";
+import { ManyTables, ReconcileButton } from "./MigrationTools";
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -124,6 +125,7 @@ export function ImportsCard({ projectId, readOnly }: { projectId: string; readOn
                     ) : (
                       <Button onClick={() => setConfirming(i.id)}>Stop importing {name}</Button>
                     )}
+                    {i.table_id && <ReconcileButton importId={i.id} name={name} />}
                   </div>
                 )}
               </li>
@@ -207,6 +209,9 @@ export function ImportsCard({ projectId, readOnly }: { projectId: string; readOn
             {create.isError && <Alert>{message(create.error, "Could not start the import.")}</Alert>}
           </form>
         ))}
+      {!readOnly && connectionId && tables.data && tables.data.length > 1 && (
+        <ManyTables projectId={projectId} connectionId={connectionId} tables={tables.data} />
+      )}
     </Card>
   );
 }

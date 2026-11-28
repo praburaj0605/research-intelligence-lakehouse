@@ -364,6 +364,49 @@ fn catalogs(src: &Source) -> Result<&Arc<dyn CatalogSource>, ConnectorError> {
         .ok_or_else(|| ConnectorError::Unsupported("Iceberg catalogs are not available in this build.".into()))
 }
 
+/// EN-2.5 reconciliation: the source's row count and non-null count per
+/// column, for databases. `None` for catalogs and files (their row counts are
+/// what the copy read).
+pub async fn source_counts(
+    src: &Source,
+    policy: &safety::Policy,
+    schema: &str,
+    table: &str,
+    cols: &[String],
+    timeout: Duration,
+) -> Result<Option<Vec<i64>>, ConnectorError> {
+    if src.kind == "iceberg_rest" || rdl_db::connections::FILE_KINDS.contains(&src.kind.as_str()) {
+        return Ok(None);
+    }
+    let t = target(src, policy).await?;
+    let work = async {
+        match src.kind.as_str() {
+            "postgres" => postgres::counts(src, &t, schema, table, cols, timeout).await,
+            #[cfg(feature = "mysql")]
+            "mysql" => mysql::counts(src, &t, schema, table, cols, timeout).await,
+            #[cfg(feature = "sqlserver")]
+            "sqlserver" => sqlserver::counts(src, &t, schema, table, cols).await,
+            other => Err(ConnectorError::Unsupported(format!("{other} connections are not available in this build."))),
+        }
+    };
+    tokio::time::timeout(timeout, work)
+        .await
+        .map_err(|_| ConnectorError::Source("Counting took longer than this deployment allows.".into()))?
+        .map(Some)
+}
+
+/// EN-2.5 dry run: read the first rows of a table without importing it.
+pub async fn probe(src: &Source, policy: &safety::Policy, schema: &str, table: &str, timeout: Duration) -> Result<(), ConnectorError> {
+    let dir = tempfile::tempdir().map_err(|e| ConnectorError::Io(e.to_string()))?;
+    let limits = Limits { max_rows: 100, max_bytes: 16 << 20, timeout };
+    match export(src, policy, schema, table, None, limits, &dir.path().join("probe.parquet")).await {
+        Ok(_) => Ok(()),
+        // More rows than the probe reads: it is readable.
+        Err(ConnectorError::TooLarge(m)) if m.contains("rows") => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 /// Group (schema, table, column, type) rows into tables, using `kind` to mark cursors.
 pub(crate) fn group(rows: Vec<(String, String, String, String)>, kind: impl Fn(&str) -> Kind) -> Vec<SourceTable> {
     let mut out: Vec<SourceTable> = Vec::new();

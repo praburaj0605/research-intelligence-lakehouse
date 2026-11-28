@@ -172,9 +172,20 @@ async fn admins_connect_researchers_import_and_refresh_safely() {
     assert_eq!(files[0]["source"]["type"], "database", "{files}");
     assert_eq!(files[0]["source"]["table"], "public.students");
 
+    // EN-2.5: reconciliation compares counts with the source.
+    let reconcile = format!("/v1/tenants/{tid}/imports/{full_id}/reconcile");
+    let (st, r) = call(&e.s, "GET", &reconcile, Some(&researcher), None).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!((r["source_rows"].clone(), r["imported_rows"].clone(), r["matches"].clone()), (json!(3), json!(3), json!(true)), "{r}");
+    let name = r["columns"].as_array().unwrap().iter().find(|c| c["name"] == "name").unwrap();
+    assert_eq!((name["source_non_null"].clone(), name["imported_non_null"].clone()), (json!(2), json!(2)), "one name is null: {r}");
+
     // Full refresh replaces the data; the earlier version stays queryable by its pin.
     let mut c2 = PgConnection::connect(&src.url).await.unwrap();
     c2.execute("UPDATE students SET name = 'Ann' WHERE id = 1; INSERT INTO students (id, name) VALUES (4, 'Dee'), (5, 'Eve')").await.unwrap();
+    // Before the refresh the source has changed: reconciliation says so.
+    let (_, r) = call(&e.s, "GET", &reconcile, Some(&researcher), None).await;
+    assert_eq!((r["source_rows"].clone(), r["imported_rows"].clone(), r["matches"].clone()), (json!(5), json!(3), json!(false)), "{r}");
     let (st, _) = call(&e.s, "POST", &format!("/v1/tenants/{tid}/imports/{full_id}/run"), Some(&researcher), None).await;
     assert_eq!(st, StatusCode::ACCEPTED);
     work(&e).await;
@@ -188,6 +199,23 @@ async fn admins_connect_researchers_import_and_refresh_safely() {
         json!([["3", "Ana"]]),
         "pinned to version 1"
     );
+
+    let (_, r) = call(&e.s, "GET", &reconcile, Some(&researcher), None).await;
+    assert_eq!((r["source_rows"].clone(), r["imported_rows"].clone(), r["matches"].clone()), (json!(5), json!(5), json!(true)), "after the refresh: {r}");
+
+    // EN-2.5: a plan checks tables first (nothing is created), then imports them.
+    let plan = format!("/v1/tenants/{tid}/projects/{pid}/imports/plan");
+    let (st, dry) = call(&e.s, "POST", &plan, Some(&researcher), Some(json!({"connection_id": cid, "dry_run": true,
+        "tables": [{"schema": "public", "table": "visits"}, {"schema": "public", "table": "missing"}]}))).await;
+    assert_eq!(st, StatusCode::OK, "{dry}");
+    assert_eq!((dry[0]["ok"].clone(), dry[0]["import_id"].clone()), (json!(true), Value::Null), "{dry}");
+    assert_eq!(dry[1]["ok"], false);
+    assert!(dry[1]["error"].as_str().unwrap().len() > 5, "{dry}");
+    let (_, before) = call(&e.s, "GET", &imports, Some(&researcher), None).await;
+    assert_eq!(before.as_array().unwrap().len(), 1, "a dry run creates nothing");
+    let (_, made) = call(&e.s, "POST", &plan, Some(&researcher), Some(json!({"connection_id": cid, "tables": [{"schema": "public", "table": "students"}]}))).await;
+    assert_eq!(made[0]["ok"], false, "the same table cannot be imported twice into a project: {made}");
+    assert_eq!(call(&e.s, "POST", &plan, Some(&researcher), Some(json!({"connection_id": cid, "tables": []}))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 
     // Incremental import: only new rows are appended; nothing new is a no-op.
     let (st, inc) = call(&e.s, "POST", &imports, Some(&researcher),

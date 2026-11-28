@@ -129,7 +129,7 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-2.2 | Import Parquet and Delta Lake folders from object storage | P2 | M | DONE-V | EN-2.1 | TD-057: S3, Azure, GCS; Delta without deletion vectors / column mapping; cloud run pending (KI-043) |
 | EN-2.3 | Snowflake connector: map databases and schemas to projects, import tables | P2 | L | TODO | EN-1.5 | |
 | EN-2.4 | Databricks, BigQuery and Redshift importers | P3 | L | TODO | EN-2.2 | |
-| EN-2.5 | Migration assistant: plan, dry run, reconciliation report (row counts and checksums) | P2 | M | TODO | EN-2.1 | |
+| EN-2.5 | Migration assistant: plan, dry run, reconciliation report (row counts and checksums) | P2 | M | DONE-V | EN-2.1 | TD-058: per-column non-null counts instead of row checksums (types are converted on import) |
 
 ### I-3 · Cloud portability
 | ID | Item | Pri | Size | Status | Depends | Notes |

@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: migration assistant (TD-058; EN-2.5)
+- Plan many tables at once with a dry run, then import them all; reconcile an import's row and per-column counts with its source.
 ### Phase I: Parquet and Delta folders (TD-057; EN-2.2)
 - `s3_files`, `azure_files`, `gcs_files` connections; folders listed as `parquet.<folder>` / `delta.<folder>`; Hive partitions and Delta log replay (checkpoint plus commits) into one Parquet copy.
 ### Phase I: Vertex AI, AI admin screen, directories (TD-056; EN-4.2, EN-4.4, EN-5.5, EN-5.6)

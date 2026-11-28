@@ -203,6 +203,25 @@ pub(super) async fn export(
         .map_err(|_| ConnectorError::Source("Reading the table took longer than this deployment allows.".into()))?
 }
 
+/// EN-2.5: `COUNT_BIG(*)` and `COUNT_BIG(column)` for each column, in one query.
+pub(super) async fn counts(src: &Source, t: &Target, schema: &str, table: &str, cols: &[String]) -> Result<Vec<i64>, ConnectorError> {
+    let mut client = connect(src, t).await?;
+    let list = std::iter::once("COUNT_BIG(*)".to_string())
+        .chain(cols.iter().map(|c| format!("COUNT_BIG({})", quote(c, '[', ']'))))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!("SELECT {list} FROM {}.{}", quote(schema, '[', ']'), quote(table, '[', ']'));
+    let row = client
+        .simple_query(sql)
+        .await
+        .map_err(|e| ConnectorError::Source(format!("Could not count rows: {e}")))?
+        .into_row()
+        .await
+        .map_err(|e| ConnectorError::Source(format!("Could not count rows: {e}")))?
+        .ok_or_else(|| ConnectorError::Source("No result".into()))?;
+    (0..=cols.len()).map(|i| row.get::<i64, _>(i).ok_or_else(|| ConnectorError::Source("Missing count".into()))).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -517,6 +517,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** EN-2.5 migration assistant: check many tables at once, then import them. */
+        post: operations["plan_imports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/imports/{import_id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * EN-2.5 reconciliation report: row counts and non-null counts per column,
+         *     source against the imported table.
+         */
+        get: operations["reconcile_import"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ai/providers": {
         parameters: {
             query?: never;
@@ -1457,6 +1494,17 @@ export interface components {
             /** @description The caller may change the classification (tenant admins and data stewards). */
             can_classify: boolean;
         };
+        ColumnCheck: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Values that are not null, in the source (`None` when not counted there).
+             */
+            source_non_null?: number | null;
+            /** Format: int64 */
+            imported_non_null: number;
+            matches?: boolean | null;
+        };
         CompletedUpload: {
             file: components["schemas"]["DatasetFile"];
             job: components["schemas"]["Job"];
@@ -1869,6 +1917,19 @@ export interface components {
             group: string;
             role: string;
         };
+        ImportPlan: {
+            /** Format: uuid */
+            connection_id: string;
+            /** @description 1-50 tables (as listed by the connection), each imported whole. */
+            tables: components["schemas"]["PlannedTable"][];
+            /** @description Only check that each table can be read (its first rows); create nothing. */
+            dry_run?: boolean;
+            /**
+             * Format: int32
+             * @description Refresh schedule for the created imports, in hours; omit for on demand.
+             */
+            refresh_hours?: number | null;
+        };
         ImportStarted: {
             import: components["schemas"]["DataImport"];
             /** Format: uuid */
@@ -1927,6 +1988,22 @@ export interface components {
             invited_at: string;
             /** Format: date-time */
             expires_at: string;
+        };
+        PlanResult: {
+            schema: string;
+            table: string;
+            ok: boolean;
+            /** @description Why this table cannot be read or imported, in plain words. */
+            error?: string | null;
+            /**
+             * Format: uuid
+             * @description The created import (not on a dry run).
+             */
+            import_id?: string | null;
+        };
+        PlannedTable: {
+            schema: string;
+            table: string;
         };
         Project: {
             /** Format: uuid */
@@ -2100,6 +2177,26 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             finished_at: string | null;
+        };
+        Reconciliation: {
+            /**
+             * Format: int64
+             * @description Rows in the source now; `None` for catalogs and files (counted at copy time).
+             */
+            source_rows?: number | null;
+            /**
+             * Format: int64
+             * @description Rows in the project's table (its current version).
+             */
+            imported_rows: number;
+            /**
+             * Format: int64
+             * @description Rows the last run copied.
+             */
+            last_run_rows?: number | null;
+            columns: components["schemas"]["ColumnCheck"][];
+            /** @description True when every count that could be compared is equal. */
+            matches: boolean;
         };
         Report: {
             /** Format: uuid */
@@ -4176,6 +4273,134 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    plan_imports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Project id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPlan"];
+            };
+        };
+        responses: {
+            /** @description One result per table, in order; created imports start at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanResult"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reconcile_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Import id */
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts compared (audited `import.reconcile`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reconciliation"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing has been imported yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The source could not be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

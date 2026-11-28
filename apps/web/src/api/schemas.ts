@@ -627,6 +627,16 @@ export interface NewImport {
   cursor_column?: string;
   refresh_hours?: number | null;
 }
+export const PlanResult = z.object({ schema: z.string(), table: z.string(), ok: z.boolean(), error: z.string().nullable(), import_id: z.string().nullable() });
+export type PlanResult = z.infer<typeof PlanResult>;
+export const Reconciliation = z.object({
+  source_rows: z.number().nullable(),
+  imported_rows: z.number(),
+  last_run_rows: z.number().nullable(),
+  columns: z.array(z.object({ name: z.string(), source_non_null: z.number().nullable(), imported_non_null: z.number(), matches: z.boolean().nullable() })),
+  matches: z.boolean(),
+});
+export type Reconciliation = z.infer<typeof Reconciliation>;
 export const ImportStarted = z.object({ import: DataImport, job_id: z.string().uuid() });
 
 export const Features = z.object({ lakehouse: z.boolean(), copilot: z.boolean(), statistics: z.boolean() });

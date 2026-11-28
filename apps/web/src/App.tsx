@@ -47,7 +47,9 @@ export function App({
       {api ? (
         <Shell api={api} queryClient={qc} />
       ) : manager ? (
-        <OidcGate manager={manager}>{(s) => <Authed session={s} queryClient={qc} />}</OidcGate>
+        <OidcGate manager={manager} idpDomains={config.mode === "oidc" ? config.oidc.idpDomains : undefined}>
+          {(s) => <Authed session={s} queryClient={qc} />}
+        </OidcGate>
       ) : (
         <DevGate>{(s) => <Authed session={s} queryClient={qc} />}</DevGate>
       )}

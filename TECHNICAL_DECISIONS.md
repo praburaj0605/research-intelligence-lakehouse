@@ -361,6 +361,14 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-055: Organisations' identity providers through the Keycloak broker
+_2026-11-28_
+- **Decision.** The API keeps trusting one issuer: the deployment's Keycloak realm. Each organisation's provider (OIDC or SAML) is an identity provider inside that realm. The alternative, the API trusting many issuers, was rejected: it needs per-issuer keys, users keyed by issuer and subject, and guards against one organisation's issuer vouching for another's people. SAML (EN-5.3) needs a broker anyway.
+- **Routing by email domain (EN-5.2).** The web container's `RDL_OIDC_IDP_DOMAINS` (`uni.edu=uni-saml,...`) maps domains to Keycloak aliases. The sign-in page asks for the email and redirects with `kc_idp_hint` and `login_hint`. Sub-domains match their parent domain label by label, so `evil-uni.edu` never matches `uni.edu`. Only operators set the list, so an organisation cannot claim another's domain. The entrypoint accepts only letters, digits and `.,=_- `. Routing is a convenience, not a boundary: what a person can do still comes from the SSO role mapping (TD-033).
+- **Guides (EN-5.1, EN-5.3).** `docs/identity/README.md` covers Entra ID, Okta, Google Workspace, Auth0, Ping, Cognito, OneLogin and Keycloak, plus SAML for Shibboleth, ADFS, InCommon and eduGAIN. Each provider section explains how to get groups, MFA (`amr`) and verified email into the Keycloak token. Whole federations (eduGAIN) need a SAML proxy such as SATOSA; none ships here.
+- **Tested.** Domain parsing, matching and the redirect hints are unit-tested; the entrypoint refuses injection. The provider steps have not been run against real tenants (KI-042).
+Accepted.
+
 ## TD-054: AWS Bedrock and Azure OpenAI as model providers
 _2026-11-28_
 - **What.** Two more provider kinds, for the deployment default (`RDL_AI__*`) and for named providers a workspace can choose (TD-038): `bedrock` (region, model or inference-profile id) and `azure_openai` (endpoint, deployment, API version, default `2024-10-21`). Labels shown in traces and the UI: `bedrock:<model>`, `azure-openai:<deployment>`.

@@ -3,7 +3,8 @@ import { CALLBACK_PATH, type OidcConfig } from "./config";
 /** The slice of oidc-client-ts the app uses, so tests can supply a fake. */
 export interface SessionManager {
   getUser(): Promise<{ access_token: string; expired?: boolean; profile?: { email?: string; name?: string } } | null>;
-  signinRedirect(): Promise<void>;
+  /** `idpHint` picks the broker's identity provider (Keycloak `kc_idp_hint`); `loginHint` prefills the username. */
+  signinRedirect(hints?: { idpHint?: string; loginHint?: string }): Promise<void>;
   signinRedirectCallback(): Promise<{ access_token: string } | unknown>;
   signoutRedirect(): Promise<void>;
 }
@@ -13,7 +14,7 @@ export interface SessionManager {
  *  The library is loaded on first use, so it is not in the main bundle and
  *  never loads at all in dev-token mode (KI-014). */
 export function createSessionManager(cfg: OidcConfig): SessionManager {
-  let real: Promise<SessionManager> | null = null;
+  let real: Promise<import("oidc-client-ts").UserManager> | null = null;
   const load = () =>
     (real ??= import("oidc-client-ts").then(
       ({ UserManager, WebStorageStateStore }) =>
@@ -30,7 +31,11 @@ export function createSessionManager(cfg: OidcConfig): SessionManager {
     ));
   return {
     getUser: async () => (await load()).getUser(),
-    signinRedirect: async () => (await load()).signinRedirect(),
+    signinRedirect: async (hints) =>
+      (await load()).signinRedirect({
+        login_hint: hints?.loginHint,
+        extraQueryParams: hints?.idpHint ? { kc_idp_hint: hints.idpHint } : undefined,
+      }),
     signinRedirectCallback: async () => (await load()).signinRedirectCallback(),
     signoutRedirect: async () => (await load()).signoutRedirect(),
   };

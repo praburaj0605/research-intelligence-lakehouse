@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 6, 2026-11-28: identity provider routing (TD-055)
+| Check | How | Result |
+|---|---|---|
+| Domain list | parsing ignores malformed entries and lower-cases domains | pass |
+| Matching | exact and parent domains match; `evil-uni.edu` and `uni.edu.evil.org` do not | pass |
+| Sign-in page | email → `kc_idp_hint` + `login_hint`; unknown domain → hint only; "Sign in another way" → no hints | pass; 96 web tests |
+| Fault caught | suffix matching instead of label matching | fails its test |
+| Entrypoint | good list passed into `config.js`; quotes and `$(...)` refused | pass |
+| Real providers | sign-in through Entra, Okta, Google, SAML IdPs | not run (KI-042) |
+
 ## Session 6, 2026-11-28: Bedrock and Azure OpenAI (TD-054)
 | Check | How | Result |
 |---|---|---|

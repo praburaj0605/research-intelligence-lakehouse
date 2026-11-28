@@ -1,6 +1,9 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: identity providers (TD-055; EN-5.1, EN-5.2, EN-5.3)
+- Email-first sign-in: `RDL_OIDC_IDP_DOMAINS` routes people to their organisation's provider through Keycloak (`kc_idp_hint`).
+- `docs/identity/README.md`: setup for eight workforce providers and SAML (Shibboleth, ADFS, InCommon, eduGAIN).
 ### Phase I: AWS Bedrock and Azure OpenAI (TD-054; EN-4.1, EN-4.3)
 - `bedrock` (Converse API; API key or SigV4 with the AWS credential chain) and `azure_openai` (deployment URL; API key or Entra ID workload identity) providers, for the default and for named providers.
 ### Phase I: Azure and Google Cloud storage, workload identity (TD-053; EN-3.1, EN-3.2, EN-3.3)

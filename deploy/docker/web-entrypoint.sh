@@ -4,6 +4,8 @@
 #   RDL_OIDC_AUTHORITY    OIDC issuer URL (empty = development sign-in, refused by a production API)
 #   RDL_OIDC_CLIENT_ID    public client id
 #   RDL_OIDC_SCOPE        optional scopes
+#   RDL_OIDC_IDP_DOMAINS  optional `uni.edu=uni-saml,other.org=entra`: email domain → the
+#                         broker's identity provider alias (EN-5.2, TD-055)
 #   RDL_MAX_UPLOAD_BYTES  largest request body proxied to the API (default 100m per part)
 set -eu
 mkdir -p /tmp/rdl
@@ -17,12 +19,14 @@ json() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 for v in "${RDL_OIDC_AUTHORITY:-}" "${RDL_OIDC_CLIENT_ID:-}" "${RDL_OIDC_SCOPE:-}"; do
   case "$v" in *[[:cntrl:]]*) echo "control characters in OIDC settings" >&2; exit 1;; esac
 done
+case "${RDL_OIDC_IDP_DOMAINS:-}" in *[!A-Za-z0-9.,=_\ -]*) echo "invalid RDL_OIDC_IDP_DOMAINS (domain=alias,...)" >&2; exit 1;; esac
 cat > /tmp/rdl/config.js <<JS
 window.__RDL_CONFIG__ = {
   "VITE_API_BASE": "/api",
   "VITE_OIDC_AUTHORITY": "$(json "${RDL_OIDC_AUTHORITY:-}")",
   "VITE_OIDC_CLIENT_ID": "$(json "${RDL_OIDC_CLIENT_ID:-}")",
-  "VITE_OIDC_SCOPE": "$(json "${RDL_OIDC_SCOPE:-}")"
+  "VITE_OIDC_SCOPE": "$(json "${RDL_OIDC_SCOPE:-}")",
+  "VITE_OIDC_IDP_DOMAINS": "$(json "${RDL_OIDC_IDP_DOMAINS:-}")"
 };
 JS
 

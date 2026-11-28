@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, Button, Loading, TextField } from "../design-system/components";
-import { CALLBACK_PATH } from "./config";
+import { CALLBACK_PATH, idpFor } from "./config";
 import type { SessionManager } from "./oidc";
 
 export interface Session {
@@ -12,8 +12,24 @@ type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "signed-in";
 
 /** OIDC sign-in: handles the redirect callback, restores an existing session,
  *  or offers a sign-in button. */
-export function OidcGate({ manager, children }: { manager: SessionManager; children: (s: Session) => ReactNode }) {
+export function OidcGate({
+  manager,
+  idpDomains = {},
+  children,
+}: {
+  manager: SessionManager;
+  /** EN-5.2: when set, people enter their email and go to their organisation's sign-in. */
+  idpDomains?: Record<string, string>;
+  children: (s: Session) => ReactNode;
+}) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [email, setEmail] = useState("");
+  const routed = Object.keys(idpDomains).length > 0;
+  function continueWithEmail(e: FormEvent) {
+    e.preventDefault();
+    const loginHint = email.trim();
+    void manager.signinRedirect({ idpHint: idpFor(loginHint, idpDomains), loginHint });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -52,9 +68,29 @@ export function OidcGate({ manager, children }: { manager: SessionManager; child
             <h1>Research Intelligence Lakehouse</h1>
             <p className="muted">Sign in with your institution account to continue.</p>
             {state.kind === "error" && <Alert>{state.message}</Alert>}
-            <Button variant="primary" onClick={() => void manager.signinRedirect()}>
-              Sign in with your institution
-            </Button>
+            {routed ? (
+              <>
+                <form className="form" onSubmit={continueWithEmail} aria-label="Sign in">
+                  <TextField
+                    label="Institution email"
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    hint="We send you to your organisation's sign-in page."
+                  />
+                  <Button type="submit" variant="primary">
+                    Continue
+                  </Button>
+                </form>
+                <Button onClick={() => void manager.signinRedirect()}>Sign in another way</Button>
+              </>
+            ) : (
+              <Button variant="primary" onClick={() => void manager.signinRedirect()}>
+                Sign in with your institution
+              </Button>
+            )}
           </div>
         </main>
       );

@@ -167,8 +167,8 @@ async fn s3_backend_rustfs() {
         endpoint,
         region: std::env::var("RDL_TEST_S3_REGION").unwrap_or_else(|_| "us-east-1".into()),
         bucket: std::env::var("RDL_TEST_S3_BUCKET").unwrap_or_else(|_| "rdl-test".into()),
-        access_key: std::env::var("RDL_TEST_S3_ACCESS_KEY").unwrap(),
-        secret_key: std::env::var("RDL_TEST_S3_SECRET_KEY").unwrap(),
+        access_key: Some(std::env::var("RDL_TEST_S3_ACCESS_KEY").unwrap()),
+        secret_key: Some(std::env::var("RDL_TEST_S3_SECRET_KEY").unwrap()),
         allow_http: true,
     };
     suite(Storage::s3(&cfg).unwrap()).await;

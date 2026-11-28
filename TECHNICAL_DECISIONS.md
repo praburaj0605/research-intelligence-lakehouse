@@ -361,6 +361,22 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-054: AWS Bedrock and Azure OpenAI as model providers
+_2026-11-28_
+- **What.** Two more provider kinds, for the deployment default (`RDL_AI__*`) and for named providers a workspace can choose (TD-038): `bedrock` (region, model or inference-profile id) and `azure_openai` (endpoint, deployment, API version, default `2024-10-21`). Labels shown in traces and the UI: `bedrock:<model>`, `azure-openai:<deployment>`.
+- **Bedrock** uses the Converse API, so Claude, Llama, Mistral, Titan and other Bedrock models need no per-family code. It signs in with a Bedrock API key (bearer) or, with no key, SigV4 using the AWS credential chain (EKS IRSA, container or instance role, environment). Signing and credential discovery reuse object_store's AWS support, already in the build for storage, so no AWS SDK was added. The model id is sent as one percent-encoded path segment (ids contain `:` and ARNs `/`), and SigV4's double encoding for non-S3 services applies.
+- **Azure OpenAI** reuses the chat-completions adapter with Azure's deployment URL and either an `api-key` header or, with no key, an Entra ID token through Azure Workload Identity: the pod's federated token is exchanged at the Entra token endpoint (scope `https://cognitiveservices.azure.com/.default`) and cached until five minutes before it expires. The endpoint must be `https`; deployment and API version are checked so they cannot change the URL.
+- **Tested against stand-in servers**, not the real services: request paths, signature scope (`…/<region>/bedrock/aws4_request`), that the signed body hash matches the bytes sent, response parsing, error messages, the token exchange and its cache. A real call needs the institution's AWS or Azure account (KI-041).
+Accepted.
+
+## TD-053: Azure Blob Storage, Google Cloud Storage and workload identity
+_2026-11-28_
+- **What.** `RDL_STORAGE__BACKEND` is now `s3`, `azure` (Blob Storage or ADLS Gen2: `…__AZURE_ACCOUNT`, `…__AZURE_CONTAINER`) or `gcs` (`…__GCS_BUCKET`), through object_store's own Azure and GCP stores. Zones, keys, streaming, multipart and the write-once rule for immutable zones are unchanged: object_store maps a conditional create to `If-None-Match: *` on Azure and `ifGenerationMatch=0` on GCS. Production accepts any of the three; local and memory stay dev/test only.
+- **No static keys needed (EN-3.3).** With no key configured, each store uses the platform identity: EKS IRSA or instance roles for S3, Azure Workload Identity or managed identity, GKE Workload Identity or default credentials. Keys, when used, are mounted files (`…_ACCESS_KEY_FILE`, `…_SERVICE_ACCOUNT_KEY_FILE`) and redacted in logs. An S3 access key without its secret is refused at start-up, as is a malformed GCS key.
+- **Lake tables.** The lake picks its Iceberg storage from `RDL_LAKE__TABLE_ROOT`'s scheme: `s3://`, `abfss://` (ADLS) or `gs://`; anything else (`file://`, say) is refused at start-up. Credentials still come only from the catalog (vended per table, TD-019).
+- **Not yet run against the clouds.** Building each store and every configuration rule is unit-tested; real reads and writes on Azure and GCS, and vended ADLS/GCS credentials through Lakekeeper, are part of the reference deployments (EN-3.4), which need cloud accounts (KI-040).
+Accepted.
+
 ## TD-052: Copying tables in from another Iceberg catalog
 _2026-11-28_
 - **What.** An Iceberg REST catalog (Apache Polaris / Snowflake Open Catalog, Unity Catalog, Lakekeeper, Nessie and others that speak the REST spec over S3-compatible storage) is a fourth connection kind, `iceberg_rest`, with the same admin screens, imports, schedules, versions and audit as databases (TD-051). The connection has the catalog's host, port and URL path; the warehouse; an OAuth2 client id and secret (or, with no client id, a bearer token); and an optional OAuth2 scope (Polaris needs `PRINCIPAL_ROLE:…`). A table's current snapshot is copied in whole; each refresh is a new version. Namespaces are listed up to 200, tables up to 200, and "new rows only" is not offered for catalog tables.

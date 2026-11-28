@@ -21,9 +21,21 @@ The manifests do not create these:
 
   None of these roles may have `BYPASSRLS`. Migrations create the
   `rdl_policy` role themselves.
-- **S3-compatible object storage.** Create a bucket with versioning and
-  server-side encryption. A dedicated deployment needs its own bucket and its
-  own key.
+- **Object storage**: an S3-compatible bucket (AWS S3, RustFS, ...), an Azure
+  Blob Storage / ADLS Gen2 container, or a Google Cloud Storage bucket, with
+  versioning and server-side encryption. A dedicated deployment needs its own
+  bucket and its own key. Set the backend in the ConfigMap (TD-053):
+
+  | Backend | Settings | Credentials |
+  |---|---|---|
+  | `s3` | `RDL_STORAGE__S3_ENDPOINT`, `…__S3_REGION`, `…__S3_BUCKET` | `s3-access-key` and `s3-secret-key`, or neither to use the pod's identity (EKS IRSA: annotate the `rdl` service account with the role ARN) |
+  | `azure` | `RDL_STORAGE__AZURE_ACCOUNT`, `…__AZURE_CONTAINER` | `RDL_STORAGE__AZURE_ACCESS_KEY_FILE`, or unset to use Azure Workload Identity / managed identity (label the pods `azure.workload.identity/use: "true"` and annotate the service account with the client id) |
+  | `gcs` | `RDL_STORAGE__GCS_BUCKET` | `RDL_STORAGE__GCS_SERVICE_ACCOUNT_KEY_FILE` (key JSON), or unset to use GKE Workload Identity (annotate the service account with the Google service account) |
+
+  Remove the `RDL_STORAGE__S3_*_FILE` lines from the ConfigMap when you do not
+  use static S3 keys. The lake's tables live wherever the Lakekeeper warehouse
+  points; set `RDL_LAKE__TABLE_ROOT` to its root (`s3://…`, `abfss://…` or
+  `gs://…`) so the lake reads with the matching storage.
 - **The Lakekeeper REST catalog**, with a warehouse that points at the bucket.
 - **ClamAV** (`clamd`), reachable as `clamav:3310`, or at the address you
   set in `RDL_SCANNER__CLAMD_ADDR`.
@@ -49,7 +61,7 @@ The manifests do not create these:
   | `s3-secret-key` | object-storage secret key |
   | `lakekeeper-credential` | catalog OAuth2 `client_id:client_secret` |
   | `ai-api-key` | optional; only when a copilot provider is configured |
-  | `connector-key` | optional; 32 random bytes, base64 (`openssl rand -base64 32`), sealing database-connection passwords. To turn connectors on, set `RDL_CONNECTORS__ENABLED: "true"` and uncomment `RDL_CONNECTORS__SECRET_KEY_FILE` in the ConfigMap. Losing or changing this key makes stored connection passwords unreadable; admins then re-enter them. |
+  | `connector-key` | optional; 32 random bytes, base64 (`openssl rand -base64 32`), sealing database-connection passwords. To turn connectors on, set `RDL_CONNECTORS__ENABLED: "true"` and uncomment `RDL_CONNECTORS__SECRET_KEY_FILE` in the ConfigMap. Losing or changing this key makes stored connection passwords unreadable; admins then re-enter them. The backend NetworkPolicy allows ports 5432 and 443 only: add the ports of the databases or catalogs you import from (3306 MySQL, 1433 SQL Server, ...) to `rdl-backend-egress`. |
 
 Secrets are mounted as files and read through the `RDL_*_FILE` convention, so
 they never appear in the pod's environment. The production configuration
@@ -179,6 +191,25 @@ Logs (`kubectl logs`), the `/healthz` and `/readyz` endpoints and OpenTelemetry 
    RDL_AI_PROVIDERS__INHOUSE__BASE_URL=https://llm.example-university.edu/v1
    RDL_AI_PROVIDERS__INHOUSE__MODEL=llama-4-70b
    RDL_AI_PROVIDERS__INHOUSE__API_KEY_FILE=/run/secrets/rdl/inhouse-llm-key
+   ```
+
+   Cloud model services (TD-054) are configured the same way:
+
+   ```
+   # AWS Bedrock (Converse API): Claude, Llama, Mistral, Titan, ...
+   RDL_AI__PROVIDER=bedrock
+   RDL_AI__REGION=eu-central-1
+   RDL_AI__MODEL=eu.anthropic.claude-sonnet-4-5-20250929-v1:0
+   # either a Bedrock API key, or nothing: the pod's IAM role (EKS IRSA)
+   # RDL_AI__API_KEY_FILE=/run/secrets/rdl/ai-api-key
+
+   # Azure OpenAI: a deployment in your Azure resource
+   RDL_AI__PROVIDER=azure_openai
+   RDL_AI__ENDPOINT=https://my-resource.openai.azure.com
+   RDL_AI__DEPLOYMENT=research-gpt
+   # either an API key, or nothing: Entra ID through Azure Workload Identity
+   # (the pod needs the Cognitive Services OpenAI User role)
+   # RDL_AI__API_KEY_FILE=/run/secrets/rdl/ai-api-key
    ```
 
    A workspace admin then chooses it on the settings page. Allow the

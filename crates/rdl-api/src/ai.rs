@@ -248,7 +248,7 @@ pub struct AiProviderOption {
     /// The name a tenant's policy uses; null for the deployment default.
     #[schema(required = true)]
     pub name: Option<String>,
-    /// `anthropic:<model>` or `openai-compatible:<model>`.
+    /// `anthropic:<model>`, `openai-compatible:<model>`, `bedrock:<model>` or `azure-openai:<deployment>`.
     pub label: String,
 }
 

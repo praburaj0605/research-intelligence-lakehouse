@@ -24,7 +24,9 @@ pub enum LakeSettings {
         uri: String,
         /// Warehouse name in the catalog.
         warehouse: String,
-        /// Root of tenant prefixes in the warehouse bucket, e.g. `s3://rdl`.
+        /// Root of tenant prefixes in the warehouse, e.g. `s3://rdl`,
+        /// `abfss://rdl@account.dfs.core.windows.net` or `gs://rdl`. Its scheme
+        /// picks the storage the lake reads with (EN-3.1/3.2, TD-053); unset = S3.
         #[serde(default)]
         table_root: Option<String>,
         /// Bearer token or OAuth2 `client_id:secret` for the catalog.
@@ -116,13 +118,43 @@ impl LakeSettings {
                     }
                 }
                 let catalog = iceberg_catalog_rest::RestCatalogBuilder::default()
-                    .with_storage_factory(Arc::new(OpenDalStorageFactory::S3 {
-                        customized_credential_load: None,
-                    }))
+                    .with_storage_factory(Arc::new(storage_for(table_root.as_deref())?))
                     .load("rdl", props)
                     .await?;
                 Ok(Some(Lake::new(Arc::new(catalog), table_root.clone())))
             }
         }
+    }
+}
+
+/// The storage the lake uses for table files, from the table root's scheme.
+/// Credentials always come from the catalog (vended per table, TD-019).
+pub(crate) fn storage_for(table_root: Option<&str>) -> LakeResult<OpenDalStorageFactory> {
+    let scheme = table_root.and_then(|r| r.split_once("://")).map(|(s, _)| s);
+    Ok(match scheme {
+        None | Some("s3" | "s3a") => OpenDalStorageFactory::S3 { customized_credential_load: None },
+        Some("abfss" | "abfs" | "wasbs") => OpenDalStorageFactory::Azdls,
+        Some("gs") => OpenDalStorageFactory::Gcs,
+        Some(other) => {
+            return Err(LakeError::Config(format!(
+                "lake.table_root: unsupported storage scheme {other}:// (use s3://, abfss:// or gs://)"
+            )));
+        }
+    })
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+
+    #[test]
+    fn the_table_root_picks_the_storage() {
+        let kind = |r: Option<&str>| storage_for(r).map(|f| format!("{f:?}"));
+        assert!(kind(None).unwrap().starts_with("S3"));
+        assert!(kind(Some("s3://rdl")).unwrap().starts_with("S3"));
+        assert_eq!(kind(Some("abfss://rdl@acct.dfs.core.windows.net")).unwrap(), "Azdls");
+        assert_eq!(kind(Some("gs://rdl")).unwrap(), "Gcs");
+        assert!(storage_for(Some("file:///etc")).is_err());
+        assert!(storage_for(Some("hdfs://x")).is_err());
     }
 }

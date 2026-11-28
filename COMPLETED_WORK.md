@@ -1,6 +1,11 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: AWS Bedrock and Azure OpenAI (TD-054; EN-4.1, EN-4.3)
+- `bedrock` (Converse API; API key or SigV4 with the AWS credential chain) and `azure_openai` (deployment URL; API key or Entra ID workload identity) providers, for the default and for named providers.
+### Phase I: Azure and Google Cloud storage, workload identity (TD-053; EN-3.1, EN-3.2, EN-3.3)
+- `azure` and `gcs` storage backends; static keys optional on all three clouds (pod identity); lake storage chosen from the table root's scheme.
+- Kubernetes README: per-cloud settings and identity setup; NetworkPolicy note for database import ports.
 ### Phase I: tables from other Iceberg catalogs (TD-052; EN-2.1)
 - `iceberg_rest` connection kind (Polaris / Snowflake Open Catalog, Unity Catalog, Lakekeeper, Nessie): list namespaces and tables, copy a table's current snapshot in, refresh on a schedule as new versions.
 - Untrusted-catalog safeguards: policy-checked name resolution and IP gate on every catalog request, checked storage endpoints, vended credentials only, no local files.

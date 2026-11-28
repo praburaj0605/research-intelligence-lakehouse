@@ -115,17 +115,17 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 ### I-1 · Data connectors
 | ID | Item | Pri | Size | Status | Depends | Notes |
 |----|------|-----|------|--------|---------|-------|
-| EN-1.1 | Import from a relational database (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle): read-only connection, credentials in the secrets store, pick tables or views, snapshot imported as Iceberg tables with provenance | P1 | L | DONE | EN-1.5 | TD-051; Oracle through EN-1.4; MySQL/SQL Server CI pending (KI-038) |
-| EN-1.2 | Re-import on demand or on a schedule; each refresh is a new versioned snapshot so earlier analyses still reproduce | P1 | M | DONE | EN-1.1 | TD-051 |
-| EN-1.3 | Incremental import by key or timestamp; full change-data-capture is a stretch goal | P2 | M | DONE | EN-1.2 | TD-051: cursor by key or timestamp; CDC not done |
+| EN-1.1 | Import from a relational database (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle): read-only connection, credentials in the secrets store, pick tables or views, snapshot imported as Iceberg tables with provenance | P1 | L | DONE-V | EN-1.5 | TD-051; Oracle through EN-1.4; MySQL/SQL Server CI pending (KI-038) |
+| EN-1.2 | Re-import on demand or on a schedule; each refresh is a new versioned snapshot so earlier analyses still reproduce | P1 | M | DONE-V | EN-1.1 | TD-051 |
+| EN-1.3 | Incremental import by key or timestamp; full change-data-capture is a stretch goal | P2 | M | DONE-V | EN-1.2 | TD-051: cursor by key or timestamp; CDC not done |
 | EN-1.4 | On-premises connector agent for databases behind an institution's firewall | P2 | L | TODO | EN-1.1 | |
-| EN-1.5 | Connector safety: outbound allow-list, no connections to internal addresses, per-organisation limits, audit trail of every import | P1 | S | DONE | — | TD-051 |
+| EN-1.5 | Connector safety: outbound allow-list, no connections to internal addresses, per-organisation limits, audit trail of every import | P1 | S | DONE-V | — | TD-051 |
 | EN-1.6 | Bulk upload command-line tool (folders, resumable, scriptable) | P3 | S | TODO | — | |
 
 ### I-2 · Migrating from other lakehouses
 | ID | Item | Pri | Size | Status | Depends | Notes |
 |----|------|-----|------|--------|---------|-------|
-| EN-2.1 | Register existing Iceberg tables from S3-compatible storage or another Iceberg REST catalog (Snowflake Open Catalog/Polaris, Unity Catalog, Glue); zero-copy or copy-in | P1 | L | DONE | — | TD-052: REST catalogs over S3-compatible storage, copy-in; zero-copy not built (governance, TD-052); Glue needs SigV4 (not in iceberg-rust 0.11) |
+| EN-2.1 | Register existing Iceberg tables from S3-compatible storage or another Iceberg REST catalog (Snowflake Open Catalog/Polaris, Unity Catalog, Glue); zero-copy or copy-in | P1 | L | DONE-V | — | TD-052: REST catalogs over S3-compatible storage, copy-in; zero-copy not built (governance, TD-052); Glue needs SigV4 (not in iceberg-rust 0.11) |
 | EN-2.2 | Import Parquet and Delta Lake folders from object storage | P2 | M | TODO | EN-2.1 | |
 | EN-2.3 | Snowflake connector: map databases and schemas to projects, import tables | P2 | L | TODO | EN-1.5 | |
 | EN-2.4 | Databricks, BigQuery and Redshift importers | P3 | L | TODO | EN-2.2 | |
@@ -134,19 +134,19 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 ### I-3 · Cloud portability
 | ID | Item | Pri | Size | Status | Depends | Notes |
 |----|------|-----|------|--------|---------|-------|
-| EN-3.1 | Native Azure Blob Storage / ADLS Gen2 | P1 | M | TODO | — | |
-| EN-3.2 | Native Google Cloud Storage | P1 | M | TODO | — | |
-| EN-3.3 | Cloud workload identity for storage instead of static keys (AWS IRSA, Azure Workload Identity, GCP Workload Identity) | P2 | M | TODO | EN-3.1, EN-3.2 | |
-| EN-3.4 | Reference deployments, each smoke-tested: AWS (EKS, RDS, S3), Azure (AKS, Azure Database, Blob), GCP (GKE, Cloud SQL, GCS), on-premises (Kubernetes, RustFS) | P1 | L | TODO | EN-3.1, EN-3.2 | Needs cloud accounts and CI (KI-034) |
+| EN-3.1 | Native Azure Blob Storage / ADLS Gen2 | P1 | M | DONE-U | — | TD-053; cloud run pending (KI-040) |
+| EN-3.2 | Native Google Cloud Storage | P1 | M | DONE-U | — | TD-053; cloud run pending (KI-040) |
+| EN-3.3 | Cloud workload identity for storage instead of static keys (AWS IRSA, Azure Workload Identity, GCP Workload Identity) | P2 | M | DONE-U | EN-3.1, EN-3.2 | TD-053: storage uses the pod identity when no keys are set; cloud run pending (KI-040) |
+| EN-3.4 | Reference deployments, each smoke-tested: AWS (EKS, RDS, S3), Azure (AKS, Azure Database, Blob), GCP (GKE, Cloud SQL, GCS), on-premises (Kubernetes, RustFS) | P1 | L | BLOCKED | EN-3.1, EN-3.2 | Needs AWS, Azure and GCP accounts and CI (KI-034); storage side ready (TD-053) |
 | EN-3.5 | Cloud key management (AWS KMS, Azure Key Vault, GCP KMS) for secrets and encryption keys | P2 | M | TODO | EN-3.4 | |
 | EN-3.6 | Helm chart alongside the Kustomize overlays | P3 | S | TODO | — | |
 
 ### I-4 · AI model providers
 | ID | Item | Pri | Size | Status | Depends | Notes |
 |----|------|-----|------|--------|---------|-------|
-| EN-4.1 | AWS Bedrock (Claude, Llama, Mistral, Titan) | P1 | M | TODO | — | |
+| EN-4.1 | AWS Bedrock (Claude, Llama, Mistral, Titan) | P1 | M | DONE-U | — | TD-054: Converse API, API key or IAM role; real call pending (KI-041) |
 | EN-4.2 | Google Vertex AI (Gemini, Claude on Vertex) | P2 | M | TODO | — | |
-| EN-4.3 | Azure OpenAI: deployment-based addresses, key or Entra ID sign-in | P1 | S | TODO | — | |
+| EN-4.3 | Azure OpenAI: deployment-based addresses, key or Entra ID sign-in | P1 | S | DONE-U | — | TD-054: key or workload identity; real call pending (KI-041) |
 | EN-4.4 | Admin screen for AI providers: choose provider and model, test the connection, see usage | P2 | M | TODO | — | |
 | EN-4.5 | Local-model quick start (Ollama option in the local setup) for on-premises and offline use | P3 | S | TODO | — | |
 

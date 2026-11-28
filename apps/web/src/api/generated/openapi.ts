@@ -1291,7 +1291,7 @@ export interface components {
         AiProviderOption: {
             /** @description The name a tenant's policy uses; null for the deployment default. */
             name: string | null;
-            /** @description `anthropic:<model>` or `openai-compatible:<model>`. */
+            /** @description `anthropic:<model>`, `openai-compatible:<model>`, `bedrock:<model>` or `azure-openai:<deployment>`. */
             label: string;
         };
         AiRun: {

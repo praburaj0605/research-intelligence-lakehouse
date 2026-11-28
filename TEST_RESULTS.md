@@ -1,5 +1,22 @@
 # Test Results
 
+## Session 6, 2026-11-28: Bedrock and Azure OpenAI (TD-054)
+| Check | How | Result |
+|---|---|---|
+| Bedrock | stand-in server: model id as one encoded segment, SigV4 scope `eu-central-1/bedrock`, signed body hash equals the bytes sent, Converse request and response shape; API key sent as bearer with no SigV4; errors readable | pass |
+| Azure OpenAI | deployment URL with `api-version`, `api-key` header; Entra token exchange (client assertion from the token file, scope) cached across calls, used as bearer; Entra errors readable; endpoint must be https, deployment and version cannot change the URL | pass |
+| Settings | both kinds load as named providers from environment variables; key redacted | pass |
+| Faults caught | model id not encoded; signed as `s3`; token cache ignored | each fails its test |
+| Real services | a copilot run through Bedrock and Azure OpenAI | not run (KI-041) |
+
+## Session 6, 2026-11-28: Azure and Google Cloud storage (TD-053)
+| Check | How | Result |
+|---|---|---|
+| Settings | S3 without keys (platform identity), with both keys, an access key alone refused; Azure needs a container, builds with identity or key, key redacted; GCS needs a bucket, a malformed key refused, key redacted; production accepts s3/azure/gcs and refuses local/memory | pass |
+| Fault caught | allow an S3 access key without its secret | fails its test |
+| Lake storage | table root `s3://` / none → S3, `abfss://` → ADLS, `gs://` → GCS, `file://` and `hdfs://` refused | pass |
+| Real clouds | reads, writes, write-once and vended credentials on Azure and GCS | not run (KI-040, EN-3.4) |
+
 ## Session 6, 2026-11-28: Iceberg catalog import (TD-052)
 | Check | How | Result |
 |---|---|---|

@@ -6724,7 +6724,7 @@
           },
           "label": {
             "type": "string",
-            "description": "`anthropic:<model>` or `openai-compatible:<model>`."
+            "description": "`anthropic:<model>`, `openai-compatible:<model>`, `bedrock:<model>` or `azure-openai:<deployment>`."
           }
         }
       },

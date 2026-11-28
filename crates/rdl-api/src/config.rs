@@ -20,6 +20,10 @@ pub enum StorageBackend {
     Memory,
     Local,
     S3,
+    /// Azure Blob Storage / ADLS Gen2 (EN-3.1).
+    Azure,
+    /// Google Cloud Storage (EN-3.2).
+    Gcs,
 }
 
 #[derive(Clone, Deserialize)]
@@ -39,6 +43,18 @@ pub struct StorageSettings {
     pub s3_secret_key: Option<String>,
     #[serde(default)]
     pub s3_allow_http: bool,
+    #[serde(default)]
+    pub azure_account: Option<String>,
+    #[serde(default)]
+    pub azure_container: Option<String>,
+    /// Unset = workload or managed identity.
+    #[serde(default)]
+    pub azure_access_key: Option<String>,
+    #[serde(default)]
+    pub gcs_bucket: Option<String>,
+    /// Service account key JSON (`…_FILE`); unset = workload identity.
+    #[serde(default)]
+    pub gcs_service_account_key: Option<String>,
     /// Largest accepted upload (whole file).
     pub max_upload_bytes: u64,
 }
@@ -58,6 +74,11 @@ impl std::fmt::Debug for StorageSettings {
                 "s3_secret_key",
                 &self.s3_secret_key.as_ref().map(|_| "<redacted>"),
             )
+            .field("azure_account", &self.azure_account)
+            .field("azure_container", &self.azure_container)
+            .field("azure_access_key", &self.azure_access_key.as_ref().map(|_| "<redacted>"))
+            .field("gcs_bucket", &self.gcs_bucket)
+            .field("gcs_service_account_key", &self.gcs_service_account_key.as_ref().map(|_| "<redacted>"))
             .field("max_upload_bytes", &self.max_upload_bytes)
             .finish()
     }
@@ -74,11 +95,17 @@ impl StorageSettings {
             s3_access_key: None,
             s3_secret_key: None,
             s3_allow_http: false,
+            azure_account: None,
+            azure_container: None,
+            azure_access_key: None,
+            gcs_bucket: None,
+            gcs_service_account_key: None,
             max_upload_bytes: 2 * 1024 * 1024 * 1024,
         }
     }
 
     pub fn build(&self) -> anyhow::Result<rdl_storage::Storage> {
+        let req = |v: &Option<String>, n: &str| v.clone().ok_or_else(|| anyhow::anyhow!("storage.{n} required"));
         Ok(match self.backend {
             StorageBackend::Memory => rdl_storage::Storage::memory(),
             StorageBackend::Local => {
@@ -89,19 +116,27 @@ impl StorageSettings {
                 rdl_storage::Storage::local(std::path::Path::new(p))?
             }
             StorageBackend::S3 => {
-                let req = |v: &Option<String>, n: &str| {
-                    v.clone()
-                        .ok_or_else(|| anyhow::anyhow!("storage.{n} required"))
-                };
+                if self.s3_access_key.is_some() != self.s3_secret_key.is_some() {
+                    anyhow::bail!("storage.s3_access_key and s3_secret_key go together; leave both unset to use the platform identity");
+                }
                 rdl_storage::Storage::s3(&rdl_storage::S3Config {
                     endpoint: req(&self.s3_endpoint, "s3_endpoint")?,
                     region: self.s3_region.clone().unwrap_or_else(|| "us-east-1".into()),
                     bucket: req(&self.s3_bucket, "s3_bucket")?,
-                    access_key: req(&self.s3_access_key, "s3_access_key")?,
-                    secret_key: req(&self.s3_secret_key, "s3_secret_key")?,
+                    access_key: self.s3_access_key.clone(),
+                    secret_key: self.s3_secret_key.clone(),
                     allow_http: self.s3_allow_http,
                 })?
             }
+            StorageBackend::Azure => rdl_storage::Storage::azure(&rdl_storage::AzureConfig {
+                account: req(&self.azure_account, "azure_account")?,
+                container: req(&self.azure_container, "azure_container")?,
+                access_key: self.azure_access_key.clone(),
+            })?,
+            StorageBackend::Gcs => rdl_storage::Storage::gcs(&rdl_storage::GcsConfig {
+                bucket: req(&self.gcs_bucket, "gcs_bucket")?,
+                service_account_key: self.gcs_service_account_key.clone(),
+            })?,
         })
     }
 }
@@ -156,7 +191,7 @@ pub struct Settings {
     pub lake: rdl_lake::LakeSettings,
     /// Read-only SQL limits (US-6.3, TD-020).
     pub query: QuerySettings,
-    /// AI copilot model provider (M4). `RDL_AI__PROVIDER=disabled|anthropic|openai_compatible`.
+    /// AI copilot model provider (M4). `RDL_AI__PROVIDER=disabled|anthropic|openai_compatible|bedrock|azure_openai`.
     pub ai: rdl_ai::AiSettings,
     /// Other named providers a tenant may choose instead of `ai` (US-10.6),
     /// e.g. `RDL_AI_PROVIDERS__INHOUSE__PROVIDER=openai_compatible`.
@@ -577,8 +612,8 @@ impl Settings {
             }
         }
         if matches!(self.env, Environment::Staging | Environment::Production) {
-            if self.storage.backend != StorageBackend::S3 {
-                anyhow::bail!("storage.backend must be s3 outside dev/test");
+            if matches!(self.storage.backend, StorageBackend::Memory | StorageBackend::Local) {
+                anyhow::bail!("storage.backend must be s3, azure or gcs outside dev/test");
             }
             if self.storage.s3_allow_http {
                 anyhow::bail!("storage.s3_allow_http is not allowed outside dev/test");
@@ -739,6 +774,26 @@ mod tests {
         assert!(
             matches!(inhouse, rdl_ai::AiSettings::OpenaiCompatible { api_key: Some(k), .. } if k == "in-house-key")
         );
+        // EN-4.1 / EN-4.3 (TD-054): cloud model services as named providers.
+        let mut clouds = base.clone();
+        for (k, v) in [
+            ("RDL_AI_PROVIDERS__AWS__PROVIDER", "bedrock"),
+            ("RDL_AI_PROVIDERS__AWS__REGION", "eu-central-1"),
+            ("RDL_AI_PROVIDERS__AWS__MODEL", "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"),
+            ("RDL_AI_PROVIDERS__EU-AZURE__PROVIDER", "azure_openai"),
+            ("RDL_AI_PROVIDERS__EU-AZURE__ENDPOINT", "https://uni.openai.azure.com"),
+            ("RDL_AI_PROVIDERS__EU-AZURE__DEPLOYMENT", "research-gpt"),
+            ("RDL_AI_PROVIDERS__EU-AZURE__API_KEY", "az-key"),
+        ] {
+            clouds.push((k.into(), v.into()));
+        }
+        let s = Settings::load_from(clouds).unwrap();
+        assert!(matches!(&s.ai_providers["aws"], rdl_ai::AiSettings::Bedrock { region, api_key: None, .. } if region == "eu-central-1"));
+        assert_eq!(s.ai_providers["aws"].label().as_deref(), Some("bedrock:eu.anthropic.claude-sonnet-4-5-20250929-v1:0"));
+        assert!(matches!(&s.ai_providers["eu-azure"], rdl_ai::AiSettings::AzureOpenai { api_version, api_key: Some(k), .. } if api_version == "2024-10-21" && k == "az-key"));
+        assert!(!format!("{:?}", s.ai_providers["eu-azure"]).contains("az-key"), "key redacted");
+        assert!(s.ai_providers["eu-azure"].build().unwrap().is_some());
+
         let mut bad = base;
         bad.push(("RDL_AI_PROVIDERS__-X__PROVIDER".into(), "disabled".into()));
         assert!(Settings::load_from(bad).is_err());
@@ -833,6 +888,66 @@ mod tests {
         for env in [Environment::Staging, Environment::Production] {
             s.env = env;
             assert!(s.validate().is_err(), "{env:?}");
+        }
+    }
+
+    #[test]
+    fn cloud_storage_backends_build_from_settings() {
+        // EN-3.1 / EN-3.2 / EN-3.3 (TD-053): no network is used to build a store.
+        let mut st = StorageSettings::memory();
+        st.backend = StorageBackend::S3;
+        st.s3_endpoint = Some("https://s3.eu-west-1.amazonaws.com".into());
+        st.s3_bucket = Some("rdl".into());
+        st.build().expect("no keys: platform identity (IRSA)");
+        st.s3_access_key = Some("AKIA".into());
+        assert!(st.build().is_err(), "an access key without its secret");
+        st.s3_secret_key = Some("secret".into());
+        st.build().expect("static keys");
+
+        let mut az = StorageSettings::memory();
+        az.backend = StorageBackend::Azure;
+        az.azure_account = Some("rdlstore".into());
+        assert!(az.build().is_err(), "container required");
+        az.azure_container = Some("rdl".into());
+        az.build().expect("workload identity");
+        az.azure_access_key = Some("a2V5".into());
+        az.build().expect("account key");
+        assert!(!format!("{az:?}").contains("a2V5"), "key redacted");
+
+        let mut gcs = StorageSettings::memory();
+        gcs.backend = StorageBackend::Gcs;
+        assert!(gcs.build().is_err(), "bucket required");
+        gcs.gcs_bucket = Some("rdl".into());
+        gcs.gcs_service_account_key = Some("not json".into());
+        assert!(gcs.build().is_err(), "a malformed key is refused at start-up");
+        assert!(!format!("{gcs:?}").contains("not json"), "key redacted");
+    }
+
+    #[test]
+    fn production_accepts_each_cloud_backend() {
+        let prod = |backend| {
+            let mut s = base();
+            s.env = Environment::Production;
+            s.auth.mode = AuthMode::Oidc;
+            s.auth.hs256_secret = None;
+            s.auth.issuer = "https://idp.example.org/realms/rdl".into();
+            s.scanner.mode = ScannerMode::Clamd;
+            s.lake = rdl_lake::LakeSettings::Rest {
+                uri: "https://lakekeeper/catalog".into(),
+                warehouse: "rdl".into(),
+                table_root: None,
+                token: None,
+                credential: Some("client:secret".into()),
+                oauth2_server_uri: None,
+            };
+            s.storage.backend = backend;
+            s.validate()
+        };
+        for backend in [StorageBackend::S3, StorageBackend::Azure, StorageBackend::Gcs] {
+            prod(backend).unwrap_or_else(|e| panic!("{backend:?}: {e}"));
+        }
+        for backend in [StorageBackend::Local, StorageBackend::Memory] {
+            assert!(prod(backend).unwrap_err().to_string().contains("s3, azure or gcs"), "{backend:?}");
         }
     }
 

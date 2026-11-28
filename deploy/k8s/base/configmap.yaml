@@ -12,6 +12,7 @@ data:
   RDL_AUTH__ISSUER: https://idp.example.edu/realms/research
   RDL_AUTH__AUDIENCE: rdl-api
   RDL_AUTH__REQUIRE_MFA: "true"
+  # s3, azure or gcs (README: object storage). Unset static keys = pod identity.
   RDL_STORAGE__BACKEND: s3
   RDL_STORAGE__S3_ENDPOINT: https://s3.example.edu
   RDL_STORAGE__S3_REGION: us-east-1

@@ -20,6 +20,11 @@ tracing.workspace = true
 uuid.workspace = true
 sha2 = "0.11.1"
 hex = "0.4.3"
+# AWS SigV4 and the AWS credential chain for Bedrock (TD-054); already in the
+# build through rdl-storage.
+object_store = { version = "0.14.2", features = ["aws"] }
+http = "1"
+percent-encoding = "2"
 
 [dev-dependencies]
 rdl-db = { path = "../rdl-db", features = ["testing"] }

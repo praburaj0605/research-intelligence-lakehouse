@@ -10,7 +10,10 @@
 //! * SHA-256 and size are computed while writing; streaming writes enforce a
 //!   size limit.
 //!
-//! Backends: S3-compatible (RustFS in dev/CI/prod), local filesystem, memory.
+//! Backends: S3-compatible (RustFS, AWS S3), Azure Blob Storage / ADLS Gen2,
+//! Google Cloud Storage (EN-3.1, EN-3.2, TD-053), local filesystem, memory.
+//! Without static keys the cloud backends use the platform's identity
+//! (EKS IRSA, Azure workload/managed identity, GKE workload identity).
 
 use bytes::Bytes;
 use futures::{Stream, StreamExt, TryStreamExt};
@@ -222,10 +225,47 @@ pub struct S3Config {
     pub endpoint: String,
     pub region: String,
     pub bucket: String,
-    pub access_key: String,
-    pub secret_key: String,
+    /// Static keys; both `None` = the platform identity (e.g. EKS IRSA).
+    pub access_key: Option<String>,
+    pub secret_key: Option<String>,
     /// Plain HTTP; only for local development and CI.
     pub allow_http: bool,
+}
+
+/// Azure Blob Storage or ADLS Gen2 (hierarchical namespace) container.
+#[derive(Clone)]
+pub struct AzureConfig {
+    pub account: String,
+    pub container: String,
+    /// Account key; `None` = workload or managed identity.
+    pub access_key: Option<String>,
+}
+
+impl fmt::Debug for AzureConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AzureConfig")
+            .field("account", &self.account)
+            .field("container", &self.container)
+            .field("access_key", &self.access_key.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
+}
+
+/// Google Cloud Storage bucket.
+#[derive(Clone)]
+pub struct GcsConfig {
+    pub bucket: String,
+    /// Service account key JSON; `None` = workload identity / default credentials.
+    pub service_account_key: Option<String>,
+}
+
+impl fmt::Debug for GcsConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GcsConfig")
+            .field("bucket", &self.bucket)
+            .field("service_account_key", &self.service_account_key.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
 }
 
 impl fmt::Debug for S3Config {
@@ -265,12 +305,16 @@ impl Storage {
     }
 
     pub fn s3(c: &S3Config) -> StorageResult<Self> {
-        let s3 = AmazonS3Builder::new()
+        // `from_env` supplies the platform identity (web identity token, ECS or
+        // instance metadata) when no keys are configured.
+        let mut b = if c.access_key.is_some() { AmazonS3Builder::new() } else { AmazonS3Builder::from_env() };
+        if let (Some(k), Some(s)) = (&c.access_key, &c.secret_key) {
+            b = b.with_access_key_id(k).with_secret_access_key(s);
+        }
+        let s3 = b
             .with_endpoint(&c.endpoint)
             .with_region(&c.region)
             .with_bucket_name(&c.bucket)
-            .with_access_key_id(&c.access_key)
-            .with_secret_access_key(&c.secret_key)
             .with_allow_http(c.allow_http)
             // RustFS and most self-hosted S3 servers use path-style URLs.
             .with_virtual_hosted_style_request(false)
@@ -280,6 +324,34 @@ impl Storage {
         Ok(Self {
             store: Arc::new(s3),
         })
+    }
+
+    /// Azure Blob Storage / ADLS Gen2. Immutable zones use `If-None-Match: *`.
+    pub fn azure(c: &AzureConfig) -> StorageResult<Self> {
+        let mut b = if c.access_key.is_some() {
+            object_store::azure::MicrosoftAzureBuilder::new()
+        } else {
+            object_store::azure::MicrosoftAzureBuilder::from_env()
+        };
+        b = b.with_account(&c.account).with_container_name(&c.container);
+        if let Some(k) = &c.access_key {
+            b = b.with_access_key(k);
+        }
+        Ok(Self { store: Arc::new(b.build()?) })
+    }
+
+    /// Google Cloud Storage. Immutable zones use `ifGenerationMatch=0`.
+    pub fn gcs(c: &GcsConfig) -> StorageResult<Self> {
+        let mut b = if c.service_account_key.is_some() {
+            object_store::gcp::GoogleCloudStorageBuilder::new()
+        } else {
+            object_store::gcp::GoogleCloudStorageBuilder::from_env()
+        };
+        b = b.with_bucket_name(&c.bucket);
+        if let Some(k) = &c.service_account_key {
+            b = b.with_service_account_key(k);
+        }
+        Ok(Self { store: Arc::new(b.build()?) })
     }
 
     /// Write a whole object. Immutable zones refuse to overwrite.
@@ -565,8 +637,8 @@ mod tests {
             endpoint: "http://x".into(),
             region: "us-east-1".into(),
             bucket: "b".into(),
-            access_key: "AKIASECRET".into(),
-            secret_key: "supersecret".into(),
+            access_key: Some("AKIASECRET".into()),
+            secret_key: Some("supersecret".into()),
             allow_http: true,
         };
         let d = format!("{c:?}");

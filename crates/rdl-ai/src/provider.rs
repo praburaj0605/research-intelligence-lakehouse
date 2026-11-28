@@ -70,6 +70,40 @@ pub enum AiSettings {
         #[serde(default = "default_timeout")]
         timeout_secs: u64,
     },
+    /// AWS Bedrock through the Converse API (EN-4.1, TD-054): Claude, Llama,
+    /// Mistral, Titan and others with one request shape.
+    Bedrock {
+        /// e.g. `eu-central-1`.
+        region: String,
+        /// Model or inference profile id, e.g. `eu.anthropic.claude-sonnet-4-5-20250929-v1:0`.
+        model: String,
+        /// A Bedrock API key; unset = AWS credentials (IRSA, instance role, environment).
+        #[serde(default)]
+        api_key: Option<String>,
+        /// Override the regional endpoint (a VPC endpoint, say).
+        #[serde(default)]
+        endpoint: Option<String>,
+        #[serde(default = "default_timeout")]
+        timeout_secs: u64,
+    },
+    /// Azure OpenAI (EN-4.3, TD-054): a deployment of a model in an Azure resource.
+    AzureOpenai {
+        /// e.g. `https://my-resource.openai.azure.com`.
+        endpoint: String,
+        /// The deployment name chosen in Azure.
+        deployment: String,
+        #[serde(default = "azure_api_version")]
+        api_version: String,
+        /// An API key; unset = Entra ID through Azure Workload Identity.
+        #[serde(default)]
+        api_key: Option<String>,
+        #[serde(default = "default_timeout")]
+        timeout_secs: u64,
+    },
+}
+
+fn azure_api_version() -> String {
+    "2024-10-21".into()
 }
 
 fn anthropic_base() -> String {
@@ -102,6 +136,20 @@ impl std::fmt::Debug for AiSettings {
                 .field("model", model)
                 .field("api_key", &api_key.as_ref().map(|_| "<redacted>"))
                 .finish(),
+            Self::Bedrock { region, model, api_key, endpoint, .. } => f
+                .debug_struct("Bedrock")
+                .field("region", region)
+                .field("model", model)
+                .field("endpoint", endpoint)
+                .field("api_key", &api_key.as_ref().map(|_| "<redacted>"))
+                .finish(),
+            Self::AzureOpenai { endpoint, deployment, api_version, api_key, .. } => f
+                .debug_struct("AzureOpenai")
+                .field("endpoint", endpoint)
+                .field("deployment", deployment)
+                .field("api_version", api_version)
+                .field("api_key", &api_key.as_ref().map(|_| "<redacted>"))
+                .finish(),
         }
     }
 }
@@ -123,6 +171,8 @@ impl AiSettings {
             Self::Disabled => None,
             Self::Anthropic { model, .. } => Some(format!("anthropic:{model}")),
             Self::OpenaiCompatible { model, .. } => Some(format!("openai-compatible:{model}")),
+            Self::Bedrock { model, .. } => Some(format!("bedrock:{model}")),
+            Self::AzureOpenai { deployment, .. } => Some(format!("azure-openai:{deployment}")),
         }
     }
 
@@ -153,15 +203,55 @@ impl AiSettings {
                 timeout_secs,
             } => Some(Arc::new(OpenAiCompatible {
                 http: client(*timeout_secs)?,
-                api_key: api_key.clone(),
+                auth: match api_key {
+                    Some(k) => ChatAuth::Bearer(k.clone()),
+                    None => ChatAuth::None,
+                },
                 model: model.clone(),
-                base_url: base_url.trim_end_matches('/').to_string(),
+                url: format!("{}/v1/chat/completions", base_url.trim_end_matches('/')),
+                label: format!("openai-compatible:{model}"),
             })),
+            Self::Bedrock { region, model, api_key, endpoint, timeout_secs } => {
+                let endpoint = endpoint
+                    .clone()
+                    .unwrap_or_else(|| format!("https://bedrock-runtime.{region}.amazonaws.com"));
+                Some(Arc::new(crate::cloud::Bedrock::new(
+                    client(*timeout_secs)?,
+                    endpoint.trim_end_matches('/'),
+                    region,
+                    model,
+                    api_key.clone(),
+                )?))
+            }
+            Self::AzureOpenai { endpoint, deployment, api_version, api_key, timeout_secs } => {
+                let http = client(*timeout_secs)?;
+                let auth = match api_key {
+                    Some(k) => ChatAuth::AzureKey(k.clone()),
+                    None => ChatAuth::Entra(Arc::new(crate::cloud::Entra::from_env(http.clone())?)),
+                };
+                Some(Arc::new(OpenAiCompatible {
+                    http,
+                    auth,
+                    model: deployment.clone(),
+                    url: crate::cloud::azure_chat_url(endpoint, deployment, api_version)?,
+                    label: format!("azure-openai:{deployment}"),
+                }))
+            }
         })
     }
 }
 
-fn http_error(e: reqwest::Error) -> LlmError {
+/// How a chat-completions request signs in.
+pub(crate) enum ChatAuth {
+    None,
+    Bearer(String),
+    /// Azure OpenAI `api-key` header.
+    AzureKey(String),
+    /// Azure OpenAI with an Entra ID token (workload identity).
+    Entra(Arc<crate::cloud::Entra>),
+}
+
+pub(crate) fn http_error(e: reqwest::Error) -> LlmError {
     if e.is_timeout() {
         LlmError::Timeout
     } else {
@@ -223,16 +313,18 @@ impl LlmProvider for Anthropic {
     }
 }
 
-struct OpenAiCompatible {
-    http: reqwest::Client,
-    api_key: Option<String>,
-    model: String,
-    base_url: String,
+/// OpenAI chat completions: OpenAI-compatible servers and Azure OpenAI.
+pub(crate) struct OpenAiCompatible {
+    pub(crate) http: reqwest::Client,
+    pub(crate) auth: ChatAuth,
+    pub(crate) model: String,
+    pub(crate) url: String,
+    pub(crate) label: String,
 }
 
 impl LlmProvider for OpenAiCompatible {
     fn name(&self) -> String {
-        format!("openai-compatible:{}", self.model)
+        self.label.clone()
     }
 
     fn complete(&self, req: LlmRequest) -> LlmFuture<'_> {
@@ -246,13 +338,13 @@ impl LlmProvider for OpenAiCompatible {
                     { "role": "user", "content": req.user },
                 ],
             });
-            let mut r = self
-                .http
-                .post(format!("{}/v1/chat/completions", self.base_url))
-                .json(&body);
-            if let Some(k) = &self.api_key {
-                r = r.bearer_auth(k);
-            }
+            let mut r = self.http.post(&self.url).json(&body);
+            r = match &self.auth {
+                ChatAuth::None => r,
+                ChatAuth::Bearer(k) => r.bearer_auth(k),
+                ChatAuth::AzureKey(k) => r.header("api-key", k),
+                ChatAuth::Entra(e) => r.bearer_auth(e.token().await?),
+            };
             let res = r.send().await.map_err(http_error)?;
             let status = res.status();
             let v: serde_json::Value = res.json().await.map_err(http_error)?;

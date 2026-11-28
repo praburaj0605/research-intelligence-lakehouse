@@ -1,6 +1,7 @@
 //! AI copilot (M4; doc 03). AI proposes and interprets; deterministic tools
 //! execute; validators check; the researcher approves.
 
+mod cloud;
 pub mod copilot;
 pub mod policy;
 pub mod provider;

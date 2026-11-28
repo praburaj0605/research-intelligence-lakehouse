@@ -181,9 +181,32 @@ pub(crate) fn checked_storage_props(
         let host = url
             .host_str()
             .ok_or_else(|| "The catalog gave an invalid storage endpoint.".to_string())?;
-        policy
-            .check_blocking(host, url.port_or_known_default().unwrap_or(443), plaintext)
+        let port = url.port_or_known_default().unwrap_or(443);
+        let addrs = policy
+            .check_blocking(host, port, plaintext)
             .map_err(|e| format!("Storage endpoint refused: {e}"))?;
+        // KI-039(a): the storage client resolves the name again by itself. Over
+        // plain http, send it to the address just checked, so a changed DNS
+        // answer cannot move the request. Over https a changed answer fails the
+        // certificate check (the client verifies the catalog's host name)
+        // before any request is sent.
+        if plaintext && host.parse::<std::net::IpAddr>().is_err() && !host.starts_with('[') {
+            let ip = addrs[0].ip();
+            let mut pinned = url.clone();
+            pinned
+                .set_ip_host(ip)
+                .map_err(|()| "The catalog gave an invalid storage endpoint.".to_string())?;
+            let pinned = pinned.as_str().trim_end_matches('/').to_string();
+            let keep_slash = endpoint.ends_with('/');
+            props.insert(
+                S3_ENDPOINT.into(),
+                if keep_slash {
+                    format!("{pinned}/")
+                } else {
+                    pinned
+                },
+            );
+        }
     }
     for k in [
         S3_ASSUME_ROLE_ARN,
@@ -446,5 +469,22 @@ mod tests {
             ..Policy::default()
         };
         assert!(checked_storage_props(&lan, props("http://10.0.0.5:9000")).is_ok());
+
+        // KI-039(a): a plain-http name is sent to the address that was checked;
+        // https keeps the name (its certificate is checked against it).
+        let local = Policy {
+            allowed_networks: vec![Network::parse("127.0.0.0/8").unwrap()],
+            allow_plaintext: true,
+            ..Policy::default()
+        };
+        let pinned = checked_storage_props(&local, props("http://localhost:9000")).unwrap();
+        assert_eq!(pinned[S3_ENDPOINT], "http://127.0.0.1:9000");
+        let pinned = checked_storage_props(&local, props("http://localhost")).unwrap();
+        assert_eq!(
+            pinned[S3_ENDPOINT], "http://127.0.0.1",
+            "port 80 stays the default"
+        );
+        let named = checked_storage_props(&strict, props("https://8.8.8.8")).unwrap();
+        assert_eq!(named[S3_ENDPOINT], "https://8.8.8.8");
     }
 }

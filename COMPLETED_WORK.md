@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Threat model v2 and readiness review
+- `docs/security/threat-model.md` covers Phase I: boundaries B9–B12, adversaries A8–A9, threats T27–T40, residual risks and pentest priorities 8–9. PRODUCTION_READINESS brought up to date. KI-039 (a) fixed: plain-http catalog storage endpoints are pinned to the checked address.
 ### Phase I: Databricks, BigQuery and Redshift (TD-065; EN-2.4)
 - `redshift`, `databricks` and `bigquery` connections with the same imports, schedules, increments and reconciliation; BigQuery queries capped by bytes billed. Guide in `docs/connectors/README.md`.
 ### Phase I: on-premises connector agent (TD-064; EN-1.4)

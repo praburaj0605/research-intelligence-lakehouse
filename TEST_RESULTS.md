@@ -1,5 +1,11 @@
 # Test Results
 
+## Session 6, 2026-11-28: KI-039 (a)
+| Check | How | Result |
+|---|---|---|
+| Storage endpoint pinning | `storage_props_are_checked_and_stripped`: `http://localhost:9000` becomes `http://127.0.0.1:9000`; https keeps the name; refused endpoints unchanged | pass |
+| Fault caught | pinning switched off | the test fails |
+
 ## Session 6, 2026-11-28: Databricks, BigQuery, Redshift (TD-065)
 | Check | How | Result |
 |---|---|---|

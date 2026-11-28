@@ -361,6 +361,13 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-056: Vertex AI, the AI provider admin screen, directories and group handling
+_2026-11-28_
+- **Vertex AI (EN-4.2).** Provider kind `vertex` (project, location, model; optional endpoint). Gemini models use `generateContent` with a JSON response type; `claude-…` models use Anthropic's Messages format through `rawPredict` (`anthropic_version: vertex-2023-10-16`). Tokens come from the Google credential chain (GKE workload identity, a service account key, the metadata server) through object_store's GCP support, which is already in the build; no Google SDK was added. Project, location and model are checked so they cannot change the URL. Tested against a stand-in server (KI-041).
+- **Admin screen (EN-4.4).** On Workspace settings, the AI card now tests the chosen provider (`POST /v1/tenants/{id}/ai/providers/test`: one tiny prompt with no workspace data; audited `ai.provider_test`; never shows keys) and shows the last 30 days' use per provider and model (`GET /v1/tenants/{id}/ai/usage`: questions, failures, model calls, tokens in and out, average reply time, from the existing run trace). Both need `tenant.manage_settings`. Runs in projects the admin cannot see are not counted. Choosing the provider was already there (TD-038). Changing a provider's model stays a deployment setting, because keys stay deployment secrets.
+- **LDAP / Active Directory (EN-5.5)** and **provider group handling (EN-5.6)** are Keycloak and provider configuration, documented in `docs/identity/README.md`: read-only LDAPS federation with periodic sync; Entra *groups assigned to the application* to avoid the 200-group overage; Okta group filters; for Google Workspace, roles per person or Keycloak groups until SCIM (EN-5.4). The platform does not call Microsoft Graph or the Google Directory API.
+Accepted.
+
 ## TD-055: Organisations' identity providers through the Keycloak broker
 _2026-11-28_
 - **Decision.** The API keeps trusting one issuer: the deployment's Keycloak realm. Each organisation's provider (OIDC or SAML) is an identity provider inside that realm. The alternative, the API trusting many issuers, was rejected: it needs per-issuer keys, users keyed by issuer and subject, and guards against one organisation's issuer vouching for another's people. SAML (EN-5.3) needs a broker anyway.

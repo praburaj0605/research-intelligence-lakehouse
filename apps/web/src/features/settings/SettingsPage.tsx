@@ -76,6 +76,8 @@ function AiSection({ initial }: { initial: AiPolicy }) {
   const [limit, setLimit] = useState(initial.runs_per_day?.toString() ?? "");
   const save = useMutation({ mutationFn: () => api.setAiPolicy(tenantId, { ...p, runs_per_day: optNumber(limit) }) });
   const providers = useQuery({ queryKey: ["ai-providers"], queryFn: () => api.listAiProviders() });
+  const test = useMutation({ mutationFn: () => api.testAiProvider(tenantId, p.provider ?? null) });
+  const chosen = providers.data?.find((o) => o.name === (p.provider ?? null));
   return (
     <Card title="AI copilot">
       <form className="form" aria-label="AI copilot settings" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate())}>
@@ -90,6 +92,24 @@ function AiSection({ initial }: { initial: AiPolicy }) {
             ))}
           </SelectField>
         )}
+        {chosen && (
+          <div className="stack">
+            <div>
+              <Button onClick={() => test.mutate()} disabled={test.isPending}>
+                Test {chosen.label}
+              </Button>
+            </div>
+            {test.isPending && <Loading label="Asking the model…" />}
+            {test.data && (
+              <p role="status">
+                {test.data.ok
+                  ? `It answered in ${(test.data.latency_ms / 1000).toFixed(1)} s (${test.data.model ?? test.data.label}).`
+                  : `It did not answer: ${test.data.error}`}
+              </p>
+            )}
+            {test.isError && <Alert>{message(test.error, "Could not run the test.")}</Alert>}
+          </div>
+        )}
         <TextField label="Questions per day (blank = no limit)" type="number" min={1} value={limit} onChange={(e) => setLimit(e.target.value)} />
         <div>
           <Button type="submit" variant="primary" disabled={save.isPending}>
@@ -99,7 +119,60 @@ function AiSection({ initial }: { initial: AiPolicy }) {
         <Saved when={save.isSuccess} />
         {save.isError && <Alert>{message(save.error, "Could not save. Try again.")}</Alert>}
       </form>
+      <AiUsageTable />
     </Card>
+  );
+}
+
+const count = (n: number) => n.toLocaleString("en");
+
+/** EN-4.4: what the copilot used in the last 30 days. */
+function AiUsageTable() {
+  const api = useApi();
+  const { tenantId } = useTenant();
+  const usage = useQuery({ queryKey: ["ai-usage", tenantId], queryFn: () => api.aiUsage(tenantId, 30) });
+  return (
+    <section aria-label="AI use in the last 30 days" className="stack">
+      <h3>Use in the last 30 days</h3>
+      {usage.isPending ? (
+        <Loading label="Loading use…" />
+      ) : usage.isError ? (
+        <Alert>{message(usage.error, "Could not load use.")}</Alert>
+      ) : usage.data.length === 0 ? (
+        <p className="meta">No questions asked yet.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Provider</th>
+                <th scope="col">Model</th>
+                <th scope="col">Questions</th>
+                <th scope="col">Failed</th>
+                <th scope="col">Model calls</th>
+                <th scope="col">Tokens in / out</th>
+                <th scope="col">Average reply</th>
+              </tr>
+            </thead>
+            <tbody>
+              {usage.data.map((u) => (
+                <tr key={`${u.provider ?? ""}|${u.model ?? ""}`}>
+                  <td>{u.provider ?? "Deployment default"}</td>
+                  <td>{u.model ?? "—"}</td>
+                  <td>{count(u.runs)}</td>
+                  <td>{count(u.failed_runs)}</td>
+                  <td>{count(u.calls)}</td>
+                  <td>
+                    {count(u.input_tokens)} / {count(u.output_tokens)}
+                  </td>
+                  <td>{u.calls ? `${(u.avg_latency_ms / 1000).toFixed(1)} s` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

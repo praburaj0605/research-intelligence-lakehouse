@@ -533,6 +533,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/ai/providers/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** EN-4.4: one tiny request (no workspace data) to check that a provider answers. */
+        post: operations["test_ai_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ai_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/ai/policy": {
         parameters: {
             query?: never;
@@ -1352,6 +1385,28 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /**
+         * @description Copilot use for one provider and model (EN-4.4). Runs in projects the
+         *     reader cannot see are not counted.
+         */
+        AiUsage: {
+            /** @description The workspace's named provider at the time; `None` = the deployment default. */
+            provider?: string | null;
+            /** @description As the model service reported it; `None` for runs that never reached a model. */
+            model?: string | null;
+            /** Format: int64 */
+            runs: number;
+            /** Format: int64 */
+            failed_runs: number;
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: int64 */
+            avg_latency_ms: number;
+        };
         ApproveRequest: {
             /** @description Edited SQL to run instead of the proposal (validated again). */
             sql?: string | null;
@@ -1949,6 +2004,17 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        ProviderTest: {
+            ok: boolean;
+            /** @description `kind:model` of the provider that was called. */
+            label?: string | null;
+            /** @description The model the service reported. */
+            model?: string | null;
+            /** Format: int64 */
+            latency_ms: number;
+            /** @description Why it failed, in plain words (no keys). */
+            error?: string | null;
+        };
         QueryColumn: {
             name: string;
             data_type: string;
@@ -2301,6 +2367,10 @@ export interface components {
         };
         TenantWithRole: components["schemas"]["Tenant"] & {
             role: string;
+        };
+        TestProvider: {
+            /** @description A named provider; omit for the deployment default. */
+            provider?: string | null;
         };
         UpdateReport: {
             title: string;
@@ -4134,6 +4204,99 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_ai_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestProvider"];
+            };
+        };
+        responses: {
+            /** @description Result of the call (audited `ai.provider_test`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderTest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ai_usage: {
+        parameters: {
+            query?: {
+                /** @description Days back from now (1-366, default 30). */
+                days?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs, model calls and tokens per provider and model */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsage"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

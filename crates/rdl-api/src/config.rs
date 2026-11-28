@@ -191,7 +191,7 @@ pub struct Settings {
     pub lake: rdl_lake::LakeSettings,
     /// Read-only SQL limits (US-6.3, TD-020).
     pub query: QuerySettings,
-    /// AI copilot model provider (M4). `RDL_AI__PROVIDER=disabled|anthropic|openai_compatible|bedrock|azure_openai`.
+    /// AI copilot model provider (M4). `RDL_AI__PROVIDER=disabled|anthropic|openai_compatible|bedrock|azure_openai|vertex`.
     pub ai: rdl_ai::AiSettings,
     /// Other named providers a tenant may choose instead of `ai` (US-10.6),
     /// e.g. `RDL_AI_PROVIDERS__INHOUSE__PROVIDER=openai_compatible`.
@@ -784,6 +784,11 @@ mod tests {
             ("RDL_AI_PROVIDERS__EU-AZURE__ENDPOINT", "https://uni.openai.azure.com"),
             ("RDL_AI_PROVIDERS__EU-AZURE__DEPLOYMENT", "research-gpt"),
             ("RDL_AI_PROVIDERS__EU-AZURE__API_KEY", "az-key"),
+            ("RDL_AI_PROVIDERS__GCP__PROVIDER", "vertex"),
+            ("RDL_AI_PROVIDERS__GCP__PROJECT", "uni-research"),
+            ("RDL_AI_PROVIDERS__GCP__LOCATION", "europe-west4"),
+            ("RDL_AI_PROVIDERS__GCP__MODEL", "gemini-2.5-pro"),
+            ("RDL_AI_PROVIDERS__GCP__TIMEOUT_SECS", "60"),
         ] {
             clouds.push((k.into(), v.into()));
         }
@@ -793,6 +798,8 @@ mod tests {
         assert!(matches!(&s.ai_providers["eu-azure"], rdl_ai::AiSettings::AzureOpenai { api_version, api_key: Some(k), .. } if api_version == "2024-10-21" && k == "az-key"));
         assert!(!format!("{:?}", s.ai_providers["eu-azure"]).contains("az-key"), "key redacted");
         assert!(s.ai_providers["eu-azure"].build().unwrap().is_some());
+        assert_eq!(s.ai_providers["gcp"].label().as_deref(), Some("vertex:gemini-2.5-pro"));
+        assert!(matches!(&s.ai_providers["gcp"], rdl_ai::AiSettings::Vertex { vertex, timeout_secs: 60 } if vertex.project == "uni-research" && vertex.location == "europe-west4"));
 
         let mut bad = base;
         bad.push(("RDL_AI_PROVIDERS__-X__PROVIDER".into(), "disabled".into()));

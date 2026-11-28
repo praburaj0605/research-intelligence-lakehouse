@@ -129,6 +129,119 @@ impl LlmProvider for Bedrock {
     }
 }
 
+/// Google Vertex AI (EN-4.2, TD-056). Gemini models use `generateContent`;
+/// Claude models (`claude-…`) use Anthropic's Messages format via `rawPredict`.
+/// Tokens come from the Google credential chain (GKE workload identity,
+/// a service account key, or the metadata server).
+pub(crate) struct Vertex {
+    http: reqwest::Client,
+    url: String,
+    anthropic: bool,
+    model: String,
+    auth: VertexAuth,
+}
+
+enum VertexAuth {
+    Google(object_store::gcp::GcpCredentialProvider),
+    #[cfg(test)]
+    Static(String),
+}
+
+impl Vertex {
+    pub(crate) fn new(http: reqwest::Client, v: &crate::provider::VertexSettings) -> Result<Self, LlmError> {
+        let gcs = object_store::gcp::GoogleCloudStorageBuilder::from_env()
+            .with_bucket_name("rdl-credentials-only")
+            .build()
+            .map_err(|e| LlmError::Provider(format!("Google credentials: {e}")))?;
+        let mut me = Self::with_auth(http, v, VertexAuth::Google(gcs.credentials().clone()))?;
+        me.model = v.model.clone();
+        Ok(me)
+    }
+
+    fn with_auth(http: reqwest::Client, v: &crate::provider::VertexSettings, auth: VertexAuth) -> Result<Self, LlmError> {
+        let ok = |s: &str| !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b));
+        if !ok(&v.project) || !ok(&v.location) || !ok(&v.model) {
+            return Err(LlmError::Provider("vertex: invalid project, location or model".into()));
+        }
+        let host = match &v.endpoint {
+            Some(e) => e.trim_end_matches('/').to_string(),
+            None if v.location == "global" => "https://aiplatform.googleapis.com".into(),
+            None => format!("https://{}-aiplatform.googleapis.com", v.location),
+        };
+        let anthropic = v.model.starts_with("claude");
+        let (publisher, method) = if anthropic { ("anthropic", "rawPredict") } else { ("google", "generateContent") };
+        Ok(Self {
+            http,
+            url: format!(
+                "{host}/v1/projects/{}/locations/{}/publishers/{publisher}/models/{}:{method}",
+                v.project, v.location, v.model
+            ),
+            anthropic,
+            model: v.model.clone(),
+            auth,
+        })
+    }
+
+    async fn token(&self) -> Result<String, LlmError> {
+        match &self.auth {
+            VertexAuth::Google(p) => Ok(p
+                .get_credential()
+                .await
+                .map_err(|e| LlmError::Provider(format!("Google credentials: {e}")))?
+                .bearer
+                .clone()),
+            #[cfg(test)]
+            VertexAuth::Static(t) => Ok(t.clone()),
+        }
+    }
+}
+
+impl LlmProvider for Vertex {
+    fn name(&self) -> String {
+        format!("vertex:{}", self.model)
+    }
+
+    fn complete(&self, req: LlmRequest) -> LlmFuture<'_> {
+        Box::pin(async move {
+            let body = if self.anthropic {
+                serde_json::json!({
+                    "anthropic_version": "vertex-2023-10-16",
+                    "max_tokens": req.max_tokens,
+                    "system": req.system,
+                    "messages": [{ "role": "user", "content": req.user }],
+                })
+            } else {
+                serde_json::json!({
+                    "systemInstruction": { "parts": [{ "text": req.system }] },
+                    "contents": [{ "role": "user", "parts": [{ "text": req.user }] }],
+                    "generationConfig": { "maxOutputTokens": req.max_tokens, "responseMimeType": "application/json" },
+                })
+            };
+            let res = self.http.post(&self.url).bearer_auth(self.token().await?).json(&body).send().await.map_err(http_error)?;
+            let status = res.status();
+            let v: serde_json::Value = res.json().await.map_err(http_error)?;
+            if !status.is_success() {
+                let msg = v["error"]["message"].as_str().unwrap_or("request failed");
+                return Err(LlmError::Provider(format!("{status}: {msg}")));
+            }
+            let join = |parts: &serde_json::Value| {
+                parts.as_array().map(|c| c.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("")).unwrap_or_default()
+            };
+            let (text, input, output) = if self.anthropic {
+                (join(&v["content"]), &v["usage"]["input_tokens"], &v["usage"]["output_tokens"])
+            } else {
+                (join(&v["candidates"][0]["content"]["parts"]), &v["usageMetadata"]["promptTokenCount"], &v["usageMetadata"]["candidatesTokenCount"])
+            };
+            Ok(LlmResponse {
+                text,
+                model: self.model.clone(),
+                input_tokens: input.as_u64().unwrap_or(0) as u32,
+                output_tokens: output.as_u64().unwrap_or(0) as u32,
+            })
+        })
+    }
+}
+
 /// `{endpoint}/openai/deployments/{deployment}/chat/completions?api-version=…`.
 pub(crate) fn azure_chat_url(endpoint: &str, deployment: &str, api_version: &str) -> Result<String, LlmError> {
     let bad = |f: &str| Err(LlmError::Provider(format!("azure_openai: invalid {f}")));
@@ -391,5 +504,45 @@ mod tests {
             assert!(azure_chat_url("https://r.openai.azure.com", bad, "2024-10-21").is_err(), "{bad:?}");
         }
         assert!(azure_chat_url("https://r.openai.azure.com", "d", "2024-10-21&x=1").is_err());
+    }
+
+    fn vertex(url: &str, model: &str) -> Vertex {
+        let v = crate::provider::VertexSettings { project: "uni-research".into(), location: "europe-west4".into(), model: model.into(), endpoint: Some(url.into()) };
+        Vertex::with_auth(reqwest::Client::new(), &v, VertexAuth::Static("g-token".into())).unwrap()
+    }
+
+    #[tokio::test]
+    async fn vertex_gemini_and_claude() {
+        let gemini = serde_json::json!({ "candidates": [{ "content": { "parts": [{ "text": "{}" }] } }], "usageMetadata": { "promptTokenCount": 7, "candidatesTokenCount": 2 } });
+        let (url, seen) = server(gemini, 200).await;
+        let r = vertex(&url, "gemini-2.5-pro").complete(req()).await.unwrap();
+        assert_eq!((r.text.as_str(), r.input_tokens, r.output_tokens), ("{}", 7, 2));
+        let (path, h, body) = seen.lock().unwrap()[0].clone();
+        assert_eq!(path, "/v1/projects/uni-research/locations/europe-west4/publishers/google/models/gemini-2.5-pro:generateContent");
+        assert_eq!(h["authorization"], "Bearer g-token");
+        let b: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(b["systemInstruction"]["parts"][0]["text"], "be brief");
+        assert_eq!(b["generationConfig"]["maxOutputTokens"], 64);
+
+        let claude = serde_json::json!({ "content": [{ "type": "text", "text": "ok" }], "usage": { "input_tokens": 9, "output_tokens": 1 } });
+        let (url, seen) = server(claude, 200).await;
+        let r = vertex(&url, "claude-sonnet-4-5@20250929").complete(req()).await.unwrap();
+        assert_eq!((r.text.as_str(), r.input_tokens), ("ok", 9));
+        let (path, _, body) = seen.lock().unwrap()[0].clone();
+        assert_eq!(path, "/v1/projects/uni-research/locations/europe-west4/publishers/anthropic/models/claude-sonnet-4-5@20250929:rawPredict");
+        let b: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(b["anthropic_version"], "vertex-2023-10-16");
+        assert!(b.get("model").is_none());
+    }
+
+    #[test]
+    fn vertex_names_cannot_change_the_url() {
+        let v = |project: &str, location: &str, model: &str| crate::provider::VertexSettings { project: project.into(), location: location.into(), model: model.into(), endpoint: None };
+        let mk = |s| Vertex::with_auth(reqwest::Client::new(), &s, VertexAuth::Static(String::new()));
+        assert!(mk(v("p", "global", "gemini-2.5-pro")).unwrap().url.starts_with("https://aiplatform.googleapis.com/v1/projects/p/locations/global/"));
+        assert!(mk(v("p", "us-east5", "m")).unwrap().url.starts_with("https://us-east5-aiplatform.googleapis.com/"));
+        for bad in [v("p/x", "l", "m"), v("p", "l.evil.com/x", "m"), v("p", "l", "m:streamGenerateContent?alt=sse"), v("", "l", "m")] {
+            assert!(mk(bad).is_err());
+        }
     }
 }

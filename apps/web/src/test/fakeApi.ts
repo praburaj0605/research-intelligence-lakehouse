@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -19,6 +19,9 @@ export interface FakeExtras {
   queryRuns: QueryRun[];
   aiPolicy: AiPolicy;
   aiProviders: AiProviderOption[];
+  /** Names of providers whose test fails. */
+  aiProvidersDown: string[];
+  aiUsageRows: AiUsage[];
   design: DesignItem[];
   /** Stored suggestions, and what the next refresh proposes. */
   suggestions: Suggestion[];
@@ -109,6 +112,8 @@ export function fakeApi(
     queryRuns: [] as QueryRun[],
     aiPolicy: { enabled: false, allow_sample_values: false, runs_per_day: null, provider: null } as AiPolicy,
     aiProviders: [{ name: null, label: "anthropic:claude-sonnet-5-5" }] as AiProviderOption[],
+    aiProvidersDown: [] as string[],
+    aiUsageRows: [] as AiUsage[],
     design: [] as DesignItem[],
     suggestions: [] as Suggestion[],
     suggestionSeed: [] as Suggestion[],
@@ -531,6 +536,14 @@ export function fakeApi(
     getFeatures: async () => ({ ...extras.features }),
     getAiPolicy: async () => ({ ...extras.aiPolicy }),
     listAiProviders: async () => extras.aiProviders.map((o) => ({ ...o })),
+    testAiProvider: async (_t: string, provider: string | null) => {
+      if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      const o = extras.aiProviders.find((x) => x.name === provider);
+      if (!o) throw new ApiError(422, "invalid", `provider ${provider} is not available in this deployment`);
+      const down = extras.aiProvidersDown.includes(provider ?? "");
+      return { ok: !down, label: o.label, model: down ? null : o.label.split(":")[1] ?? null, latency_ms: 420, error: down ? "the AI provider failed: 503: overloaded" : null };
+    },
+    aiUsage: async () => extras.aiUsageRows.map((u) => ({ ...u })),
     setAiPolicy: async (_t: string, policy: AiPolicy) => {
       if (opts.aiAdmin === false) throw new ApiError(403, "forbidden", "You do not have permission to do this.");
       extras.aiPolicy = { ...policy };

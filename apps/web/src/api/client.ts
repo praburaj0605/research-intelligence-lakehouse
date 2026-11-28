@@ -11,6 +11,8 @@ import {
   DatasetSearchHit,
   AiPolicy,
   AiProviderOption,
+  AiUsage,
+  ProviderTest,
   AiRun,
   AiStep,
   StatsRun,
@@ -77,6 +79,8 @@ export interface ApiClient {
   searchDatasets(tenantId: string, q: string): Promise<DatasetSearchHit[]>;
   getAiPolicy(tenantId: string): Promise<AiPolicy>;
   listAiProviders(): Promise<AiProviderOption[]>;
+  testAiProvider(tenantId: string, provider: string | null): Promise<ProviderTest>;
+  aiUsage(tenantId: string, days: number): Promise<AiUsage[]>;
   getFeatures(): Promise<Features>;
   getQuotas(tenantId: string): Promise<TenantQuotas>;
   setQuotas(tenantId: string, q: TenantQuotas): Promise<TenantQuotas>;
@@ -333,6 +337,8 @@ export function createApiClient(
     getFeatures: () => request(Features, "/v1/features"),
     getAiPolicy: (t) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`),
     listAiProviders: () => request(z.array(AiProviderOption), "/v1/ai/providers"),
+    testAiProvider: (t, provider) => request(ProviderTest, `/v1/tenants/${t}/ai/providers/test`, { method: "POST", body: JSON.stringify(provider ? { provider } : {}) }),
+    aiUsage: (t, days) => request(z.array(AiUsage), `/v1/tenants/${t}/ai/usage?days=${days}`),
     setAiPolicy: (t, policy) => request(AiPolicy, `/v1/tenants/${t}/ai/policy`, { method: "PUT", body: JSON.stringify(policy) }),
     askCopilot: (t, p, question) =>
       request(AiRun, `/v1/tenants/${t}/projects/${p}/copilot`, { method: "POST", body: JSON.stringify({ question }) }),

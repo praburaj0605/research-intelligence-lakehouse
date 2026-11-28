@@ -145,9 +145,9 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | ID | Item | Pri | Size | Status | Depends | Notes |
 |----|------|-----|------|--------|---------|-------|
 | EN-4.1 | AWS Bedrock (Claude, Llama, Mistral, Titan) | P1 | M | DONE-U | — | TD-054: Converse API, API key or IAM role; real call pending (KI-041) |
-| EN-4.2 | Google Vertex AI (Gemini, Claude on Vertex) | P2 | M | TODO | — | |
+| EN-4.2 | Google Vertex AI (Gemini, Claude on Vertex) | P2 | M | DONE-U | — | TD-056; real call pending (KI-041) |
 | EN-4.3 | Azure OpenAI: deployment-based addresses, key or Entra ID sign-in | P1 | S | DONE-U | — | TD-054: key or workload identity; real call pending (KI-041) |
-| EN-4.4 | Admin screen for AI providers: choose provider and model, test the connection, see usage | P2 | M | TODO | — | |
+| EN-4.4 | Admin screen for AI providers: choose provider and model, test the connection, see usage | P2 | M | DONE-V | — | TD-056: model stays a deployment setting (keys are deployment secrets) |
 | EN-4.5 | Local-model quick start (Ollama option in the local setup) for on-premises and offline use | P3 | S | TODO | — | |
 
 ### I-5 · Identity providers
@@ -157,8 +157,8 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-5.2 | An identity provider per organisation; people routed to it by email domain | P1 | L | DONE-V | — | TD-055: Keycloak broker + `RDL_OIDC_IDP_DOMAINS`; tested in the web app |
 | EN-5.3 | SAML 2.0 for universities (Shibboleth, ADFS, InCommon and eduGAIN federations) through Keycloak | P1 | M | DONE-U | EN-5.2 | TD-055: guide; whole federations need a SAML proxy; real IdP pending (KI-042) |
 | EN-5.4 | SCIM 2.0 provisioning from Entra and Okta; removal revokes access immediately | P2 | L | TODO | EN-5.2 | |
-| EN-5.5 | LDAP / Active Directory for on-premises installs through Keycloak federation | P2 | M | TODO | — | |
-| EN-5.6 | Provider-specific group handling: Entra group overage (> 200 groups), Okta group filters, Google Groups through the Directory API | P2 | S | TODO | EN-5.1 | |
+| EN-5.5 | LDAP / Active Directory for on-premises installs through Keycloak federation | P2 | M | DONE-U | — | TD-056: guide; real directory pending (KI-042) |
+| EN-5.6 | Provider-specific group handling: Entra group overage (> 200 groups), Okta group filters, Google Groups through the Directory API | P2 | S | DONE-U | EN-5.1 | TD-056: by provider configuration; no Graph/Directory API calls |
 
 ### I-6 · Carry-overs
 | ID | Item | Pri | Size | Status | Depends | Notes |

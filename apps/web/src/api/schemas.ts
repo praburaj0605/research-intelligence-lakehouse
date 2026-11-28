@@ -278,6 +278,19 @@ export type AiPolicy = z.infer<typeof AiPolicy>;
 
 export const AiProviderOption = z.object({ name: z.string().nullable(), label: z.string() });
 export type AiProviderOption = z.infer<typeof AiProviderOption>;
+export const ProviderTest = z.object({ ok: z.boolean(), label: z.string().nullable(), model: z.string().nullable(), latency_ms: z.number(), error: z.string().nullable() });
+export type ProviderTest = z.infer<typeof ProviderTest>;
+export const AiUsage = z.object({
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  runs: z.number(),
+  failed_runs: z.number(),
+  calls: z.number(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  avg_latency_ms: z.number(),
+});
+export type AiUsage = z.infer<typeof AiUsage>;
 
 const texts = z.array(z.string()).catch([]);
 /** The proposed analysis plan. Model-shaped JSON: every field tolerates absence. */

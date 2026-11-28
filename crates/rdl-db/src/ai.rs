@@ -132,6 +132,23 @@ async fn enqueue(
     Ok(job_id)
 }
 
+/// Copilot use for one provider and model (EN-4.4). Runs in projects the
+/// reader cannot see are not counted.
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AiUsage {
+    /// The workspace's named provider at the time; `None` = the deployment default.
+    pub provider: Option<String>,
+    /// As the model service reported it; `None` for runs that never reached a model.
+    pub model: Option<String>,
+    pub runs: i64,
+    pub failed_runs: i64,
+    pub calls: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub avg_latency_ms: i64,
+}
+
 impl Db {
     pub async fn ai_policy(&self, scope: &TenantScope) -> DbResult<AiPolicy> {
         let mut tx = self.tenant_tx(scope).await?;
@@ -175,6 +192,31 @@ impl Db {
         .await?;
         tx.commit().await?;
         self.ai_policy(scope).await
+    }
+
+    /// EN-4.4: copilot use over the last `days` days, per provider and model.
+    pub async fn ai_usage(&self, scope: &TenantScope, days: i32) -> DbResult<Vec<AiUsage>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let rows = sqlx::query_as::<_, AiUsage>(
+            "SELECT r.provider, s.model,
+                    count(DISTINCT r.id) AS runs,
+                    count(DISTINCT r.id) FILTER (WHERE r.status = 'failed') AS failed_runs,
+                    count(s.id) AS calls,
+                    coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
+                    coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
+                    coalesce(avg(s.latency_ms), 0)::bigint AS avg_latency_ms
+               FROM ai_runs r
+               LEFT JOIN ai_steps s ON s.tenant_id = r.tenant_id AND s.run_id = r.id AND s.kind = 'llm'
+              WHERE r.tenant_id = $1 AND r.created_at >= now() - make_interval(days => $2)
+              GROUP BY r.provider, s.model
+              ORDER BY runs DESC, s.model",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(days.clamp(1, 366))
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows)
     }
 
     pub async fn ai_runs_today(&self, scope: &TenantScope) -> DbResult<i64> {

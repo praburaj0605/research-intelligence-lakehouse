@@ -2,7 +2,7 @@
 
 ## Next: Phase I – Enhancements (confirmed 2026-11-28, before the M7 pilot)
 30 items in BACKLOG_TRACKER.md (EN-1.1 … EN-6.2). P1 order: EN-1.5 connector safety → EN-1.1 database import → EN-1.2 re-import; EN-2.1 register Iceberg tables; EN-3.1 Azure Blob, EN-3.2 GCS → EN-3.4 reference deployments; EN-4.1 Bedrock, EN-4.3 Azure OpenAI; EN-5.1 IdP guides, EN-5.2 per-organisation IdP → EN-5.3 SAML.
-Done: EN-1.5, EN-1.1, EN-1.2 and EN-1.3 (TD-051). EN-2.1 done (TD-052). EN-3.1, 3.2, 3.3 done (TD-053); EN-3.4 blocked on cloud accounts. EN-4.1, 4.3 done (TD-054). EN-5.1–5.3 done (TD-055). **All P1 items are done except EN-3.4 (blocked on cloud accounts). Now: P2 items.** Then, EN-4.1/4.3, EN-5.1/5.2/5.3, then P2 and P3.
+Done: EN-1.5, EN-1.1, EN-1.2 and EN-1.3 (TD-051). EN-2.1 done (TD-052). EN-3.1, 3.2, 3.3 done (TD-053); EN-3.4 blocked on cloud accounts. EN-4.1, 4.3 done (TD-054). EN-5.1–5.3 done (TD-055). All P1 items are done except EN-3.4 (blocked on cloud accounts). P2 done: EN-1.3, EN-4.2, EN-4.4, EN-5.5, EN-5.6. **Now: EN-2.2 Parquet/Delta folders, EN-2.5 migration assistant, EN-3.5 KMS, then EN-1.4, EN-2.3, EN-5.4.** Then, EN-4.1/4.3, EN-5.1/5.2/5.3, then P2 and P3.
 _Last updated: 2026-11-28 (Session 6)_
 
 ## Done this session

@@ -2547,6 +2547,142 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/ai/providers/test": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "EN-4.4: one tiny request (no workspace data) to check that a provider answers.",
+        "operationId": "test_ai_provider",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Result of the call (audited `ai.provider_test`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderTest"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/ai/usage": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "operationId": "ai_usage",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Days back from now (1-366, default 30).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runs, model calls and tokens per provider and model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AiUsage"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/ai/policy": {
       "get": {
         "tags": [
@@ -6923,6 +7059,58 @@
           }
         }
       },
+      "AiUsage": {
+        "type": "object",
+        "description": "Copilot use for one provider and model (EN-4.4). Runs in projects the\nreader cannot see are not counted.",
+        "required": [
+          "runs",
+          "failed_runs",
+          "calls",
+          "input_tokens",
+          "output_tokens",
+          "avg_latency_ms"
+        ],
+        "properties": {
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace's named provider at the time; `None` = the deployment default."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the model service reported it; `None` for runs that never reached a model."
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed_runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avg_latency_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ApproveRequest": {
         "type": "object",
         "properties": {
@@ -8656,6 +8844,44 @@
           }
         }
       },
+      "ProviderTest": {
+        "type": "object",
+        "required": [
+          "ok",
+          "latency_ms"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`kind:model` of the provider that was called."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the service reported."
+          },
+          "latency_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed, in plain words (no keys)."
+          }
+        }
+      },
       "QueryColumn": {
         "type": "object",
         "required": [
@@ -9689,6 +9915,18 @@
             }
           }
         ]
+      },
+      "TestProvider": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A named provider; omit for the deployment default."
+          }
+        }
       },
       "UpdateReport": {
         "type": "object",

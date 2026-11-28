@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 6, 2026-11-28: Vertex AI and the AI admin screen (TD-056)
+| Check | How | Result |
+|---|---|---|
+| Vertex | stand-in server: Gemini `generateContent` path, bearer token, request and reply shape; Claude `rawPredict` with `anthropic_version` and no model field; global and regional hosts; names that would change the URL refused; loads from environment variables | pass |
+| Provider test | admin tests a working provider (label and served model, no key in the reply), a failing one (reason shown), the unconfigured default, an unknown name (422); a researcher gets 403; each test audited | pass |
+| Usage | after a copilot run, questions and model calls are counted with the model; researcher 403 | pass |
+| Fault caught | provider test allowed with `tenant.read` | fails its test |
+| Web | test button follows the chosen provider, success and failure lines, usage table values, empty state | pass |
+
 ## Session 6, 2026-11-28: identity provider routing (TD-055)
 | Check | How | Result |
 |---|---|---|

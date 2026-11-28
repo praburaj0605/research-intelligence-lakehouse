@@ -18,6 +18,8 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/v1/ai/providers", get(list_ai_providers))
+        .route("/v1/tenants/{tenant_id}/ai/providers/test", axum::routing::post(test_ai_provider))
+        .route("/v1/tenants/{tenant_id}/ai/usage", get(ai_usage))
         .route(
             "/v1/tenants/{tenant_id}/ai/policy",
             get(get_ai_policy).put(set_ai_policy),
@@ -273,4 +275,89 @@ pub async fn list_ai_providers(
         })
     }));
     Json(v)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TestProvider {
+    /// A named provider; omit for the deployment default.
+    #[serde(default)]
+    pub provider: Option<String>,
+}
+
+#[derive(Debug, serde::Serialize, ToSchema)]
+pub struct ProviderTest {
+    pub ok: bool,
+    /// `kind:model` of the provider that was called.
+    pub label: Option<String>,
+    /// The model the service reported.
+    pub model: Option<String>,
+    pub latency_ms: u64,
+    /// Why it failed, in plain words (no keys).
+    pub error: Option<String>,
+}
+
+/// EN-4.4: one tiny request (no workspace data) to check that a provider answers.
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/ai/providers/test", tag = "ai",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = TestProvider,
+    responses((status = 200, description = "Result of the call (audited `ai.provider_test`)", body = ProviderTest),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn test_ai_provider(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+    Json(b): Json<TestProvider>,
+) -> ApiResult<Json<ProviderTest>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    let settings = match &b.provider {
+        None => &s.settings.ai,
+        Some(n) => s
+            .settings
+            .ai_providers
+            .get(n)
+            .ok_or_else(|| ApiError::Invalid(format!("provider {n} is not available in this deployment")))?,
+    };
+    let label = settings.label();
+    let started = std::time::Instant::now();
+    let result = match settings.build() {
+        Ok(Some(p)) => p
+            .complete(rdl_ai::provider::LlmRequest {
+                system: "You are a connection check. Answer with JSON only.".into(),
+                user: "Reply with {\"ok\": true}.".into(),
+                max_tokens: 16,
+            })
+            .await
+            .map(|r| r.model),
+        Ok(None) => Err(rdl_ai::provider::LlmError::Disabled),
+        Err(e) => Err(e),
+    };
+    let latency_ms = started.elapsed().as_millis() as u64;
+    let error = result.as_ref().err().map(|e| e.to_string());
+    let ev = if error.is_none() {
+        rdl_db::AuditEvent::success("ai.provider_test", "tenant", tenant_id)
+    } else {
+        rdl_db::AuditEvent::failure("ai.provider_test", "tenant", tenant_id)
+    };
+    s.db.record_audit(&scope, ev.with_metadata(serde_json::json!({ "provider": b.provider, "label": label })))
+        .await?;
+    Ok(Json(ProviderTest { ok: error.is_none(), label, model: result.ok(), latency_ms, error }))
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+pub struct UsageQuery {
+    /// Days back from now (1-366, default 30).
+    pub days: Option<i32>,
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/ai/usage", tag = "ai",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), UsageQuery),
+    responses((status = 200, description = "Runs, model calls and tokens per provider and model", body = Vec<rdl_db::AiUsage>),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn ai_usage(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+    axum::extract::Query(q): axum::extract::Query<UsageQuery>,
+) -> ApiResult<Json<Vec<rdl_db::AiUsage>>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    Ok(Json(s.db.ai_usage(&scope, q.days.unwrap_or(30)).await?))
 }

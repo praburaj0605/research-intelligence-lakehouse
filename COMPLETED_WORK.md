@@ -1,6 +1,10 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: Vertex AI, AI admin screen, directories (TD-056; EN-4.2, EN-4.4, EN-5.5, EN-5.6)
+- `vertex` provider (Gemini and Claude on Vertex) with Google workload identity.
+- Workspace settings: test the chosen AI provider; 30-day use per provider and model.
+- Guides for LDAP / Active Directory federation and provider group limits.
 ### Phase I: identity providers (TD-055; EN-5.1, EN-5.2, EN-5.3)
 - Email-first sign-in: `RDL_OIDC_IDP_DOMAINS` routes people to their organisation's provider through Keycloak (`kc_idp_hint`).
 - `docs/identity/README.md`: setup for eight workforce providers and SAML (Shibboleth, ADFS, InCommon, eduGAIN).

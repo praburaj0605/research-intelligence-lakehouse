@@ -86,6 +86,14 @@ pub enum AiSettings {
         #[serde(default = "default_timeout")]
         timeout_secs: u64,
     },
+    /// Google Vertex AI with the pod's Google identity (workload identity or
+    /// a service account key in `GOOGLE_APPLICATION_CREDENTIALS`).
+    Vertex {
+        #[serde(flatten)]
+        vertex: VertexSettings,
+        #[serde(default = "default_timeout")]
+        timeout_secs: u64,
+    },
     /// Azure OpenAI (EN-4.3, TD-054): a deployment of a model in an Azure resource.
     AzureOpenai {
         /// e.g. `https://my-resource.openai.azure.com`.
@@ -100,6 +108,19 @@ pub enum AiSettings {
         #[serde(default = "default_timeout")]
         timeout_secs: u64,
     },
+}
+
+/// Google Vertex AI (EN-4.2, TD-056): Gemini, or Claude on Vertex.
+#[derive(Clone, Deserialize, PartialEq)]
+pub struct VertexSettings {
+    pub project: String,
+    /// e.g. `europe-west4`, or `global`.
+    pub location: String,
+    /// e.g. `gemini-2.5-pro`, or a Claude model such as `claude-sonnet-4-5@20250929`.
+    pub model: String,
+    /// Override the endpoint (Private Service Connect, tests).
+    #[serde(default)]
+    pub endpoint: Option<String>,
 }
 
 fn azure_api_version() -> String {
@@ -143,6 +164,12 @@ impl std::fmt::Debug for AiSettings {
                 .field("endpoint", endpoint)
                 .field("api_key", &api_key.as_ref().map(|_| "<redacted>"))
                 .finish(),
+            Self::Vertex { vertex, .. } => f
+                .debug_struct("Vertex")
+                .field("project", &vertex.project)
+                .field("location", &vertex.location)
+                .field("model", &vertex.model)
+                .finish(),
             Self::AzureOpenai { endpoint, deployment, api_version, api_key, .. } => f
                 .debug_struct("AzureOpenai")
                 .field("endpoint", endpoint)
@@ -173,6 +200,7 @@ impl AiSettings {
             Self::OpenaiCompatible { model, .. } => Some(format!("openai-compatible:{model}")),
             Self::Bedrock { model, .. } => Some(format!("bedrock:{model}")),
             Self::AzureOpenai { deployment, .. } => Some(format!("azure-openai:{deployment}")),
+            Self::Vertex { vertex, .. } => Some(format!("vertex:{}", vertex.model)),
         }
     }
 
@@ -223,6 +251,7 @@ impl AiSettings {
                     api_key.clone(),
                 )?))
             }
+            Self::Vertex { vertex, timeout_secs } => Some(Arc::new(crate::cloud::Vertex::new(client(*timeout_secs)?, vertex)?)),
             Self::AzureOpenai { endpoint, deployment, api_version, api_key, timeout_secs } => {
                 let http = client(*timeout_secs)?;
                 let auth = match api_key {

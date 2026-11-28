@@ -12,6 +12,32 @@ function open(api: ReturnType<typeof fakeApi>) {
   render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
 }
 
+describe("AI providers (EN-4.4)", () => {
+  it("tests the chosen provider and shows use per provider and model", async () => {
+    const api = fakeApi();
+    api.aiProviders.push({ name: "inhouse", label: "openai-compatible:llama-4" });
+    api.aiProvidersDown.push("inhouse");
+    api.aiUsageRows.push({ provider: null, model: "claude-sonnet-5-5", runs: 1200, failed_runs: 3, calls: 2410, input_tokens: 1534000, output_tokens: 210500, avg_latency_ms: 2300 });
+    open(api);
+    await userEvent.click(await screen.findByRole("button", { name: "Test anthropic:claude-sonnet-5-5" }));
+    expect(await screen.findByText("It answered in 0.4 s (claude-sonnet-5-5).")).toBeInTheDocument();
+
+    // Switching provider changes what is tested; a failure says why.
+    await userEvent.selectOptions(screen.getByLabelText("Model provider"), "inhouse");
+    await userEvent.click(screen.getByRole("button", { name: "Test openai-compatible:llama-4" }));
+    expect(await screen.findByText("It did not answer: the AI provider failed: 503: overloaded")).toBeInTheDocument();
+
+    const use = screen.getByRole("region", { name: "AI use in the last 30 days" });
+    const cells = within(use).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells).toEqual(["Deployment default", "claude-sonnet-5-5", "1,200", "3", "2,410", "1,534,000 / 210,500", "2.3 s"]);
+  });
+
+  it("says when nothing has been asked yet", async () => {
+    open(fakeApi());
+    expect(await screen.findByText("No questions asked yet.")).toBeInTheDocument();
+  });
+});
+
 describe("Workspace settings", () => {
   it("sets retention, downloads and an SSO group mapping", async () => {
     const api = fakeApi();

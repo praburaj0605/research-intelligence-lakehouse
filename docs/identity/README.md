@@ -144,6 +144,61 @@ SAML. Keycloak is the service provider for all of them.
   such as SATOSA in front of Keycloak, or use a Keycloak extension that loads
   federation metadata; this deployment does not ship one.
 
+## On-premises directories: LDAP and Active Directory (EN-5.5)
+
+For installs where people sign in with their directory account, Keycloak
+reads the directory itself; nothing changes in the API or web app.
+
+1. Realm → User federation → *Add LDAP provider*. Vendor *Active Directory*
+   (or *Other* for OpenLDAP / 389 DS). Connection URL `ldaps://dc1.uni.local:636`
+   (use LDAPS or StartTLS; never plain LDAP across a network), a read-only
+   bind account, users DN such as `OU=People,DC=uni,DC=local`.
+2. *Edit mode* `READ_ONLY`, so the platform never writes to the directory.
+   *Import users* on, periodic changed-users sync every 15 minutes, and a
+   full sync daily, so disabled accounts stop working within the hour.
+3. Mappers: `mail` → email (and *Trust email* if the directory's addresses
+   are authoritative), `givenName`, `sn`; a *group-ldap-mapper* for the groups
+   that matter (`OU=Groups,…`, a filter such as `(cn=rdl-*)`), then the same
+   `groups` claim mapper on the `rdl-web` client as above.
+4. Kerberos (signing in from domain-joined machines without a password):
+   add the SPNEGO settings to the LDAP provider and the *Kerberos* step in
+   the browser flow; optional.
+5. MFA: directories do not report a second factor; require OTP or WebAuthn
+   in Keycloak's browser flow when `RDL_AUTH__REQUIRE_MFA=true`.
+
+The worker pods need no access to the directory; only Keycloak does. Allow
+Keycloak's egress to the domain controllers on 636 (or 389 with StartTLS).
+
+## Provider-specific group handling (EN-5.6)
+
+Roles come from the `groups` claim (TD-033), so each provider must send a
+short, relevant list. The platform does not call Microsoft Graph or the
+Google Directory API itself; these settings keep the claim complete instead.
+
+- **Entra ID overage.** A JWT carries at most 200 groups; beyond that Entra
+  sends a Graph link instead of the list, and the person gets no roles. Fix it
+  at the source: Token configuration → groups claim → *Groups assigned to the
+  application*, and assign only the platform's groups to the enterprise
+  application. Then no member exceeds the limit. Prefer group object ids in
+  the role mapping; names are only sent for groups synced from on-premises AD
+  (*sAMAccountName*) or with *Emit groups as role claims* in app roles.
+- **Okta.** Use a groups claim filter (*Starts with* `rdl-` or a regex such as
+  `^rdl-.*`) on the authorization server; Okta then sends only matching groups,
+  however many a person belongs to.
+- **Google Workspace.** Google's sign-in does not send groups. Either map
+  roles per person in the platform, or keep platform groups in Keycloak
+  (Groups → members) and assign people there; with SCIM (EN-5.4, not yet
+  built) membership would follow Google automatically.
+- **Auth0, Ping, Cognito, OneLogin.** Send only the platform's groups
+  (Auth0: filter in the Action; Ping and OneLogin: a filtered groups
+  attribute; Cognito: user-pool groups are already per application).
+- **SAML (`isMemberOf`, `eduPersonEntitlement`).** Ask the institution to
+  release only the entitlements for this service (for example
+  `urn:mace:uni.edu:rdl:researcher`), and map those values.
+
+After changing a provider's groups, sign in as a member with many groups and
+check Workspace settings → Single sign-on shows the expected role.
+
 ## What has been tested
 
 The routing and token checks are covered by tests in this repository; the CI

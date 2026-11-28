@@ -7,7 +7,7 @@ import type { AiPolicy, Branding, SsoMapping, SsoRole, TenantQuotas } from "../.
 import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
 import { AppearanceCard } from "../../theme/AppearanceCard";
 import { ConnectionsCard } from "../connectors/ConnectionsCard";
-import { DEFAULT_BRAND } from "../../theme/themes";
+import { DEFAULT_BRAND, THEMES } from "../../theme/themes";
 import { TENANT_ROLE_LABEL, TENANT_ROLES } from "../../api/roles";
 
 const ROLE_LABEL = TENANT_ROLE_LABEL;
@@ -39,26 +39,38 @@ function BrandSection({ initial }: { initial: Branding }) {
   const { tenantId } = useTenant();
   const id = useId();
   const [color, setColor] = useState(initial.brand_color ?? DEFAULT_BRAND);
+  const [theme, setTheme] = useState(initial.default_theme ?? "");
   const save = useMutation({
     mutationFn: (b: Branding) => api.setBranding(tenantId, b),
     onSuccess: (b) => {
       qc.setQueryData(["branding", tenantId], b);
       setColor(b.brand_color ?? DEFAULT_BRAND);
+      setTheme(b.default_theme ?? "");
     },
   });
+  const workspaceTheme = (t: string) => (t ? (t as NonNullable<Branding["default_theme"]>) : null);
   return (
-    <Card title="Brand colour">
-      <form className="form" aria-label="Brand colour" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate({ brand_color: color }))}>
+    <Card title="Brand">
+      <form className="form" aria-label="Workspace brand" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate({ brand_color: color, default_theme: workspaceTheme(theme) }))}>
         <div className="field">
           <label htmlFor={id}>Brand colour</label>
           <input id={id} type="color" className="brand-input" value={color} onChange={(e) => setColor(e.target.value.toLowerCase())} />
           <p className="field-hint">Buttons, links and highlights use it in every theme, for everyone in this workspace. Text on it turns black or white to stay readable.</p>
         </div>
+        <SelectField label="Default theme" value={theme} onChange={(e) => setTheme(e.target.value)}>
+          <option value="">Product default (Ledger)</option>
+          {THEMES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </SelectField>
+        <p className="field-hint">For everyone who has not picked a theme themselves under Appearance.</p>
         <div className="brand-row">
           <Button type="submit" variant="primary" disabled={save.isPending}>
-            Save brand colour
+            Save brand
           </Button>
-          <Button onClick={() => save.mutate({ brand_color: null })} disabled={save.isPending || color === DEFAULT_BRAND}>
+          <Button onClick={() => save.mutate({ brand_color: null, default_theme: workspaceTheme(theme) })} disabled={save.isPending || color === DEFAULT_BRAND}>
             Use the default colour
           </Button>
         </div>

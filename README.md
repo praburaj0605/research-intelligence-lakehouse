@@ -33,6 +33,24 @@ docker compose up -d       # builds the rest from cache and starts everything
 ```
 Open http://localhost:8081 and sign in as `alice` / `alice-test-password` (also `bob` and `mallory`; these test users exist only in the local realm). Keycloak's own console is http://localhost:8180 (`admin` / `KEYCLOAK_ADMIN_PASSWORD` from `.env`).
 
+### Uploading many files
+`scripts/rdl-upload.py` uploads files and whole folders to a project from the command line, resumes where it stopped, and suits scripts (Python 3.9+, nothing to install):
+```bash
+export RDL_TOKEN=...   # an access token; locally: cargo run -p rdl-api --bin dev-token -- alice
+python3 scripts/rdl-upload.py --api http://localhost:8081/api --tenant <workspace id> --project <project id> data/
+```
+Run the same command again after an interruption: finished files are skipped and a file resumes from its first part not yet sent. `--dry-run` lists what would be uploaded; `--json` prints one result per file.
+
+### Lighter or offline local stacks
+Add a file to `COMPOSE_FILE` in `.env` (separated by `;`), then `docker compose up -d`:
+
+| File | What it changes |
+|---|---|
+| `deploy/dev/compose.light.yaml` | No virus scanner and no statistics worker: two fewer images to build, about 1.5 GB less memory. Uploads are not scanned and statistics are switched off (EN-6.1). |
+| `deploy/dev/compose.ollama.yaml` | A local model for the copilot through Ollama (default `qwen2.5:7b`, set `RDL_OLLAMA_MODEL` to change it). Nothing leaves the machine; the first start downloads the model. Then turn the copilot on in Workspace settings (EN-4.5). |
+
+For example `COMPOSE_FILE=deploy/dev/compose.yaml;deploy/dev/compose.sso.yaml;deploy/dev/compose.light.yaml`.
+
 ## Tests
 ```bash
 # Needs a PostgreSQL superuser URL; each test creates a throwaway database.

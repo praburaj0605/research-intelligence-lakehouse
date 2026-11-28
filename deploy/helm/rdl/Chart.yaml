@@ -1,0 +1,6 @@
+apiVersion: v2
+name: rdl
+description: Research Intelligence Lakehouse (the Kustomize base as a Helm chart; EN-3.6)
+type: application
+version: 0.1.0
+appVersion: "v0.1.0"

@@ -1,0 +1,22 @@
+# Light local stack (EN-6.1, KI-037): no virus scanner and no statistics worker,
+# so fewer images to build and about 1.5 GB less memory. Development only:
+# uploads are not scanned (the API allows that only with RDL_ENV=dev/test) and
+# the Analyze page reports statistics as unavailable.
+#
+#   COMPOSE_FILE=deploy/dev/compose.yaml;deploy/dev/compose.sso.yaml;deploy/dev/compose.light.yaml
+#   docker compose up -d
+services:
+  clamav:
+    profiles: ["full"]
+  stats-worker:
+    profiles: ["full"]
+  api:
+    environment:
+      RDL_STATS__ENABLED: "false"
+  worker:
+    depends_on: !override
+      api: { condition: service_started }
+      lakekeeper-init: { condition: service_completed_successfully }
+    environment:
+      RDL_SCANNER__MODE: disabled
+      RDL_STATS__ENABLED: "false"

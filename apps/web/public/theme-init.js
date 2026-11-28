@@ -12,6 +12,7 @@
     }
   };
   var theme = get("rdl.theme");
+  if (THEMES.indexOf(theme) < 0) theme = get("rdl.workspaceTheme");
   var mode = get("rdl.mode");
   var brand = get("rdl.brand");
   root.dataset.theme = THEMES.indexOf(theme) >= 0 ? theme : "ledger";

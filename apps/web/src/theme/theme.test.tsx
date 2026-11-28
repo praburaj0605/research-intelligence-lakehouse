@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { fakeApi } from "../test/fakeApi";
-import { applyPrefs, readPrefs, systemPrefersDark, STORAGE_KEYS, THEMES } from "./themes";
+import { applyPrefs, readPrefs, systemPrefersDark, STORAGE_KEYS, WORKSPACE_THEME_KEY, THEMES } from "./themes";
 
 // Vitest returns CSS imports empty, so the sources are read from disk.
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -109,9 +109,14 @@ describe("boot script (public/theme-init.js)", () => {
     [{ theme: "console", mode: "system" }, true],
     [{ theme: "retro", mode: "sepia", brand: "red" }, false],
     [{ theme: "blueprint", brand: "#12345" }, true],
+    // EN-6.2: the cached workspace default, behind a person's own choice.
+    [{ workspace: "atlas" }, false],
+    [{ theme: "console", workspace: "atlas" }, true],
+    [{ theme: "retro", workspace: "blueprint" }, false],
+    [{ workspace: "neon" }, true],
   ])("applies %j (system dark: %s) exactly as the app does", (stored: Record<string, string>, dark) => {
     systemDark = dark;
-    for (const [k, v] of Object.entries(stored)) localStorage.setItem(STORAGE_KEYS[k as keyof typeof STORAGE_KEYS], v);
+    for (const [k, v] of Object.entries(stored)) localStorage.setItem(k === "workspace" ? WORKSPACE_THEME_KEY : STORAGE_KEYS[k as keyof typeof STORAGE_KEYS], v);
     boot();
     const fromBoot = snapshot();
     document.documentElement.removeAttribute("style");
@@ -136,9 +141,9 @@ describe("boot script (public/theme-init.js)", () => {
 });
 
 describe("switching themes in the app", () => {
-  function open(path: string) {
+  function open(path: string, api = fakeApi()) {
     window.history.replaceState(null, "", path);
-    render(<App api={fakeApi()} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+    render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
   }
   const root = document.documentElement;
 
@@ -193,14 +198,14 @@ describe("switching themes in the app", () => {
     expect(localStorage.getItem("rdl.brand")).toBe("#0a7d5a");
     expect(within(card).queryByLabelText("Brand colour")).toBeNull();
     expect(await screen.findByText(/Only workspace admins/)).toBeInTheDocument();
-    expect(screen.queryByRole("form", { name: "Brand colour" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Workspace brand" })).toBeNull();
   });
 
   it("lets an admin set and reset the brand for the workspace", async () => {
     const api = fakeApi();
     window.history.replaceState(null, "", "/settings");
     render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
-    const form = await screen.findByRole("form", { name: "Brand colour" });
+    const form = await screen.findByRole("form", { name: "Workspace brand" });
     const colour = within(form).getByLabelText("Brand colour");
     act(() => {
       // Colour inputs cannot be typed into; set the value the way the picker does.
@@ -208,14 +213,40 @@ describe("switching themes in the app", () => {
       colour.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(root.style.getPropertyValue("--brand")).toBe(""); // nothing applies until saved
-    await userEvent.click(within(form).getByRole("button", { name: "Save brand colour" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save brand" }));
     await waitFor(() => expect(root.style.getPropertyValue("--brand")).toBe("#a01f5c"));
-    expect(api.branding).toEqual({ brand_color: "#a01f5c" });
+    expect(api.branding).toEqual({ brand_color: "#a01f5c", default_theme: null });
     await userEvent.click(within(form).getByRole("button", { name: "Use the default colour" }));
     await waitFor(() => expect(root.style.getPropertyValue("--brand")).toBe(""));
-    expect(api.branding).toEqual({ brand_color: null });
+    expect(api.branding).toEqual({ brand_color: null, default_theme: null });
     expect(localStorage.getItem("rdl.brand")).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "Workspace settings" })).toBeInTheDocument();
+  });
+
+  it("applies the workspace's default theme unless someone chose their own (EN-6.2)", async () => {
+    const api = fakeApi();
+    window.history.replaceState(null, "", "/settings");
+    render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+    const form = await screen.findByRole("form", { name: "Workspace brand" });
+    await userEvent.selectOptions(within(form).getByLabelText("Default theme"), "atlas");
+    await userEvent.click(within(form).getByRole("button", { name: "Save brand" }));
+    await waitFor(() => expect(api.branding).toEqual({ brand_color: "#2b59c3", default_theme: "atlas" }));
+    await waitFor(() => expect(root.dataset.theme).toBe("atlas"));
+    expect(localStorage.getItem("rdl.theme")).toBeNull(); // not remembered as this person's choice
+    expect(localStorage.getItem("rdl.workspaceTheme")).toBe("atlas"); // cached for the first paint
+
+    // A person's own choice wins, and is remembered.
+    await userEvent.selectOptions(screen.getAllByLabelText("Theme", { selector: "select" })[0] as HTMLElement, "monolith");
+    expect(localStorage.getItem("rdl.theme")).toBe("monolith");
+  });
+
+  it("keeps someone's own theme when the workspace has a default", async () => {
+    localStorage.setItem("rdl.theme", "console");
+    const api = fakeApi();
+    api.branding = { brand_color: null, default_theme: "blueprint" };
+    open("/projects", api);
+    await waitFor(() => expect(localStorage.getItem("rdl.workspaceTheme")).toBe("blueprint"));
+    expect(root.dataset.theme).toBe("console");
   });
 
   it("restores the stored choice on the next visit", async () => {

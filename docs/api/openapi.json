@@ -7418,6 +7418,13 @@
               "null"
             ],
             "example": "#2b59c3"
+          },
+          "default_theme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ledger`, `console`, `atlas`, `blueprint` or `monolith`; `None` = the product default.\nApplies to people who have not chosen a theme themselves."
           }
         }
       },

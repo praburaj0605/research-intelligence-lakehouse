@@ -1,0 +1,38 @@
+# A local model for the AI copilot (EN-4.5): Ollama, reached through its
+# OpenAI-compatible API, so the copilot works offline and nothing leaves the
+# machine. The first start downloads the model (several GB).
+#
+#   COMPOSE_FILE=deploy/dev/compose.yaml;deploy/dev/compose.sso.yaml;deploy/dev/compose.ollama.yaml
+#   RDL_OLLAMA_MODEL=qwen2.5:7b   # optional; any Ollama model that follows JSON instructions
+#   docker compose up -d
+# Then: Workspace settings → AI copilot → "Researchers can use the AI copilot".
+services:
+  ollama:
+    image: ollama/ollama:0.12.6
+    volumes: ["ollama-models:/root/.ollama"]
+    ports: ["127.0.0.1:11434:11434"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 30
+  ollama-pull:
+    image: ollama/ollama:0.12.6
+    depends_on:
+      ollama: { condition: service_healthy }
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${RDL_OLLAMA_MODEL:-qwen2.5:7b}"]
+    restart: "no"
+  api:
+    environment: &ollama-ai
+      RDL_AI__PROVIDER: openai_compatible
+      RDL_AI__BASE_URL: http://ollama:11434
+      RDL_AI__MODEL: ${RDL_OLLAMA_MODEL:-qwen2.5:7b}
+      RDL_AI__TIMEOUT_SECS: "300"
+  worker:
+    depends_on:
+      ollama-pull: { condition: service_completed_successfully }
+    environment: *ollama-ai
+
+volumes:
+  ollama-models:

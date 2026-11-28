@@ -1,6 +1,12 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: bulk upload tool (TD-061; EN-1.6)
+- `scripts/rdl-upload.py`: folders, resumable with a state file, retries, JSON output for scripts.
+### Phase I: small items (TD-060; EN-3.6, EN-4.5, EN-6.1, EN-6.2)
+- `compose.light.yaml` (no scanner, no statistics worker) and `compose.ollama.yaml` (local model).
+- Workspace default theme next to the brand colour; personal choice wins and is stored only when made.
+- Helm chart generated from the Kustomize base, checked in CI.
 ### Phase I: cloud key management (TD-059; EN-3.5)
 - The connector key may be wrapped by AWS KMS, Azure Key Vault or Google Cloud KMS and is unwrapped at start-up with the pod identity.
 ### Phase I: migration assistant (TD-058; EN-2.5)

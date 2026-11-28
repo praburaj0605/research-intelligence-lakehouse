@@ -1,5 +1,23 @@
 # Test Results
 
+## Session 6, 2026-11-28: bulk upload tool (TD-061)
+| Check | How | Result |
+|---|---|---|
+| Upload | fake API: folder and file, names from paths, hidden files skipped, parts reassemble the file | pass |
+| Resume | a failing part fails that file only; the next run resumes the same session from the missing part and skips finished files | pass |
+| Retries and expiry | 503 and 429 retried; an expired session starts again on the next run; name clash refused | pass |
+| Fault caught | re-sending every part on resume | fails its test |
+
+## Session 6, 2026-11-28: small items (TD-060)
+| Check | How | Result |
+|---|---|---|
+| Light / Ollama stacks | `docker compose config` for each combination: scanner and statistics worker left out; worker keeps its api and catalog dependencies (a `!reset` fault found and fixed with `!override`) and waits for the model pull | pass |
+| Image pins | check now covers every dev compose file | pass |
+| Default theme (API) | set alone or with the colour, unknown theme 422, a field left out is cleared, members read it | pass |
+| Default theme (web) | admin sets it, people without a choice get it, not stored as their choice, cached for first paint; an own choice wins; boot script parity with four more cases | pass |
+| Faults caught | every preference saved on each change; boot script ignoring the cached default | each fails its test |
+| Helm chart | generator `--check`; an equivalent render validated by kubeconform (18 resources); a ConfigMap fault (kind dropped) found and fixed | pass; real helm in CI |
+
 ## Session 6, 2026-11-28: cloud key management (TD-059)
 | Check | How | Result |
 |---|---|---|

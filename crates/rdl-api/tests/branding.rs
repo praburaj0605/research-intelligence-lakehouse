@@ -48,7 +48,7 @@ async fn members_read_admins_set_and_changes_are_audited() {
 
     // Default: no brand.
     let (st, v) = call(&s, "GET", &url, Some(&reader), None).await;
-    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": null})));
+    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": null, "default_theme": null})));
 
     // Only an admin may set it; the colour is normalised.
     assert_eq!(
@@ -71,7 +71,17 @@ async fn members_read_admins_set_and_changes_are_audited() {
         Some(json!({"brand_color": " #0A7D5A "})),
     )
     .await;
-    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": "#0a7d5a"})));
+    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": "#0a7d5a", "default_theme": null})));
+
+    // EN-6.2: a default theme, alone or with the colour; unknown themes refused.
+    let (st, v) = call(&s, "PUT", &url, Some(&admin), Some(json!({"brand_color": "#0a7d5a", "default_theme": "atlas"}))).await;
+    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": "#0a7d5a", "default_theme": "atlas"})));
+    let (st, v) = call(&s, "PUT", &url, Some(&admin), Some(json!({"brand_color": null, "default_theme": "console"}))).await;
+    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": null, "default_theme": "console"})));
+    assert_eq!(call(&s, "GET", &url, Some(&reader), None).await.1["default_theme"], "console");
+    assert_eq!(call(&s, "PUT", &url, Some(&admin), Some(json!({"default_theme": "neon"}))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, v) = call(&s, "PUT", &url, Some(&admin), Some(json!({"brand_color": " #0A7D5A "}))).await;
+    assert_eq!(v, json!({"brand_color": "#0a7d5a", "default_theme": null}), "a field left out is cleared");
     for bad in ["red", "#12345", "#1234567", "#gg0000", "url(x)"] {
         assert_eq!(
             call(
@@ -120,10 +130,10 @@ async fn members_read_admins_set_and_changes_are_audited() {
         Some(json!({"brand_color": null})),
     )
     .await;
-    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": null})));
+    assert_eq!((st, v), (StatusCode::OK, json!({"brand_color": null, "default_theme": null})));
     assert_eq!(
         call(&s, "GET", &url, Some(&reader), None).await.1,
-        json!({"brand_color": null})
+        json!({"brand_color": null, "default_theme": null})
     );
 
     // Both changes are in the audit log.
@@ -136,5 +146,5 @@ async fn members_read_admins_set_and_changes_are_audited() {
     )
     .await;
     let n = log.to_string().matches("tenant_branding.update").count();
-    assert_eq!(n, 2, "{log}");
+    assert_eq!(n, 5, "every change is audited (two colour changes, three theme cases): {log}");
 }

@@ -1482,6 +1482,11 @@ export interface components {
         Branding: {
             /** @example #2b59c3 */
             brand_color?: string | null;
+            /**
+             * @description `ledger`, `console`, `atlas`, `blueprint` or `monolith`; `None` = the product default.
+             *     Applies to people who have not chosen a theme themselves.
+             */
+            default_theme?: string | null;
         };
         ClassificationView: {
             table: components["schemas"]["DatasetTable"];

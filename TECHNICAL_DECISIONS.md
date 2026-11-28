@@ -361,6 +361,22 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-061: Bulk upload command-line tool
+_2026-11-28_
+- `scripts/rdl-upload.py` (Python 3.9+, standard library only, so nothing to install on a researcher's machine) uploads files and folders through the same resumable upload API as the web app. Each file is one upload named after its path below the folder (`visits/2024.csv` becomes `visits__2024.csv`), and two files that would get the same name are refused. Hidden files are skipped.
+- **Resumable.** A state file records each file's session and the parts sent, written atomically after every part. Running the command again skips finished files and resumes a file from its first missing part. An expired or unknown session (404/409/410) is forgotten, so the next run starts that file again. Network errors, 429 and 5xx are retried with backoff.
+- **Scriptable.** The token comes from `RDL_TOKEN`, which keeps it out of shell history. Exit status 1 if any file failed; `--json` prints one result per file; `--dry-run` lists what would be uploaded.
+- Tested against a fake API: names, contents, resume without re-sending, retries, a fresh session after expiry, name clashes. A fault where re-running re-sends all parts is caught. Checking the real API showed that the completion reply nests the file id (`file.id`); the tool and its fake were fixed to match. CI runs the tests.
+Accepted.
+
+## TD-060: Small Phase I items: light and offline local stacks, workspace default theme, Helm chart
+_2026-11-28_
+- **Light local stack (EN-6.1).** `deploy/dev/compose.light.yaml` drops the virus scanner and the statistics worker (compose profiles; the worker's dependencies are replaced with `!override`): two fewer images to build and about 1.5 GB less memory. Uploads are not scanned, which the API allows only with `RDL_ENV=dev/test`, and statistics are switched off.
+- **Local model (EN-4.5).** `deploy/dev/compose.ollama.yaml` adds Ollama and pulls a model once (default `qwen2.5:7b`), wired through the existing OpenAI-compatible provider, so the copilot runs offline. The image-pin check now covers every dev compose file. Ollama is a listed dev-only exception until the pin workflow runs (KI-035).
+- **Workspace default theme (EN-6.2).** Admins pick a default theme next to the brand colour (`tenant_branding.default_theme`, migration 0033, same API and audit). People who have not chosen a theme themselves see it. A personal choice in Appearance always wins and is now stored only when the person makes it: preference updates save just the keys they change, so the automatic brand update no longer records a theme. The default is cached (`rdl.workspaceTheme`) so the first paint already uses it. The boot script follows the same rule, checked by the existing parity test.
+- **Helm chart (EN-3.6).** `deploy/helm/rdl` is generated from the Kustomize base by `scripts/helm-chart.py`. Only images, host, replica counts and the ConfigMap become values, so there is one source of truth. CI checks that the chart matches the base, then lints and renders it through kubeconform. Helm itself cannot run in the build workspace (its download host is blocked), so the chart is checked here by validating an equivalent render (18 resources valid). The real `helm lint`/`template` runs in CI (KI-034).
+Accepted.
+
 ## TD-059: Cloud key management for the connector key
 _2026-11-28_
 - **What is wrapped.** The platform has one application-level encryption key, the connector key that seals database and storage passwords (TD-051). It may now be given as a `kms:` reference: AWS KMS (`kms:aws:<ARN>:<base64>`), Google Cloud KMS (`kms:gcp:<key name>:<base64>`) or Azure Key Vault (`kms:azure:<key URL>:<base64url>`, RSA-OAEP-256). The API and the worker unwrap it once at start-up with their pod identity (IRSA, GKE or Azure workload identity) and keep it only in memory. Settings validation checks the reference's form, and refuses an AWS key that is not an ARN, a Google key name that is not one, and Azure keys outside `*.vault.azure.net`.

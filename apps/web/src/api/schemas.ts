@@ -554,7 +554,10 @@ export const SsoMapping = z.object({
 export type SsoMapping = z.infer<typeof SsoMapping>;
 
 /** The workspace brand colour (TD-048); null is the product default. */
-export const Branding = z.object({ brand_color: z.string().regex(/^#[0-9a-f]{6}$/).nullable() });
+export const Branding = z.object({
+  brand_color: z.string().regex(/^#[0-9a-f]{6}$/).nullable(),
+  default_theme: z.enum(["ledger", "console", "atlas", "blueprint", "monolith"]).nullable().optional(),
+});
 export type Branding = z.infer<typeof Branding>;
 
 /** Database connections and imports (EN-1.1, TD-051). Passwords are write-only. */

@@ -253,3 +253,12 @@ jobs:
               echo "::error::overlays/$o uses a floating image tag"; exit 1
             fi
           done
+      - name: Bulk upload tool tests (EN-1.6)
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Helm chart matches the base and renders (EN-3.6)
+        run: |
+          set -euo pipefail
+          python3 scripts/helm-chart.py --check
+          helm lint deploy/helm/rdl
+          helm template rdl deploy/helm/rdl --set host=research.uni.edu --set image.tag=v0.1.0 \
+            | kubeconform -strict -summary -kubernetes-version 1.31.0 -

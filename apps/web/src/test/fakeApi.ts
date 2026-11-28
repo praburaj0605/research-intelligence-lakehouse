@@ -552,8 +552,9 @@ export function fakeApi(
     setBranding: async (_t: string, b: Branding) => {
       if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
       if (b.brand_color !== null && !/^#[0-9a-f]{6}$/.test(b.brand_color)) throw new ApiError(422, "invalid", "brand_color must be a colour like #2b59c3");
-      extras.branding = { ...b };
-      return { ...b };
+      const out = { brand_color: b.brand_color, default_theme: b.default_theme ?? null };
+      extras.branding = out;
+      return { ...out };
     },
     getFeatures: async () => ({ ...extras.features }),
     getAiPolicy: async () => ({ ...extras.aiPolicy }),

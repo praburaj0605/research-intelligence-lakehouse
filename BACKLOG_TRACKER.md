@@ -120,7 +120,7 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-1.3 | Incremental import by key or timestamp; full change-data-capture is a stretch goal | P2 | M | DONE-V | EN-1.2 | TD-051: cursor by key or timestamp; CDC not done |
 | EN-1.4 | On-premises connector agent for databases behind an institution's firewall | P2 | L | TODO | EN-1.1 | |
 | EN-1.5 | Connector safety: outbound allow-list, no connections to internal addresses, per-organisation limits, audit trail of every import | P1 | S | DONE-V | — | TD-051 |
-| EN-1.6 | Bulk upload command-line tool (folders, resumable, scriptable) | P3 | S | TODO | — | |
+| EN-1.6 | Bulk upload command-line tool (folders, resumable, scriptable) | P3 | S | DONE-V | — | TD-061: scripts/rdl-upload.py |
 
 ### I-2 · Migrating from other lakehouses
 | ID | Item | Pri | Size | Status | Depends | Notes |
@@ -139,7 +139,7 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-3.3 | Cloud workload identity for storage instead of static keys (AWS IRSA, Azure Workload Identity, GCP Workload Identity) | P2 | M | DONE-U | EN-3.1, EN-3.2 | TD-053: storage uses the pod identity when no keys are set; cloud run pending (KI-040) |
 | EN-3.4 | Reference deployments, each smoke-tested: AWS (EKS, RDS, S3), Azure (AKS, Azure Database, Blob), GCP (GKE, Cloud SQL, GCS), on-premises (Kubernetes, RustFS) | P1 | L | BLOCKED | EN-3.1, EN-3.2 | Needs AWS, Azure and GCP accounts and CI (KI-034); storage side ready (TD-053) |
 | EN-3.5 | Cloud key management (AWS KMS, Azure Key Vault, GCP KMS) for secrets and encryption keys | P2 | M | DONE-U | EN-3.4 | TD-059: connector key wrapped by AWS KMS / Key Vault / Cloud KMS; other secrets via CSI or External Secrets; real unwrap pending (KI-040) |
-| EN-3.6 | Helm chart alongside the Kustomize overlays | P3 | S | TODO | — | |
+| EN-3.6 | Helm chart alongside the Kustomize overlays | P3 | S | DONE-U | — | TD-060: generated from the base; helm lint/template in CI (KI-034) |
 
 ### I-4 · AI model providers
 | ID | Item | Pri | Size | Status | Depends | Notes |
@@ -148,7 +148,7 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-4.2 | Google Vertex AI (Gemini, Claude on Vertex) | P2 | M | DONE-U | — | TD-056; real call pending (KI-041) |
 | EN-4.3 | Azure OpenAI: deployment-based addresses, key or Entra ID sign-in | P1 | S | DONE-U | — | TD-054: key or workload identity; real call pending (KI-041) |
 | EN-4.4 | Admin screen for AI providers: choose provider and model, test the connection, see usage | P2 | M | DONE-V | — | TD-056: model stays a deployment setting (keys are deployment secrets) |
-| EN-4.5 | Local-model quick start (Ollama option in the local setup) for on-premises and offline use | P3 | S | TODO | — | |
+| EN-4.5 | Local-model quick start (Ollama option in the local setup) for on-premises and offline use | P3 | S | DONE-U | — | TD-060: compose.ollama.yaml; not run (no Docker in the build workspace) |
 
 ### I-5 · Identity providers
 | ID | Item | Pri | Size | Status | Depends | Notes |
@@ -163,8 +163,8 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 ### I-6 · Carry-overs
 | ID | Item | Pri | Size | Status | Depends | Notes |
 |----|------|-----|------|--------|---------|-------|
-| EN-6.1 | Light local setup without the virus scanner and statistics worker | P3 | S | TODO | — | KI-037 |
-| EN-6.2 | Workspace-wide default theme set by an admin, alongside the brand colour | P3 | S | TODO | — | TD-047, TD-048 |
+| EN-6.1 | Light local setup without the virus scanner and statistics worker | P3 | S | DONE-U | — | TD-060: compose.light.yaml; config checked with docker compose, not run |
+| EN-6.2 | Workspace-wide default theme set by an admin, alongside the brand colour | P3 | S | DONE-V | — | TD-060 |
 
 ## Decision gates (doc 02 §13): must pass before dependent work
 | ID | Gate | Status |

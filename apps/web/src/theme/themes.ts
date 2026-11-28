@@ -22,6 +22,8 @@ export interface Prefs {
 export const DEFAULT_THEME: ThemeId = "ledger";
 export const DEFAULT_BRAND = "#2b59c3";
 export const STORAGE_KEYS = { theme: "rdl.theme", mode: "rdl.mode", brand: "rdl.brand" } as const;
+/** The workspace's default theme (EN-6.2), cached for the first paint; a person's own choice wins. */
+export const WORKSPACE_THEME_KEY = "rdl.workspaceTheme";
 
 export const isTheme = (v: unknown): v is ThemeId => THEMES.some((t) => t.id === v);
 export const isMode = (v: unknown): v is Mode => v === "system" || v === "light" || v === "dark";
@@ -45,7 +47,8 @@ export function readPrefs(): Prefs {
       return null;
     }
   };
-  const theme = get(STORAGE_KEYS.theme);
+  const own = get(STORAGE_KEYS.theme);
+  const theme = isTheme(own) ? own : get(WORKSPACE_THEME_KEY);
   const mode = get(STORAGE_KEYS.mode);
   const brand = get(STORAGE_KEYS.brand);
   return {
@@ -55,13 +58,35 @@ export function readPrefs(): Prefs {
   };
 }
 
-export function writePrefs(p: Prefs): void {
+/** Whether this browser has a theme the person chose themselves. */
+export function hasOwnTheme(): boolean {
+  try {
+    return isTheme(storage()?.getItem(STORAGE_KEYS.theme));
+  } catch {
+    return false;
+  }
+}
+
+/** Cache (or clear) the workspace's default theme for the next first paint. */
+export function writeWorkspaceTheme(theme: ThemeId | null): void {
+  try {
+    if (theme) storage()?.setItem(WORKSPACE_THEME_KEY, theme);
+    else storage()?.removeItem(WORKSPACE_THEME_KEY);
+  } catch {
+    // Blocked storage: the default still applies for this visit.
+  }
+}
+
+/** Store the given preferences (all of them by default). */
+export function writePrefs(p: Prefs, keys: (keyof Prefs)[] = ["theme", "mode", "brand"]): void {
   const s = storage();
   try {
-    s?.setItem(STORAGE_KEYS.theme, p.theme);
-    s?.setItem(STORAGE_KEYS.mode, p.mode);
-    if (p.brand === DEFAULT_BRAND) s?.removeItem(STORAGE_KEYS.brand);
-    else s?.setItem(STORAGE_KEYS.brand, p.brand);
+    if (keys.includes("theme")) s?.setItem(STORAGE_KEYS.theme, p.theme);
+    if (keys.includes("mode")) s?.setItem(STORAGE_KEYS.mode, p.mode);
+    if (keys.includes("brand")) {
+      if (p.brand === DEFAULT_BRAND) s?.removeItem(STORAGE_KEYS.brand);
+      else s?.setItem(STORAGE_KEYS.brand, p.brand);
+    }
   } catch {
     // Storage full or blocked: the choice still applies for this visit.
   }

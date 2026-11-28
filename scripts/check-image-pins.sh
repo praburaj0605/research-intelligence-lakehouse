@@ -36,7 +36,7 @@ refs() {
       | grep -vE '^(https?|actions|docker)/' || true
   done
 }
-for f in deploy/dev/compose.yaml .github/workflows/*.yml; do
+for f in deploy/dev/compose*.yaml .github/workflows/*.yml; do
   while read -r ref; do
     [ -z "$ref" ] && continue
     case "$ref" in '*'*|*'${{'*|'$'*) continue ;; esac  # YAML aliases and expressions

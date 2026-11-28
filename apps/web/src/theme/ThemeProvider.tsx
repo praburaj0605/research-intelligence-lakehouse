@@ -17,10 +17,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => applyPrefs(document.documentElement, prefs, systemDark), [prefs, systemDark]);
 
-  const setPrefs = useCallback((patch: Partial<Prefs>) => {
+  const setPrefs = useCallback((patch: Partial<Prefs>, persist = true) => {
     setState((p) => {
       const next = { ...p, ...patch };
-      writePrefs(next);
+      if (persist) writePrefs(next, Object.keys(patch) as (keyof Prefs)[]);
       return next;
     });
   }, []);

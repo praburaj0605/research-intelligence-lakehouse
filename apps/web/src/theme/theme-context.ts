@@ -3,7 +3,8 @@ import type { Prefs } from "./themes";
 
 export interface ThemeContextValue {
   prefs: Prefs;
-  setPrefs: (patch: Partial<Prefs>) => void;
+  /** `persist: false` applies without remembering it as this person's choice. */
+  setPrefs: (patch: Partial<Prefs>, persist?: boolean) => void;
   /** The mode actually shown (system resolved). */
   resolvedMode: "light" | "dark";
 }

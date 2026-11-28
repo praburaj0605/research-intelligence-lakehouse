@@ -361,6 +361,14 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-059: Cloud key management for the connector key
+_2026-11-28_
+- **What is wrapped.** The platform has one application-level encryption key, the connector key that seals database and storage passwords (TD-051). It may now be given as a `kms:` reference: AWS KMS (`kms:aws:<ARN>:<base64>`), Google Cloud KMS (`kms:gcp:<key name>:<base64>`) or Azure Key Vault (`kms:azure:<key URL>:<base64url>`, RSA-OAEP-256). The API and the worker unwrap it once at start-up with their pod identity (IRSA, GKE or Azure workload identity) and keep it only in memory. Settings validation checks the reference's form, and refuses an AWS key that is not an ARN, a Google key name that is not one, and Azure keys outside `*.vault.azure.net`.
+- **Everything else** (database URLs, storage keys, the catalog credential, AI keys) is already read from mounted files (`RDL_*_FILE`). The Secrets Store CSI driver or External Secrets fills those from AWS Secrets Manager, Azure Key Vault or Google Secret Manager with no platform change. That is documented rather than built.
+- **No cloud SDKs.** AWS requests are signed with object_store's SigV4 signer; Google and Azure tokens come from the same credential code as the AI providers (TD-054, TD-056).
+- **Tested** against stand-in servers: the signed KMS `Decrypt` request (scope, session token, body), Cloud KMS `decrypt` and Key Vault `unwrapkey` paths and bodies, and reference parsing. A real unwrap needs the cloud accounts (KI-040).
+Accepted.
+
 ## TD-058: Migration assistant: plan, dry run, reconciliation
 _2026-11-28_
 - **Plan and dry run.** `POST /v1/tenants/{id}/projects/{id}/imports/plan` takes up to 50 tables of one connection. With `dry_run` it reads the first 100 rows of each (nothing is written; a table larger than that counts as readable) and reports per table whether it can be read and why not. Without it, it creates one whole-table import per table, with an optional schedule, and starts them. A table already imported into the project is reported, not duplicated. A table that does not exist still gets an import, whose first run fails with the usual message; the dry run is there to catch that first. On the project page, "Several tables at once" ticks tables, checks them, then imports them.

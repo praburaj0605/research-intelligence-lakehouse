@@ -8,7 +8,8 @@ use rdl_jobs::{Worker, WorkerConfig};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let settings = Settings::load()?;
+    let mut settings = Settings::load()?;
+    settings.resolve_wrapped_keys().await?;
     let _telemetry = rdl_api::telemetry::init(settings.log_json, settings.otel_enabled)?;
     let db = Db::connect(&settings.database_url, settings.db_max_connections).await?;
     db.assert_rls_enforced().await?;

@@ -3,7 +3,8 @@ use rdl_db::{Db, MIGRATOR};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let settings = Settings::load()?;
+    let mut settings = Settings::load()?;
+    settings.resolve_wrapped_keys().await?;
     let _telemetry = rdl_api::telemetry::init(settings.log_json, settings.otel_enabled)?;
     // `rdl-api migrate`: apply migrations and exit (Kubernetes migration Job).
     let migrate_only = std::env::args().nth(1).as_deref() == Some("migrate");

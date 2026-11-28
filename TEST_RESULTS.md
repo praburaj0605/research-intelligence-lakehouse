@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 6, 2026-11-28: cloud key management (TD-059)
+| Check | How | Result |
+|---|---|---|
+| References | AWS ARN, Google key name and Key Vault URL parsed; non-ARN, path tricks, plain http, a non-Key-Vault host, unknown service and bad encodings refused | pass |
+| Unwrap | stand-in servers: KMS `Decrypt` signed for `<region>/kms` with the session token; Cloud KMS `decrypt` path and bearer; Key Vault `unwrapkey` with RSA-OAEP-256 | pass |
+| Settings | a wrapped key passes validation by form and cannot be used until unwrapped; a plain key is left as it is | pass |
+| Fault caught | Azure key URL on any host | fails its test |
+
 ## Session 6, 2026-11-28: migration assistant (TD-058)
 | Check | How | Result |
 |---|---|---|

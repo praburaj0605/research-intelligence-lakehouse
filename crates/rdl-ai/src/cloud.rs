@@ -64,7 +64,7 @@ impl Bedrock {
 }
 
 /// The AWS credential chain, as object_store's S3 client resolves it.
-fn aws_credentials(region: &str) -> Result<AwsCredentialProvider, LlmError> {
+pub(crate) fn aws_credentials(region: &str) -> Result<AwsCredentialProvider, LlmError> {
     let s3 = object_store::aws::AmazonS3Builder::from_env()
         .with_region(region)
         .with_bucket_name("rdl-credentials-only")
@@ -267,6 +267,7 @@ pub(crate) fn azure_chat_url(endpoint: &str, deployment: &str, api_version: &str
 pub(crate) struct Entra {
     http: reqwest::Client,
     token_url: String,
+    scope: &'static str,
     client_id: String,
     token_file: String,
     cached: Mutex<Option<(String, Instant)>>,
@@ -277,6 +278,11 @@ const COGNITIVE_SCOPE: &str = "https://cognitiveservices.azure.com/.default";
 impl Entra {
     /// From the variables the workload identity webhook sets on the pod.
     pub(crate) fn from_env(http: reqwest::Client) -> Result<Self, LlmError> {
+        Self::from_env_for(http, COGNITIVE_SCOPE)
+    }
+
+    /// For another Entra-protected service (Key Vault: `https://vault.azure.net/.default`).
+    pub(crate) fn from_env_for(http: reqwest::Client, scope: &'static str) -> Result<Self, LlmError> {
         let var = |k: &str| {
             std::env::var(k).map_err(|_| {
                 LlmError::Provider(format!(
@@ -285,13 +291,16 @@ impl Entra {
             })
         };
         let authority = std::env::var("AZURE_AUTHORITY_HOST").unwrap_or_else(|_| "https://login.microsoftonline.com/".into());
-        Ok(Self::new(http, &authority, &var("AZURE_TENANT_ID")?, &var("AZURE_CLIENT_ID")?, &var("AZURE_FEDERATED_TOKEN_FILE")?))
+        let mut e = Self::new(http, &authority, &var("AZURE_TENANT_ID")?, &var("AZURE_CLIENT_ID")?, &var("AZURE_FEDERATED_TOKEN_FILE")?);
+        e.scope = scope;
+        Ok(e)
     }
 
     pub(crate) fn new(http: reqwest::Client, authority: &str, tenant: &str, client_id: &str, token_file: &str) -> Self {
         Self {
             http,
             token_url: format!("{}/{tenant}/oauth2/v2.0/token", authority.trim_end_matches('/')),
+            scope: COGNITIVE_SCOPE,
             client_id: client_id.into(),
             token_file: token_file.into(),
             cached: Mutex::new(None),
@@ -316,7 +325,7 @@ impl Entra {
             .body(form(&[
                 ("grant_type", "client_credentials"),
                 ("client_id", self.client_id.as_str()),
-                ("scope", COGNITIVE_SCOPE),
+                ("scope", self.scope),
                 ("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
                 ("client_assertion", assertion.trim()),
             ]))

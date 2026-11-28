@@ -2,6 +2,7 @@
 //! execute; validators check; the researcher approves.
 
 mod cloud;
+pub mod kms;
 pub mod copilot;
 pub mod policy;
 pub mod provider;

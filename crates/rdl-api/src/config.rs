@@ -270,6 +270,11 @@ impl ConnectorSettings {
             .secret_key
             .as_deref()
             .ok_or_else(|| anyhow::anyhow!("connectors.secret_key is required when connectors are enabled"))?;
+        if rdl_ai::kms::is_wrapped(key) {
+            // Unwrapped by `resolve_wrapped_keys` at start-up; here only its form is checked.
+            rdl_ai::kms::parse(key).map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
+            anyhow::bail!("connectors.secret_key is still wrapped: call resolve_wrapped_keys first");
+        }
         let keys = rdl_db::SecretBox::from_base64(key).map_err(|e| anyhow::anyhow!(e))?;
         let allowed_networks = Self::list(&self.allowed_networks)
             .iter()
@@ -532,10 +537,32 @@ impl Settings {
         Ok(s)
     }
 
+    /// EN-3.5: unwrap keys given as `kms:…` references with the cloud key
+    /// service, once, before the API or worker starts. Plain keys are left as they are.
+    pub async fn resolve_wrapped_keys(&mut self) -> anyhow::Result<()> {
+        if let Some(k) = self.connectors.secret_key.clone()
+            && rdl_ai::kms::is_wrapped(&k)
+        {
+            use base64::Engine as _;
+            let raw = rdl_ai::kms::unwrap(&k).await.map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
+            self.connectors.secret_key = Some(base64::engine::general_purpose::STANDARD.encode(raw));
+            tracing::info!("connector key unwrapped with the cloud key service");
+        }
+        Ok(())
+    }
+
     /// Fail closed on unsafe combinations.
     pub fn validate(&self) -> anyhow::Result<()> {
         if self.connectors.enabled {
-            self.connectors.import_settings()?;
+            match self.connectors.secret_key.as_deref() {
+                // A wrapped key is checked for form here and unwrapped at start-up (EN-3.5).
+                Some(k) if rdl_ai::kms::is_wrapped(k) => {
+                    rdl_ai::kms::parse(k).map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
+                }
+                _ => {
+                    self.connectors.import_settings()?;
+                }
+            }
         }
         let q = &self.query;
         if q.timeout_secs == 0 || q.timeout_secs >= self.request_timeout_secs {
@@ -928,6 +955,25 @@ mod tests {
         gcs.gcs_service_account_key = Some("not json".into());
         assert!(gcs.build().is_err(), "a malformed key is refused at start-up");
         assert!(!format!("{gcs:?}").contains("not json"), "key redacted");
+    }
+
+    #[tokio::test]
+    async fn wrapped_connector_keys_are_checked_then_unwrapped_at_start() {
+        // EN-3.5: a kms: reference passes validation by its form alone.
+        let mut s = base();
+        s.connectors.enabled = true;
+        s.connectors.secret_key = Some("kms:aws:arn:aws:kms:eu-central-1:111122223333:key/k:d3JhcHBlZA==".into());
+        s.validate().expect("a well-formed reference is valid");
+        assert!(s.connectors.import_settings().err().unwrap().to_string().contains("still wrapped"));
+        s.connectors.secret_key = Some("kms:aws:key/k:d3JhcHBlZA==".into());
+        assert!(s.validate().is_err(), "an AWS key must be an ARN");
+        // A plain key needs no unwrapping.
+        use base64::Engine as _;
+        let plain = base64::engine::general_purpose::STANDARD.encode([9u8; 32]);
+        s.connectors.secret_key = Some(plain.clone());
+        s.resolve_wrapped_keys().await.unwrap();
+        assert_eq!(s.connectors.secret_key.as_deref(), Some(plain.as_str()));
+        s.connectors.import_settings().expect("plain key");
     }
 
     #[test]

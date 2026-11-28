@@ -63,6 +63,22 @@ The manifests do not create these:
   | `ai-api-key` | optional; only when a copilot provider is configured |
   | `connector-key` | optional; 32 random bytes, base64 (`openssl rand -base64 32`), sealing database-connection passwords. To turn connectors on, set `RDL_CONNECTORS__ENABLED: "true"` and uncomment `RDL_CONNECTORS__SECRET_KEY_FILE` in the ConfigMap. Losing or changing this key makes stored connection passwords unreadable; admins then re-enter them. The backend NetworkPolicy allows ports 5432 and 443 only: add the ports of the databases or catalogs you import from (3306 MySQL, 1433 SQL Server, ...) to `rdl-backend-egress`. |
 
+**Cloud key management (EN-3.5, TD-059).** The connector key can be stored
+wrapped by the cloud's key service instead of in the clear; the API and the
+worker unwrap it once at start-up with their pod identity and keep it only in
+memory. Put one of these in `connector-key`:
+
+| Service | Value | The pod's identity needs |
+|---|---|---|
+| AWS KMS | `kms:aws:<key ARN>:<base64 ciphertext>` (from `aws kms encrypt --plaintext fileb://key.bin`) | `kms:Decrypt` on that key (EKS IRSA) |
+| Google Cloud KMS | `kms:gcp:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>:<base64 ciphertext>` | `roles/cloudkms.cryptoKeyDecrypter` (GKE Workload Identity) |
+| Azure Key Vault | `kms:azure:https://<vault>.vault.azure.net/keys/<name>/<version>:<base64url ciphertext>` (wrapped with RSA-OAEP-256) | *unwrapKey* on the key (Azure Workload Identity) |
+
+Every other secret already comes from a mounted file. To keep those in the
+cloud's secret manager too, mount them with the Secrets Store CSI driver or
+External Secrets (AWS Secrets Manager, Azure Key Vault, Google Secret
+Manager); nothing in the platform changes.
+
 Secrets are mounted as files and read through the `RDL_*_FILE` convention, so
 they never appear in the pod's environment. The production configuration
 checks refuse to start the API if any of these settings is wrong:

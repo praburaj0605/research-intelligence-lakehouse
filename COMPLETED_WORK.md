@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: cloud key management (TD-059; EN-3.5)
+- The connector key may be wrapped by AWS KMS, Azure Key Vault or Google Cloud KMS and is unwrapped at start-up with the pod identity.
 ### Phase I: migration assistant (TD-058; EN-2.5)
 - Plan many tables at once with a dry run, then import them all; reconcile an import's row and per-column counts with its source.
 ### Phase I: Parquet and Delta folders (TD-057; EN-2.2)

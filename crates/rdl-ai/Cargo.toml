@@ -25,6 +25,7 @@ hex = "0.4.3"
 object_store = { version = "0.14.2", features = ["aws", "gcp"] }
 http = "1"
 percent-encoding = "2"
+base64 = "0.22.1"
 
 [dev-dependencies]
 rdl-db = { path = "../rdl-db", features = ["testing"] }

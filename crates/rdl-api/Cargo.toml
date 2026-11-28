@@ -43,6 +43,8 @@ uuid.workspace = true
 sqlx.workspace = true
 utoipa.workspace = true
 
+base64 = "0.22.1"
+
 [dev-dependencies]
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 rdl-db = { path = "../rdl-db", features = ["testing"] }
@@ -53,7 +55,6 @@ sqlx.workspace = true
 tempfile = "3.27.0"
 rdl-ai = { path = "../rdl-ai" }
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
-base64 = "0.22.1"
 
 [lints]
 workspace = true

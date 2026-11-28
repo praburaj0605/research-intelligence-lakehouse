@@ -62,6 +62,11 @@ pub struct ConnectionBody {
     /// Iceberg REST catalog only: OAuth2 scope, e.g. `PRINCIPAL_ROLE:ALL` (Polaris, Snowflake Open Catalog).
     #[serde(default)]
     oauth_scope: String,
+    /// Snowflake only: the warehouse that runs the queries (required) and the role (optional).
+    #[serde(default)]
+    warehouse: String,
+    #[serde(default)]
+    role_name: String,
     /// Required when creating; omit when updating to keep the stored one. Never returned.
     password: Option<String>,
     /// `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed).
@@ -79,6 +84,8 @@ impl ConnectionBody {
             username: &self.username,
             path: self.path.trim(),
             oauth_scope: &self.oauth_scope,
+            warehouse: &self.warehouse,
+            role_name: &self.role_name,
             tls: self.tls.as_deref().unwrap_or("verify_full"),
             password: self.password.as_deref(),
         }

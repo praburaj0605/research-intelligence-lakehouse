@@ -361,6 +361,14 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-063: Snowflake connector
+_2026-11-28_
+- **What.** Connection kind `snowflake`: account host, database, user, warehouse (required) and role (optional; a read-only role is advised), with the same imports, schedules, versions, reconciliation and audit as other databases. Schemas and tables are listed from the database's `INFORMATION_SCHEMA`; each table imports into the project the import belongs to. Incremental imports by a number, date or timestamp column work as for other databases, with the saved position sent as a typed bind parameter.
+- **Through the SQL API, no driver.** Statements go to `/api/v2/statements` over HTTPS. A long statement (202) is polled, results are read partition by partition, and gzip-compressed partitions are unpacked. Types come from the result metadata: numbers with scale 0 become integers (text if they overflow 64 bits), other numbers stay exact as text, dates and timestamps are parsed from Snowflake's epoch encoding (TZ and LTZ to UTC), binary from hex. Semi-structured values (VARIANT, OBJECT, ARRAY) arrive as JSON text.
+- **Sign-in.** Key pair: the secret is an unencrypted PKCS#8 private key, and each request carries a JWT (RS256, issuer `ACCOUNT.USER.SHA256:<public key fingerprint>`, valid 50 minutes). Or a programmatic access token. Both are sealed like other connection secrets. The host must pass the connector policy, the client connects only to the checked address (by name, so the certificate is verified), TLS is always on, and no redirects are followed. No new crates: reqwest, jsonwebtoken, rsa and flate2 were already in the build.
+- **Tested** against a stand-in SQL API (listing, a 202 then a two-partition result with a gzip partition, the request's warehouse, role, database and binding, and the written types) and with a real key pair for the JWT. A real Snowflake account is not used (KI-044).
+Accepted.
+
 ## TD-062: SCIM 2.0 provisioning
 _2026-11-28_
 - **Scope.** Users only, the RFC 7644 subset Entra ID and Okta use: `ServiceProviderConfig`, `ResourceTypes`, Users list with `userName eq` and paging, create, get, replace, patch (`active`, `userName`, `displayName`, `externalId`, by path or as a value object, `"True"`/`"False"` strings accepted) and delete. SCIM errors and `application/scim+json` throughout. Groups are not provisioned: roles already come from the group claim at sign-in (TD-033), and keeping one source avoids two systems disagreeing about a role.

@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: Snowflake connector (TD-063; EN-2.3)
+- `snowflake` connections through the SQL API (key pair or access token), full and incremental imports, reconciliation counts.
 ### Phase I: SCIM provisioning (TD-062; EN-5.4)
 - `/api/scim/v2/Users` for Entra ID and Okta; deactivation removes access at once; tokens on Workspace settings.
 ### Phase I: bulk upload tool (TD-061; EN-1.6)

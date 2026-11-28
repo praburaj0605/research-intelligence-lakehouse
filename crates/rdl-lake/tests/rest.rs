@@ -284,6 +284,8 @@ async fn an_external_rest_catalog_table_is_copied_in() {
         tls: if url.scheme() == "http" { Tls::Disable } else { Tls::VerifyFull },
         path: url.path().trim_end_matches('/').into(),
         oauth_scope: String::new(),
+        warehouse: String::new(),
+        role_name: String::new(),
         catalogs: None,
     };
     let ci = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];

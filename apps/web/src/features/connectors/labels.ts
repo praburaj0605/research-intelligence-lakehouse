@@ -8,6 +8,7 @@ export const KIND_LABEL: Record<ConnectionKind, string> = {
   s3_files: "Parquet or Delta files in S3-compatible storage",
   azure_files: "Parquet or Delta files in Azure Blob / ADLS",
   gcs_files: "Parquet or Delta files in Google Cloud Storage",
+  snowflake: "Snowflake",
 };
 export const DEFAULT_PORT: Record<ConnectionKind, number> = {
   postgres: 5432,
@@ -17,6 +18,7 @@ export const DEFAULT_PORT: Record<ConnectionKind, number> = {
   s3_files: 443,
   azure_files: 443,
   gcs_files: 443,
+  snowflake: 443,
 };
 export const isCatalog = (k: ConnectionKind) => k === "iceberg_rest";
 export const isFiles = (k: ConnectionKind) => k === "s3_files" || k === "azure_files" || k === "gcs_files";
@@ -31,6 +33,10 @@ export interface FieldLabels {
   path?: string;
   /** The host is derived (Azure) or fixed (GCS), so it is not asked for. */
   fixedHost?: (username: string) => string;
+  /** Always TLS with a checked certificate: no encryption choice. */
+  tlsOnly?: boolean;
+  /** Snowflake: warehouse (required) and role. */
+  warehouse?: boolean;
 }
 const DATABASE: FieldLabels = { host: "Host", database: "Database name", username: "Username", password: "Password" };
 export const FIELDS: Record<ConnectionKind, FieldLabels> = {
@@ -41,6 +47,7 @@ export const FIELDS: Record<ConnectionKind, FieldLabels> = {
   s3_files: { host: "Endpoint host", database: "Bucket", username: "Access key ID", password: "Secret access key", path: "Folder" },
   azure_files: { database: "Container", username: "Storage account", password: "Account key", path: "Folder", fixedHost: (a) => `${a.trim().toLowerCase()}.blob.core.windows.net` },
   gcs_files: { database: "Bucket", password: "Service account key (JSON)", path: "Folder", fixedHost: () => "storage.googleapis.com" },
+  snowflake: { host: "Account host", database: "Database", username: "User", password: "Private key (PEM) or access token", tlsOnly: true, warehouse: true },
 };
 export const TLS_LABEL: Record<TlsMode, string> = {
   verify_full: "Encrypted, certificate checked (recommended)",

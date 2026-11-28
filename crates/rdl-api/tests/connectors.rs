@@ -326,6 +326,14 @@ async fn iceberg_catalog_connections_have_their_own_rules() {
         "port": 443, "path": "/curated", "database_name": "uni-lab", "username": "", "password": key}))).await;
     assert_eq!(st, StatusCode::CREATED, "{g}");
     assert!(!g.to_string().contains("service_account"));
+    // EN-2.3: Snowflake needs a warehouse; others may not have one.
+    let sf = |wh: &str| json!({"name": format!("SF {wh}"), "kind": "snowflake", "host": "uni.snowflakecomputing.com", "port": 443,
+        "database_name": "RESEARCH", "username": "LOADER", "password": "pat", "warehouse": wh, "role_name": "READER"});
+    assert_eq!(call(&e.s, "POST", &conns, Some(&admin), Some(sf(""))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let (st, c) = call(&e.s, "POST", &conns, Some(&admin), Some(sf("WH_XS"))).await;
+    assert_eq!((st, c["warehouse"].as_str(), c["role_name"].as_str()), (StatusCode::CREATED, Some("WH_XS"), Some("READER")), "{c}");
+    let pg_with_wh = json!({"name": "pg wh", "kind": "postgres", "host": "db.example.org", "port": 5432, "database_name": "d", "username": "u", "password": "p", "warehouse": "WH"});
+    assert_eq!(call(&e.s, "POST", &conns, Some(&admin), Some(pg_with_wh)).await.0, StatusCode::UNPROCESSABLE_ENTITY);
     let (st, s3) = call(&e.s, "POST", &conns, Some(&admin), Some(json!({"name": "S3 lake", "kind": "s3_files", "host": "s3.eu-west-1.amazonaws.com",
         "port": 443, "path": "/data", "database_name": "lake", "username": "AKIA1", "password": "secret"}))).await;
     assert_eq!(st, StatusCode::CREATED, "{s3}");

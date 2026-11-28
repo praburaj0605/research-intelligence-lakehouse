@@ -7723,6 +7723,13 @@
             "type": "string",
             "description": "Iceberg REST catalog only: OAuth2 scope, e.g. `PRINCIPAL_ROLE:ALL` (Polaris, Snowflake Open Catalog)."
           },
+          "warehouse": {
+            "type": "string",
+            "description": "Snowflake only: the warehouse that runs the queries (required) and the role (optional)."
+          },
+          "role_name": {
+            "type": "string"
+          },
           "password": {
             "type": [
               "string",
@@ -7972,6 +7979,8 @@
           "username",
           "path",
           "oauth_scope",
+          "warehouse",
+          "role_name",
           "tls",
           "created_at",
           "updated_at"
@@ -8007,6 +8016,13 @@
           "oauth_scope": {
             "type": "string",
             "description": "OAuth2 scope requested from an Iceberg REST catalog; empty = default."
+          },
+          "warehouse": {
+            "type": "string",
+            "description": "Snowflake only: the warehouse that runs the queries, and the role (empty = the user's default)."
+          },
+          "role_name": {
+            "type": "string"
           },
           "tls": {
             "type": "string"

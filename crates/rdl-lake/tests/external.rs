@@ -102,6 +102,8 @@ fn src(port: u16) -> Source {
         tls: Tls::Disable,
         path: "/cat".into(),
         oauth_scope: String::new(),
+        warehouse: String::new(),
+        role_name: String::new(),
         catalogs: None,
     }
 }

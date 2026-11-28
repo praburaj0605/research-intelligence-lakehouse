@@ -628,6 +628,8 @@ mod tests {
             tls: Tls::Disable,
             path: "/".into(),
             oauth_scope: String::new(),
+            warehouse: String::new(),
+            role_name: String::new(),
             catalogs: None,
         };
         let plain = Policy { allow_plaintext: true, ..Policy::default() };

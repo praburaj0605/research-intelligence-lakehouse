@@ -13,6 +13,7 @@ pub mod safety;
 pub mod sink;
 
 mod postgres;
+mod snowflake;
 #[cfg(feature = "mysql")]
 mod mysql;
 #[cfg(feature = "sqlserver")]
@@ -77,6 +78,9 @@ pub struct Source {
     pub path: String,
     /// OAuth2 scope for an Iceberg REST catalog; empty = default.
     pub oauth_scope: String,
+    /// Snowflake warehouse and role (TD-063); empty otherwise.
+    pub warehouse: String,
+    pub role_name: String,
     /// Reads Iceberg catalogs (EN-2.1); `None` where this build has none.
     pub catalogs: Option<Arc<dyn CatalogSource>>,
 }
@@ -94,6 +98,8 @@ impl Source {
             tls: Tls::parse(&c.tls).unwrap_or(Tls::VerifyFull),
             path: c.path.clone(),
             oauth_scope: c.oauth_scope.clone(),
+            warehouse: c.warehouse.clone(),
+            role_name: c.role_name.clone(),
             catalogs,
         }
     }
@@ -308,6 +314,7 @@ pub async fn list_tables(src: &Source, policy: &safety::Policy, timeout: Duratio
     let work = async {
         match src.kind.as_str() {
             "postgres" => postgres::list_tables(src, &t, timeout).await,
+            "snowflake" => snowflake::list_tables(src, &t, timeout).await,
             #[cfg(feature = "mysql")]
             "mysql" => mysql::list_tables(src, &t, timeout).await,
             #[cfg(feature = "sqlserver")]
@@ -350,6 +357,7 @@ pub async fn export(
     let t = target(src, policy).await?;
     match src.kind.as_str() {
         "postgres" => postgres::export(src, &t, schema, table, cursor, limits, out).await,
+        "snowflake" => snowflake::export(src, &t, schema, table, cursor, limits, out).await,
         #[cfg(feature = "mysql")]
         "mysql" => mysql::export(src, &t, schema, table, cursor, limits, out).await,
         #[cfg(feature = "sqlserver")]
@@ -382,6 +390,7 @@ pub async fn source_counts(
     let work = async {
         match src.kind.as_str() {
             "postgres" => postgres::counts(src, &t, schema, table, cols, timeout).await,
+            "snowflake" => snowflake::counts(src, &t, schema, table, cols, timeout).await,
             #[cfg(feature = "mysql")]
             "mysql" => mysql::counts(src, &t, schema, table, cols, timeout).await,
             #[cfg(feature = "sqlserver")]
@@ -470,7 +479,7 @@ mod tests {
 
     #[test]
     fn source_debug_hides_the_password() {
-        let s = Source { kind: "postgres".into(), host: "h".into(), port: 1, database: "d".into(), username: "u".into(), password: "hunter2".into(), tls: Tls::Require, path: String::new(), oauth_scope: String::new(), catalogs: None };
+        let s = Source { kind: "postgres".into(), host: "h".into(), port: 1, database: "d".into(), username: "u".into(), password: "hunter2".into(), tls: Tls::Require, path: String::new(), oauth_scope: String::new(), warehouse: String::new(), role_name: String::new(), catalogs: None };
         assert!(!format!("{s:?}").contains("hunter2"));
     }
 }

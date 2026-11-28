@@ -96,8 +96,31 @@ describe("Iceberg catalog connections (EN-2.1)", () => {
   });
 });
 
+describe("Snowflake (EN-2.3)", () => {
+  it("asks for the account, warehouse and a key or token, always over TLS", async () => {
+    const api = fakeApi();
+    open(api, "/settings");
+    const form = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(form).getByLabelText("Source type"), "snowflake");
+    expect(within(form).queryByLabelText("Encryption")).not.toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText("Name"), "Warehouse");
+    await userEvent.type(within(form).getByLabelText("Account host"), "uni-research.snowflakecomputing.com");
+    await userEvent.type(within(form).getByLabelText("Database"), "RESEARCH");
+    await userEvent.type(within(form).getByLabelText("User"), "LOADER");
+    await userEvent.type(within(form).getByLabelText("Warehouse"), "WH_XS");
+    await userEvent.type(within(form).getByLabelText("Private key (PEM) or access token"), "pat-1");
+    await userEvent.click(within(form).getByRole("button", { name: "Add connection" }));
+    await waitFor(() => expect(api.connections[0]).toMatchObject({ kind: "snowflake", port: 443, tls: "verify_full", warehouse: "WH_XS", role_name: "" }));
+
+    // Switching to another kind drops the Snowflake fields.
+    const next = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(next).getByLabelText("Source type"), "postgres");
+    expect(within(next).queryByLabelText("Warehouse")).not.toBeInTheDocument();
+  });
+});
+
 describe("Migration assistant (EN-2.5)", () => {
-  const conn = { id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres" as const, host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", tls: "verify_full" as const, password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" };
+  const conn = { id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres" as const, host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", warehouse: "", role_name: "", tls: "verify_full" as const, password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" };
 
   it("checks several tables first, then imports them", async () => {
     const api = fakeApi();
@@ -163,7 +186,7 @@ describe("File connections (EN-2.2)", () => {
 describe("Importing a table into a project", () => {
   it("imports a table, schedules it, re-imports and stops after confirming", async () => {
     const api = fakeApi();
-    api.connections.push({ id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres", host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", tls: "verify_full", password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" });
+    api.connections.push({ id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres", host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", warehouse: "", role_name: "", tls: "verify_full", password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" });
     const p = await api.createProject(T1, W1, { title: "Cohort" });
     open(api, `/projects/${p.id}`);
     const form = await screen.findByRole("form", { name: "Import a table" });

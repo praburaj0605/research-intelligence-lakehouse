@@ -8,7 +8,7 @@ import { Alert, Badge, Button, Card, Loading, SelectField, TextField } from "../
 import { DEFAULT_PORT, FIELDS, KIND_LABEL, TLS_LABEL, isCatalog, isFiles } from "./labels";
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
-const EMPTY: ConnectionInput = { name: "", kind: "postgres", host: "", port: 5432, database_name: "", username: "", path: "", oauth_scope: "", password: "", tls: "verify_full" };
+const EMPTY: ConnectionInput = { name: "", kind: "postgres", host: "", port: 5432, database_name: "", username: "", path: "", oauth_scope: "", warehouse: "", role_name: "", password: "", tls: "verify_full" };
 
 /** Organisation admins: read-only routes to databases that projects can import from (EN-1.1, TD-051). */
 export function ConnectionsCard() {
@@ -47,14 +47,15 @@ export function ConnectionsCard() {
   const set = (patch: Partial<ConnectionInput>) => setForm((f) => ({ ...f, ...patch }));
   function edit(c: DataConnection) {
     setEditing(c.id);
-    setForm({ name: c.name, kind: c.kind, host: c.host, port: c.port, database_name: c.database_name, username: c.username, path: c.path, oauth_scope: c.oauth_scope, password: "", tls: c.tls });
+    setForm({ name: c.name, kind: c.kind, host: c.host, port: c.port, database_name: c.database_name, username: c.username, path: c.path, oauth_scope: c.oauth_scope, warehouse: c.warehouse, role_name: c.role_name, password: "", tls: c.tls });
   }
   const catalog = isCatalog(form.kind);
   const f = FIELDS[form.kind];
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const fixed = f.fixedHost ? { host: f.fixedHost(form.username), port: 443, tls: "verify_full" as const } : {};
-    save.mutate({ ...form, ...fixed, password: form.password || undefined });
+    const fixed = f.fixedHost ? { host: f.fixedHost(form.username), port: 443, tls: "verify_full" as const } : f.tlsOnly ? { tls: "verify_full" as const } : {};
+    const extra = f.warehouse ? {} : { warehouse: "", role_name: "" };
+    save.mutate({ ...form, ...fixed, ...extra, password: form.password || undefined });
   }
 
   return (
@@ -154,6 +155,12 @@ export function ConnectionsCard() {
             hint={catalog ? "For OAuth2 client credentials. Leave blank if the secret below is an access token." : undefined}
           />
         )}
+        {f.warehouse && (
+          <>
+            <TextField label="Warehouse" value={form.warehouse ?? ""} onChange={(e) => set({ warehouse: e.target.value })} required hint="Runs the import queries; an extra-small one is enough." />
+            <TextField label="Role" value={form.role_name ?? ""} onChange={(e) => set({ role_name: e.target.value })} hint="Optional: a role that can only read. Blank uses the user's default role." />
+          </>
+        )}
         {catalog && (
           <TextField
             label="OAuth scope"
@@ -172,7 +179,7 @@ export function ConnectionsCard() {
           autoComplete="new-password"
           hint={editing ? "Leave blank to keep the current one." : undefined}
         />
-        {!f.fixedHost && (
+        {!f.fixedHost && !f.tlsOnly && (
           <SelectField label="Encryption" value={form.tls} onChange={(e) => set({ tls: e.target.value as TlsMode })}>
             {(Object.keys(TLS_LABEL) as TlsMode[]).map((t) => (
               <option key={t} value={t}>

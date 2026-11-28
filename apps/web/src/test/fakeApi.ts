@@ -67,6 +67,7 @@ function checkConnection(c: ConnectionInput) {
   const files = c.kind.endsWith("_files");
   if ((!catalog && !files && c.path) || (!catalog && c.oauth_scope)) throw new ApiError(422, "invalid", "invalid input: path");
   if (!catalog && c.kind !== "gcs_files" && !c.username) throw new ApiError(422, "invalid", "invalid input: username");
+  if ((c.kind === "snowflake") !== Boolean(c.warehouse)) throw new ApiError(422, "invalid", "invalid input: warehouse");
 }
 
 export function fakeApi(
@@ -446,7 +447,7 @@ export function fakeApi(
       if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
       if (!c.password) throw new ApiError(422, "invalid", "invalid input: password");
       checkConnection(c);
-      const row = { ...c, password: c.password, id: `00000000-0000-4000-8000-${String(2000 + extras.connections.length).padStart(12, "0")}`, last_tested_at: null, last_test_error: null, created_at: "2026-11-28T00:00:00Z", updated_at: "2026-11-28T00:00:00Z" };
+      const row = { ...c, warehouse: c.warehouse ?? "", role_name: c.role_name ?? "", password: c.password, id: `00000000-0000-4000-8000-${String(2000 + extras.connections.length).padStart(12, "0")}`, last_tested_at: null, last_test_error: null, created_at: "2026-11-28T00:00:00Z", updated_at: "2026-11-28T00:00:00Z" };
       extras.connections.push(row);
       const { password: _p, ...out } = row;
       return out;

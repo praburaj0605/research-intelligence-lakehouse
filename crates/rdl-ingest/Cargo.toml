@@ -18,8 +18,14 @@ futures = "0.3.34"
 # Parquet / Delta folders in object storage (EN-2.2); already in the build via rdl-storage.
 object_store = { version = "0.14.2", features = ["aws", "azure", "gcp"] }
 percent-encoding = "2"
+# Snowflake SQL API (EN-2.3): HTTPS, key-pair JWT; all already in the build.
+reqwest.workspace = true
+jsonwebtoken = { workspace = true, features = ["use_pem"] }
+rsa = { version = "0.9.10", features = ["pem"] }
 sha2 = "0.11.1"
+base64 = "0.22.1"
 hex = "0.4.3"
+flate2 = "1.1.11"
 tempfile = "3.27.0"
 chrono.workspace = true
 serde.workspace = true
@@ -42,6 +48,7 @@ sqlserver = ["dep:tiberius", "dep:tokio-util"]
 openapi = ["dep:utoipa"]
 
 [dev-dependencies]
+axum.workspace = true
 rust_xlsxwriter = "0.104.0"
 rdl-db = { path = "../rdl-db", features = ["testing"] }
 

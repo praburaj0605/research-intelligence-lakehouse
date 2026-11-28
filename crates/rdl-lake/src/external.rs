@@ -299,6 +299,8 @@ mod tests {
             tls,
             path: path.into(),
             oauth_scope: String::new(),
+            warehouse: String::new(),
+            role_name: String::new(),
             catalogs: None,
         }
     }

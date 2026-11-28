@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 6, 2026-11-28: Snowflake (TD-063)
+| Check | How | Result |
+|---|---|---|
+| Values | each Snowflake type from the jsonv2 encoding: integers (and overflow to text), exact decimals, dates, NTZ, TZ to UTC, binary, nulls | pass |
+| Sign-in | real 2048-bit key pair: JWT subject and fingerprint issuer; access token; encrypted key refused | pass |
+| SQL API | stand-in: listing, a 202 then two partitions (one gzip), warehouse/role/database and the typed cursor binding, written Parquet types and values | pass |
+| API | warehouse required for Snowflake and refused for others | pass |
+| Web | Snowflake fields, TLS only; switching kinds drops them | pass |
+| Fault caught | gzip partitions not unpacked | fails its test |
+
 ## Session 6, 2026-11-28: SCIM provisioning (TD-062)
 | Check | How | Result |
 |---|---|---|

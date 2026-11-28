@@ -12,7 +12,7 @@ use rdl_core::{ProjectId, TenantScope};
 use serde::Serialize;
 use uuid::Uuid;
 
-pub const CONNECTION_KINDS: [&str; 7] = ["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files"];
+pub const CONNECTION_KINDS: [&str; 8] = ["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files", "snowflake"];
 /// Parquet / Delta Lake folders in object storage (EN-2.2, TD-057).
 pub const FILE_KINDS: [&str; 3] = ["s3_files", "azure_files", "gcs_files"];
 /// An Iceberg REST catalog (EN-2.1, TD-052): tables are copied in whole.
@@ -37,6 +37,9 @@ pub struct DataConnection {
     pub path: String,
     /// OAuth2 scope requested from an Iceberg REST catalog; empty = default.
     pub oauth_scope: String,
+    /// Snowflake only: the warehouse that runs the queries, and the role (empty = the user's default).
+    pub warehouse: String,
+    pub role_name: String,
     pub tls: String,
     pub last_tested_at: Option<DateTime<Utc>>,
     pub last_test_error: Option<String>,
@@ -61,6 +64,8 @@ pub struct ConnectionInput<'a> {
     pub username: &'a str,
     pub path: &'a str,
     pub oauth_scope: &'a str,
+    pub warehouse: &'a str,
+    pub role_name: &'a str,
     pub tls: &'a str,
     pub password: Option<&'a str>,
 }
@@ -114,6 +119,14 @@ impl ConnectionInput<'_> {
             || self.oauth_scope.chars().any(char::is_control)
         {
             return bad("oauth_scope");
+        }
+        let snowflake = self.kind == "snowflake";
+        let ident_ok = |s: &str| s.chars().count() <= 255 && !s.chars().any(|c| c.is_control() || c == '"');
+        if (snowflake && self.warehouse.trim().is_empty()) || (!snowflake && !self.warehouse.is_empty()) || !ident_ok(self.warehouse) {
+            return bad("warehouse");
+        }
+        if (!snowflake && !self.role_name.is_empty()) || !ident_ok(self.role_name) {
+            return bad("role_name");
         }
         // A GCS service account key is a JSON document of about 2.4 kB.
         if self.password.is_some_and(|p| p.is_empty() || p.len() > 3800) {
@@ -251,8 +264,8 @@ impl Db {
         }
         let row = sqlx::query_as::<_, DataConnection>(
             "INSERT INTO data_connections (id, tenant_id, name, kind, host, port, database_name, username, tls,
-                                           secret_ciphertext, secret_nonce, created_by, path, oauth_scope)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *",
+                                           secret_ciphertext, secret_nonce, created_by, path, oauth_scope, warehouse, role_name)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *",
         )
         .bind(id)
         .bind(scope.tenant_id.as_uuid())
@@ -268,6 +281,8 @@ impl Db {
         .bind(scope.actor.as_uuid())
         .bind(c.path)
         .bind(c.oauth_scope.trim())
+        .bind(c.warehouse.trim())
+        .bind(c.role_name.trim())
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -290,7 +305,7 @@ impl Db {
         let mut tx = self.tenant_tx(scope).await?;
         let row = sqlx::query_as::<_, DataConnection>(
             "UPDATE data_connections SET name = $3, kind = $4, host = $5, port = $6, database_name = $7,
-                    username = $8, tls = $9, path = $12, oauth_scope = $13,
+                    username = $8, tls = $9, path = $12, oauth_scope = $13, warehouse = $14, role_name = $15,
                     secret_ciphertext = coalesce($10, secret_ciphertext), secret_nonce = coalesce($11, secret_nonce),
                     last_tested_at = NULL, last_test_error = NULL, updated_at = now()
               WHERE tenant_id = $1 AND id = $2 RETURNING *",
@@ -308,6 +323,8 @@ impl Db {
         .bind(sealed.as_ref().map(|s| &s.1))
         .bind(c.path)
         .bind(c.oauth_scope.trim())
+        .bind(c.warehouse.trim())
+        .bind(c.role_name.trim())
         .fetch_optional(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?

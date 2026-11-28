@@ -1561,6 +1561,9 @@ export interface components {
             path?: string;
             /** @description Iceberg REST catalog only: OAuth2 scope, e.g. `PRINCIPAL_ROLE:ALL` (Polaris, Snowflake Open Catalog). */
             oauth_scope?: string;
+            /** @description Snowflake only: the warehouse that runs the queries (required) and the role (optional). */
+            warehouse?: string;
+            role_name?: string;
             /** @description Required when creating; omit when updating to keep the stored one. Never returned. */
             password?: string | null;
             /** @description `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed). */
@@ -1656,6 +1659,9 @@ export interface components {
             path: string;
             /** @description OAuth2 scope requested from an Iceberg REST catalog; empty = default. */
             oauth_scope: string;
+            /** @description Snowflake only: the warehouse that runs the queries, and the role (empty = the user's default). */
+            warehouse: string;
+            role_name: string;
             tls: string;
             /** Format: date-time */
             last_tested_at?: string | null;

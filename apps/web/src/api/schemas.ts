@@ -561,7 +561,7 @@ export const Branding = z.object({
 export type Branding = z.infer<typeof Branding>;
 
 /** Database connections and imports (EN-1.1, TD-051). Passwords are write-only. */
-export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files"]);
+export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files", "snowflake"]);
 export type ConnectionKind = z.infer<typeof ConnectionKind>;
 export const TlsMode = z.enum(["verify_full", "require", "disable"]);
 export type TlsMode = z.infer<typeof TlsMode>;
@@ -575,6 +575,8 @@ export const DataConnection = z.object({
   username: z.string(),
   path: z.string(),
   oauth_scope: z.string(),
+  warehouse: z.string().default(""),
+  role_name: z.string().default(""),
   tls: TlsMode,
   last_tested_at: z.string().nullable(),
   last_test_error: z.string().nullable(),
@@ -591,6 +593,8 @@ export interface ConnectionInput {
   username: string;
   path: string;
   oauth_scope: string;
+  warehouse?: string;
+  role_name?: string;
   password?: string;
   tls: TlsMode;
 }

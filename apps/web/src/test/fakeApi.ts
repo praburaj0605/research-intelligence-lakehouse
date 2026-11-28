@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -37,6 +37,11 @@ export interface FakeExtras {
   branding: Branding;
   /** Organisation members per tenant (TD-050). */
   orgMembers: Map<string, TenantMembers>;
+  /** Database connections, their tables and imports (TD-051). */
+  connections: (DataConnection & { password: string })[];
+  sourceTables: SourceTable[];
+  imports: DataImport[];
+  connectorsDisabled: boolean;
   settingsForbidden: boolean;
   features: Features;
   downloads: string[];
@@ -114,6 +119,13 @@ export function fakeApi(
     settingsForbidden: false,
     branding: { brand_color: null } as Branding,
     orgMembers,
+    connections: [] as (DataConnection & { password: string })[],
+    sourceTables: [
+      { schema: "public", name: "students", columns: [{ name: "id", source_type: "bigint", cursor: true }, { name: "name", source_type: "text", cursor: false }, { name: "updated_at", source_type: "timestamp with time zone", cursor: true }] },
+      { schema: "public", name: "visits", columns: [{ name: "id", source_type: "bigint", cursor: true }] },
+    ] as SourceTable[],
+    imports: [] as DataImport[],
+    connectorsDisabled: false,
     features: { lakehouse: true, copilot: true, statistics: true } as Features,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
@@ -410,6 +422,61 @@ export function fakeApi(
       return structuredClone(m);
     },
     getBranding: async () => ({ ...extras.branding }),
+    listConnections: async () => extras.connections.map(({ password: _p, ...c }) => ({ ...c })),
+    createConnection: async (_t: string, c: ConnectionInput) => {
+      if (extras.connectorsDisabled) throw new ApiError(503, "connectors_unavailable", "Database connections are not enabled on this deployment.");
+      if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      if (!c.password) throw new ApiError(422, "invalid", "invalid input: password");
+      const row = { ...c, password: c.password, id: `00000000-0000-4000-8000-${String(2000 + extras.connections.length).padStart(12, "0")}`, last_tested_at: null, last_test_error: null, created_at: "2026-11-28T00:00:00Z", updated_at: "2026-11-28T00:00:00Z" };
+      extras.connections.push(row);
+      const { password: _p, ...out } = row;
+      return out;
+    },
+    updateConnection: async (_t: string, id: string, c: ConnectionInput) => {
+      const row = extras.connections.find((x) => x.id === id);
+      if (!row) throw new ApiError(404, "not_found", "Not found.");
+      if (c.password === "") throw new ApiError(422, "invalid", "password is not valid.");
+      Object.assign(row, { ...c, password: c.password ?? row.password, last_tested_at: null, last_test_error: null });
+      const { password: _p, ...out } = row;
+      return out;
+    },
+    deleteConnection: async (_t: string, id: string) => {
+      extras.connections = extras.connections.filter((x) => x.id !== id);
+      extras.imports = extras.imports.filter((i) => i.connection_id !== id);
+    },
+    testConnection: async (_t: string, id: string) => {
+      const row = extras.connections.find((x) => x.id === id)!;
+      const blocked = /^(127\.|10\.|169\.254\.|localhost)/.test(row.host);
+      row.last_tested_at = "2026-11-28T01:00:00Z";
+      row.last_test_error = blocked ? `${row.host} resolves to a private or reserved address, which is not allowed.` : null;
+      return { ok: !blocked, error: row.last_test_error, tables: blocked ? 0 : extras.sourceTables.length };
+    },
+    connectionTables: async () => structuredClone(extras.sourceTables),
+    listImports: async (_t: string, p: string) => extras.imports.filter((i) => i.project_id === p).map((i) => ({ ...i })),
+    createImport: async (_t: string, p: string, i: NewImport) => {
+      if (i.mode === "incremental" && !i.cursor_column) throw new ApiError(422, "invalid", "invalid input: cursor_column");
+      const row: DataImport = {
+        id: `00000000-0000-4000-8000-${String(3000 + extras.imports.length).padStart(12, "0")}`, project_id: p, connection_id: i.connection_id,
+        source_schema: i.schema, source_table: i.table, mode: i.mode, cursor_column: i.cursor_column ?? null, cursor_value: null,
+        refresh_hours: i.refresh_hours ?? null, next_run_at: i.refresh_hours ? "2026-11-29T00:00:00Z" : null, table_id: null,
+        last_status: "pending", last_error: null, last_run_at: null, last_row_count: null, created_by: T1, created_at: "2026-11-28T00:00:00Z",
+      };
+      extras.imports.push(row);
+      return { ...row };
+    },
+    runImport: async (_t: string, id: string) => {
+      const row = extras.imports.find((i) => i.id === id)!;
+      if (row.last_status === "running") throw new ApiError(409, "conflict", "This import is already running.");
+      Object.assign(row, { last_status: "running", last_run_at: "2026-11-28T02:00:00Z" });
+    },
+    scheduleImport: async (_t: string, id: string, h: number | null) => {
+      const row = extras.imports.find((i) => i.id === id)!;
+      Object.assign(row, { refresh_hours: h, next_run_at: h ? "2026-11-29T00:00:00Z" : null });
+      return { ...row };
+    },
+    deleteImport: async (_t: string, id: string) => {
+      extras.imports = extras.imports.filter((i) => i.id !== id);
+    },
     createTenant: async (name: string) => {
       const id = `00000000-0000-4000-8000-${String(1000 + me.tenants.length).padStart(12, "0")}`;
       me.tenants = [...me.tenants, { id, kind: "organization", name, role: "tenant_admin" }];

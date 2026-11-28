@@ -4,6 +4,7 @@ import { useApi } from "../../api/context";
 import { ApiError } from "../../api/client";
 import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Card, Loading, PageHeader } from "../../design-system/components";
+import { ImportsCard } from "../connectors/ImportsCard";
 import { FilesSection } from "../files/FilesSection";
 import { AccessCard } from "./AccessCard";
 import { ActivityCard } from "./ActivityCard";
@@ -88,6 +89,7 @@ export function ProjectDetailPage() {
       </Card>
       <DesignCard projectId={p.id} readOnly={p.archived_at !== null} />
       <FilesSection projectId={p.id} />
+      <ImportsCard projectId={p.id} readOnly={p.archived_at !== null} />
       <SuggestionsCard projectId={p.id} readOnly={p.archived_at !== null} />
       <ActivityCard projectId={p.id} />
       <AccessCard projectId={p.id} />

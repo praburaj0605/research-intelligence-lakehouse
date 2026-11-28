@@ -78,13 +78,11 @@ async fn run(
             serde_json::json!({ "project_id": project.as_uuid(), "status": "nothing to delete" }),
         );
     }
+    // Current tables and the ones earlier versions live in (full refresh, TD-051).
     let tables: Vec<String> = db
-        .list_dataset_tables(scope, project)
+        .list_project_iceberg_tables(scope, project)
         .await
-        .map_err(retry("could not list the project's tables"))?
-        .into_iter()
-        .map(|t| t.table_name)
-        .collect();
+        .map_err(retry("could not list the project's tables"))?;
     let purged = match &lake {
         Some(lake) => lake
             .purge_project(&namespace_for(scope.tenant_id, project), &tables)

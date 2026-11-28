@@ -6,6 +6,7 @@ import { useTenant } from "../../app/tenant-context";
 import type { AiPolicy, Branding, SsoMapping, SsoRole, TenantQuotas } from "../../api/schemas";
 import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
 import { AppearanceCard } from "../../theme/AppearanceCard";
+import { ConnectionsCard } from "../connectors/ConnectionsCard";
 import { DEFAULT_BRAND } from "../../theme/themes";
 import { TENANT_ROLE_LABEL, TENANT_ROLES } from "../../api/roles";
 
@@ -225,6 +226,7 @@ export function SettingsPage() {
       {!forbidden && ai.data && quotas.data && sso.data && branding.data && (
         <>
           <BrandSection initial={branding.data} />
+          <ConnectionsCard />
           <AiSection initial={ai.data} />
           <DataSection initial={quotas.data} />
           <SsoSection initial={sso.data} />

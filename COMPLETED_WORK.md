@@ -1,6 +1,11 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: importing from relational databases (TD-051; EN-1.1, EN-1.2, EN-1.3, EN-1.5)
+- Database connections (PostgreSQL, MySQL/MariaDB, SQL Server) managed by organisation admins; passwords sealed with AES-256-GCM and never returned; connection test lists readable tables.
+- Connector safety: public addresses only unless allow-listed, connect to the checked address, TLS by default, read-only sessions, statement timeout, row and size caps, per-organisation limits, audit of every connection and import.
+- Project imports: whole table or new rows by a cursor column; on demand or hourly/daily/weekly; each file records its source; a full refresh is a new table version and earlier pinned analyses still read the old one.
+- Web: Database connections card (Workspace settings) and Import a table card (project page).
 ### Organisations and members (TD-050)
 - API to list members and invitations, change roles, remove members and withdraw invitations, with an organisation always keeping an admin; audited without emails.
 - Web: "New organisation" from the header; Members page for admins; shared role names.

@@ -24,6 +24,10 @@ data:
   RDL_SCANNER__CLAMD_ADDR: clamav:3310
   RDL_STATS__ENABLED: "true"
   RDL_AI__PROVIDER: disabled
+  # EN-1.1 database connectors: off until `connector-key` is in rdl-secrets (README).
+  RDL_CONNECTORS__ENABLED: "false"
+  # RDL_CONNECTORS__SECRET_KEY_FILE: /run/secrets/rdl/connector-key
+  # RDL_CONNECTORS__ALLOWED_HOSTS: "*.db.example.edu"
   # Secret values come from files mounted from the `rdl-secrets` Secret.
   RDL_STORAGE__S3_ACCESS_KEY_FILE: /run/secrets/rdl/s3-access-key
   RDL_STORAGE__S3_SECRET_KEY_FILE: /run/secrets/rdl/s3-secret-key

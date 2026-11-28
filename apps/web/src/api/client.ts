@@ -23,6 +23,13 @@ import {
   Branding,
   CreatedTenant,
   TenantMembers,
+  DataConnection,
+  ConnectionTest,
+  SourceTable,
+  DataImport,
+  ImportStarted,
+  type ConnectionInput,
+  type NewImport,
   type TenantRole,
   type Sensitivity,
   type ReportBlock,
@@ -82,6 +89,17 @@ export interface ApiClient {
   setTenantMemberRole(tenantId: string, userId: string, role: TenantRole): Promise<void>;
   removeTenantMember(tenantId: string, userId: string): Promise<void>;
   revokeInvitation(tenantId: string, email: string): Promise<void>;
+  listConnections(tenantId: string): Promise<DataConnection[]>;
+  createConnection(tenantId: string, c: ConnectionInput): Promise<DataConnection>;
+  updateConnection(tenantId: string, id: string, c: ConnectionInput): Promise<DataConnection>;
+  deleteConnection(tenantId: string, id: string): Promise<void>;
+  testConnection(tenantId: string, id: string): Promise<ConnectionTest>;
+  connectionTables(tenantId: string, id: string): Promise<SourceTable[]>;
+  listImports(tenantId: string, projectId: string): Promise<DataImport[]>;
+  createImport(tenantId: string, projectId: string, i: NewImport): Promise<DataImport>;
+  runImport(tenantId: string, importId: string): Promise<void>;
+  scheduleImport(tenantId: string, importId: string, refreshHours: number | null): Promise<DataImport>;
+  deleteImport(tenantId: string, importId: string): Promise<void>;
   setBranding(tenantId: string, b: Branding): Promise<Branding>;
   archiveProject(tenantId: string, projectId: string): Promise<Project>;
   restoreProject(tenantId: string, projectId: string): Promise<Project>;
@@ -288,6 +306,24 @@ export function createApiClient(
     },
     removeTenantMember: async (t, u) => {
       await request(z.unknown(), `/v1/tenants/${t}/members/${u}`, { method: "DELETE" });
+    },
+    listConnections: (t) => request(z.array(DataConnection), `/v1/tenants/${t}/connections`),
+    createConnection: (t, c) => request(DataConnection, `/v1/tenants/${t}/connections`, { method: "POST", body: JSON.stringify(c) }),
+    updateConnection: (t, id, c) => request(DataConnection, `/v1/tenants/${t}/connections/${id}`, { method: "PUT", body: JSON.stringify(c) }),
+    deleteConnection: async (t, id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/connections/${id}`, { method: "DELETE" });
+    },
+    testConnection: (t, id) => request(ConnectionTest, `/v1/tenants/${t}/connections/${id}/test`, { method: "POST" }),
+    connectionTables: (t, id) => request(z.array(SourceTable), `/v1/tenants/${t}/connections/${id}/tables`),
+    listImports: (t, p) => request(z.array(DataImport), `/v1/tenants/${t}/projects/${p}/imports`),
+    createImport: async (t, p, i) =>
+      (await request(ImportStarted, `/v1/tenants/${t}/projects/${p}/imports`, { method: "POST", body: JSON.stringify(i) })).import,
+    runImport: async (t, id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/imports/${id}/run`, { method: "POST" });
+    },
+    scheduleImport: (t, id, h) => request(DataImport, `/v1/tenants/${t}/imports/${id}`, { method: "PUT", body: JSON.stringify({ refresh_hours: h }) }),
+    deleteImport: async (t, id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/imports/${id}`, { method: "DELETE" });
     },
     // The email goes in the body, never the URL.
     revokeInvitation: async (t, email) => {

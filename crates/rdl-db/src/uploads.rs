@@ -83,6 +83,12 @@ pub struct DatasetFile {
     /// `dataset` (becomes a table) or `document` (kept as uploaded, US-3.3).
     #[cfg_attr(feature = "openapi", schema(value_type = DatasetFileKind))]
     pub kind: String,
+    /// `append` (rows added) or `replace` (a full refresh, TD-051) for a target table.
+    pub target_mode: String,
+    /// Where the file came from when not uploaded by hand, e.g. a database
+    /// import: `{"type": "database", "connection": …, "table": …, "rows": …}`.
+    #[cfg_attr(feature = "openapi", schema(required = true, value_type = Option<Object>))]
+    pub source: Option<serde_json::Value>,
 }
 
 /// Documentation-only enum for `dataset_files.status`.

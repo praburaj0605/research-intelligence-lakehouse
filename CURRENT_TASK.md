@@ -2,7 +2,8 @@
 
 ## Next: Phase I – Enhancements (confirmed 2026-11-28, before the M7 pilot)
 30 items in BACKLOG_TRACKER.md (EN-1.1 … EN-6.2). P1 order: EN-1.5 connector safety → EN-1.1 database import → EN-1.2 re-import; EN-2.1 register Iceberg tables; EN-3.1 Azure Blob, EN-3.2 GCS → EN-3.4 reference deployments; EN-4.1 Bedrock, EN-4.3 Azure OpenAI; EN-5.1 IdP guides, EN-5.2 per-organisation IdP → EN-5.3 SAML.
-_Last updated: 2026-11-27 (Session 5)_
+Done: EN-1.5, EN-1.1, EN-1.2 and EN-1.3 (TD-051). **Now: EN-2.1 register existing Iceberg tables.** Then EN-3.1/3.2, EN-4.1/4.3, EN-5.1/5.2/5.3, then P2 and P3.
+_Last updated: 2026-11-28 (Session 6)_
 
 ## Done this session
 - M3 CI-verified (run 45753992432). M4 AI copilot CI-verified (run 45761195183, all jobs green).

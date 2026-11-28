@@ -79,6 +79,9 @@ pub async fn run(
     ctx.set_progress(0.2);
 
     if let Some(table_id) = file.target_table_id {
+        if file.target_mode == "replace" {
+            return replace(&ctx, &lake, project, file.id, table_id, &path).await;
+        }
         return append(&ctx, &lake, project, file.id, table_id, &path).await;
     }
     let w = lake
@@ -131,6 +134,60 @@ fn lake_error(e: LakeError) -> JobError {
         }
         LakeError::Iceberg(e) => retry("the table could not be written")(e),
     }
+}
+
+/// TD-051 full refresh: the file becomes a new Iceberg table holding all of the
+/// target's data, recorded as the target's next version.
+async fn replace(
+    ctx: &JobContext,
+    lake: &Lake,
+    project: ProjectId,
+    file_id: Uuid,
+    table_id: Uuid,
+    path: &std::path::Path,
+) -> Result<serde_json::Value, JobError> {
+    let table = match ctx.db.get_dataset_table(&ctx.scope, table_id).await {
+        Ok(t) => t,
+        Err(rdl_db::DbError::NotFound) => {
+            return Err(JobError::permanent("the target table no longer exists"));
+        }
+        Err(e) => return Err(retry("could not load the target table")(e)),
+    };
+    if table.project_id != project.as_uuid() {
+        return Err(JobError::permanent("the target table is in another project"));
+    }
+    let w = lake
+        .write_file_table(&ctx.scope, project, file_id, ctx.job.id, path)
+        .await
+        .map_err(lake_error)?;
+    ctx.set_progress(0.9);
+    let v = ctx
+        .db
+        .replace_table_version(
+            &ctx.scope,
+            &rdl_db::NewTableReplacement {
+                table_id,
+                file_id,
+                namespace: &w.namespace,
+                table_name: &w.table,
+                location: &w.location,
+                snapshot_id: w.snapshot_id,
+                rows: w.rows,
+                cols: w.columns,
+                schema: &w.schema,
+                job_id: Some(ctx.job.id),
+            },
+        )
+        .await
+        .map_err(retry("could not record the table version"))?;
+    Ok(serde_json::json!({
+        "dataset_file_id": file_id,
+        "dataset_table_id": table_id,
+        "version": v.version,
+        "snapshot_id": w.snapshot_id.to_string(),
+        "rows": w.rows,
+        "replaced": true,
+    }))
 }
 
 /// US-6.7: append the file to its target table as the next version.

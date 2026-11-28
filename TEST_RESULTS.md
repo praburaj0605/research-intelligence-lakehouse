@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 6, 2026-11-28: database import (TD-051)
+| Check | How | Result |
+|---|---|---|
+| API end to end | `tests/connectors.rs` against a real PostgreSQL source with a read-only role: admin-only connections, password never returned and sealed at rest, unknown kind 422, metadata address refused, test lists 2 tables with cursor flags, full import gives typed rows and `source`, full refresh gives 2 versions (current 5 rows, pinned v1 still 3 rows), incremental advances its cursor and a no-change run imports 0 rows, unreadable table fails with a clear message, audit has every action and no password; connectors off → 503 | pass |
+| Faults caught (API) | skip the address check; refresh appends instead of replacing; pinned run ignores the old version's table; cursor never advances | each fails its test |
+| Unit | address policy (v4/v6, mapped, NAT64, CGNAT, metadata), secret sealing (binding, tamper, wrong key), Parquet sink limits, MySQL and SQL Server type mapping and quoting | pass |
+| Web | `connectors.test.tsx`: add, test, edit with password kept, remove after confirming; private address refusal shown; import with cursor and schedule, change schedule, re-import, stop after confirming; no-connection hint | pass; 92 web tests |
+| Faults caught (web) | stop importing without confirmation; empty password sent on edit | each fails its test |
+| Full suites | `cargo test --workspace`, clippy `-D warnings`, web typecheck/lint/tests, OpenAPI regenerated | 217 Rust + 92 web pass |
+
 ## Session 6, 2026-11-28: organisations and members (TD-050)
 | Check | How | Result |
 |---|---|---|

@@ -544,6 +544,74 @@ export type SsoMapping = z.infer<typeof SsoMapping>;
 export const Branding = z.object({ brand_color: z.string().regex(/^#[0-9a-f]{6}$/).nullable() });
 export type Branding = z.infer<typeof Branding>;
 
+/** Database connections and imports (EN-1.1, TD-051). Passwords are write-only. */
+export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver"]);
+export type ConnectionKind = z.infer<typeof ConnectionKind>;
+export const TlsMode = z.enum(["verify_full", "require", "disable"]);
+export type TlsMode = z.infer<typeof TlsMode>;
+export const DataConnection = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  kind: ConnectionKind,
+  host: z.string(),
+  port: z.number().int(),
+  database_name: z.string(),
+  username: z.string(),
+  tls: TlsMode,
+  last_tested_at: z.string().nullable(),
+  last_test_error: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type DataConnection = z.infer<typeof DataConnection>;
+export interface ConnectionInput {
+  name: string;
+  kind: ConnectionKind;
+  host: string;
+  port: number;
+  database_name: string;
+  username: string;
+  password?: string;
+  tls: TlsMode;
+}
+export const ConnectionTest = z.object({ ok: z.boolean(), error: z.string().nullable(), tables: z.number().int() });
+export type ConnectionTest = z.infer<typeof ConnectionTest>;
+export const SourceTable = z.object({
+  schema: z.string(),
+  name: z.string(),
+  columns: z.array(z.object({ name: z.string(), source_type: z.string(), cursor: z.boolean() })),
+});
+export type SourceTable = z.infer<typeof SourceTable>;
+export const DataImport = z.object({
+  id: z.string().uuid(),
+  project_id: z.string().uuid(),
+  connection_id: z.string().uuid(),
+  source_schema: z.string(),
+  source_table: z.string(),
+  mode: z.enum(["full", "incremental"]),
+  cursor_column: z.string().nullable(),
+  cursor_value: z.string().nullable(),
+  refresh_hours: z.number().int().nullable(),
+  next_run_at: z.string().nullable(),
+  table_id: z.string().uuid().nullable(),
+  last_status: z.enum(["pending", "running", "succeeded", "failed"]),
+  last_error: z.string().nullable(),
+  last_run_at: z.string().nullable(),
+  last_row_count: z.number().int().nullable(),
+  created_by: z.string().uuid(),
+  created_at: z.string(),
+});
+export type DataImport = z.infer<typeof DataImport>;
+export interface NewImport {
+  connection_id: string;
+  schema: string;
+  table: string;
+  mode: "full" | "incremental";
+  cursor_column?: string;
+  refresh_hours?: number | null;
+}
+export const ImportStarted = z.object({ import: DataImport, job_id: z.string().uuid() });
+
 export const Features = z.object({ lakehouse: z.boolean(), copilot: z.boolean(), statistics: z.boolean() });
 export type Features = z.infer<typeof Features>;
 

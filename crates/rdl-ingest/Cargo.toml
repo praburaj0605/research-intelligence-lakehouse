@@ -25,10 +25,21 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+# Database connectors (TD-051): PostgreSQL always; MySQL/MariaDB and SQL Server
+# behind features so a slim build can leave them out. All pure Rust.
+sqlx.workspace = true
+tiberius = { version = "0.13.0", default-features = false, features = ["tds73", "rustls", "chrono"], optional = true }
+tokio-util = { version = "0.7.20", features = ["compat"], optional = true }
+utoipa = { workspace = true, optional = true }
+
+[features]
+default = ["mysql", "sqlserver"]
+mysql = ["sqlx/mysql"]
+sqlserver = ["dep:tiberius", "dep:tokio-util"]
+openapi = ["dep:utoipa"]
 
 [dev-dependencies]
 rust_xlsxwriter = "0.104.0"
-sqlx.workspace = true
 rdl-db = { path = "../rdl-db", features = ["testing"] }
 
 [lints]

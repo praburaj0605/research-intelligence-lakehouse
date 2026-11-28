@@ -9,7 +9,7 @@ license.workspace = true
 rdl-core.workspace = true
 rdl-storage = { path = "../rdl-storage" }
 rdl-jobs.workspace = true
-rdl-ingest = { path = "../rdl-ingest" }
+rdl-ingest = { path = "../rdl-ingest", features = ["openapi"] }
 rdl-lake.workspace = true
 rdl-ai.workspace = true
 rdl-stats.workspace = true
@@ -53,6 +53,7 @@ sqlx.workspace = true
 tempfile = "3.27.0"
 rdl-ai = { path = "../rdl-ai" }
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
+base64 = "0.22.1"
 
 [lints]
 workspace = true

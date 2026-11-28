@@ -13,6 +13,7 @@ pub mod reports;
 mod routes;
 pub mod settings;
 pub mod stats;
+pub mod connectors;
 pub mod suggestions;
 pub mod tenant_members;
 pub mod uploads;
@@ -39,6 +40,8 @@ pub struct AppState {
     pub query_slots: Arc<query::QuerySlots>,
     /// Request rate limiting per caller (KI-033).
     pub rate_limiter: Arc<ratelimit::RateLimiter>,
+    /// Database connectors (TD-051); `None` when disabled.
+    pub connectors: Option<Arc<rdl_ingest::connectors::job::ImportSettings>>,
 }
 
 impl AppState {
@@ -47,7 +50,13 @@ impl AppState {
         let auth = Arc::new(auth::Authenticator::from_settings(&settings.auth)?);
         let storage = settings.storage.build()?;
         let rate_limiter = Arc::new(ratelimit::RateLimiter::new(settings.rate_limit.clone()));
+        let connectors = if settings.connectors.enabled {
+            Some(Arc::new(settings.connectors.import_settings()?))
+        } else {
+            None
+        };
         Ok(Self {
+            connectors,
             rate_limiter,
             db,
             settings: Arc::new(settings),
@@ -95,6 +104,7 @@ pub fn app(state: AppState) -> Router {
         .merge(project_members::router())
         .merge(settings::router())
         .merge(tenant_members::router())
+        .merge(connectors::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,

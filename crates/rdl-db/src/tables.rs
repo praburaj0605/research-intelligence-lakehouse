@@ -334,6 +334,27 @@ pub struct DatasetTableVersion {
     pub created_at: DateTime<Utc>,
     #[serde(skip)]
     pub tenant_id: Uuid,
+    /// TD-051: set when this version's data lives in its own Iceberg table (a full
+    /// refresh, or a version from before one); `None` means the table's current one.
+    #[serde(skip)]
+    pub catalog_namespace: Option<String>,
+    #[serde(skip)]
+    pub table_name: Option<String>,
+}
+
+/// A full refresh (TD-051): the new Iceberg table holding all of the table's data.
+#[derive(Debug, Clone)]
+pub struct NewTableReplacement<'a> {
+    pub table_id: Uuid,
+    pub file_id: Uuid,
+    pub namespace: &'a str,
+    pub table_name: &'a str,
+    pub location: &'a str,
+    pub snapshot_id: i64,
+    pub rows: i64,
+    pub cols: i32,
+    pub schema: &'a serde_json::Value,
+    pub job_id: Option<Uuid>,
 }
 
 /// Input for [`Db::append_table_version`].
@@ -447,6 +468,124 @@ impl Db {
         .await?;
         tx.commit().await?;
         Ok(row)
+    }
+
+    /// TD-051 full refresh: `v` replaces the table's data. The new data is its
+    /// own Iceberg table; earlier versions are pinned to the table they live in
+    /// and the dataset's current pointer moves, so its id, alias and pinned
+    /// analyses stay valid.
+    pub async fn replace_table_version(
+        &self,
+        scope: &TenantScope,
+        v: &NewTableReplacement<'_>,
+    ) -> DbResult<DatasetTableVersion> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let current: Option<(String, String)> = sqlx::query_as(
+            "SELECT t.catalog_namespace, t.table_name FROM dataset_tables t
+               JOIN dataset_files f ON f.tenant_id = t.tenant_id AND f.target_table_id = t.id
+             WHERE t.tenant_id = $1 AND t.id = $2 AND f.id = $3 AND f.status = 'ready' AND f.project_id = t.project_id
+               AND f.target_mode = 'replace'
+             FOR UPDATE OF t",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.table_id)
+        .bind(v.file_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (old_ns, old_name) = current.ok_or(DbError::NotFound)?;
+        if let Some(existing) = sqlx::query_as::<_, DatasetTableVersion>(
+            "SELECT * FROM dataset_table_versions WHERE tenant_id = $1 AND dataset_file_id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.file_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            tx.commit().await?;
+            return Ok(existing);
+        }
+        // Earlier versions keep pointing at the Iceberg table that holds them.
+        sqlx::query(
+            "UPDATE dataset_table_versions SET catalog_namespace = $3, table_name = $4
+              WHERE tenant_id = $1 AND table_id = $2 AND table_name IS NULL",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.table_id)
+        .bind(&old_ns)
+        .bind(&old_name)
+        .execute(&mut *tx)
+        .await?;
+        let row = sqlx::query_as::<_, DatasetTableVersion>(
+            "INSERT INTO dataset_table_versions (id, tenant_id, table_id, dataset_file_id, version, snapshot_id,
+                                                 rows_added, total_rows, column_count, added_columns, job_id,
+                                                 catalog_namespace, table_name)
+             VALUES ($1, $2, $3, $4,
+                     (SELECT coalesce(max(version), 0) + 1 FROM dataset_table_versions WHERE tenant_id = $2 AND table_id = $3),
+                     $5, $6, $6, $7, '[]', $8, $9, $10)
+             RETURNING *",
+        )
+        .bind(Uuid::now_v7())
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.table_id)
+        .bind(v.file_id)
+        .bind(v.snapshot_id)
+        .bind(v.rows)
+        .bind(v.cols)
+        .bind(v.job_id)
+        .bind(v.namespace)
+        .bind(v.table_name)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        sqlx::query(
+            "UPDATE dataset_tables SET catalog_namespace = $3, table_name = $4, location = $5, snapshot_id = $6,
+                    row_count = $7, column_count = $8, schema = $9, column_names = $10, updated_at = now()
+             WHERE tenant_id = $1 AND id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(v.table_id)
+        .bind(v.namespace)
+        .bind(v.table_name)
+        .bind(v.location)
+        .bind(v.snapshot_id)
+        .bind(v.rows)
+        .bind(v.cols)
+        .bind(v.schema)
+        .bind(column_names(v.schema))
+        .execute(&mut *tx)
+        .await?;
+        let ev = AuditEvent::success("dataset_table.replace", "dataset_table", v.table_id).with_metadata(
+            serde_json::json!({
+                "dataset_file_id": v.file_id, "version": row.version,
+                "snapshot_id": v.snapshot_id.to_string(), "rows": v.rows,
+            }),
+        );
+        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        tx.commit().await?;
+        Ok(row)
+    }
+
+    /// Every Iceberg table a project's datasets use or have used (for erasure).
+    pub async fn list_project_iceberg_tables(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+    ) -> DbResult<Vec<String>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let names: Vec<String> = sqlx::query_scalar(
+            "SELECT table_name FROM dataset_tables WHERE tenant_id = $1 AND project_id = $2
+             UNION
+             SELECT v.table_name FROM dataset_table_versions v
+               JOIN dataset_tables t ON t.tenant_id = v.tenant_id AND t.id = v.table_id
+              WHERE v.tenant_id = $1 AND t.project_id = $2 AND v.table_name IS NOT NULL
+             ORDER BY 1",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(project.as_uuid())
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(names)
     }
 
     /// Versions of a table, newest first.

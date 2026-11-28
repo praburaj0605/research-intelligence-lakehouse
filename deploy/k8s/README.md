@@ -49,6 +49,7 @@ The manifests do not create these:
   | `s3-secret-key` | object-storage secret key |
   | `lakekeeper-credential` | catalog OAuth2 `client_id:client_secret` |
   | `ai-api-key` | optional; only when a copilot provider is configured |
+  | `connector-key` | optional; 32 random bytes, base64 (`openssl rand -base64 32`), sealing database-connection passwords. To turn connectors on, set `RDL_CONNECTORS__ENABLED: "true"` and uncomment `RDL_CONNECTORS__SECRET_KEY_FILE` in the ConfigMap. Losing or changing this key makes stored connection passwords unreadable; admins then re-enter them. |
 
 Secrets are mounted as files and read through the `RDL_*_FILE` convention, so
 they never appear in the pod's environment. The production configuration

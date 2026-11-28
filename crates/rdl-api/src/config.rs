@@ -165,11 +165,99 @@ pub struct Settings {
     pub rate_limit: crate::ratelimit::RateLimitSettings,
     /// Statistics engine (M5, TD-028). `RDL_STATS__ENABLED`, `RDL_STATS__PYTHON`, …
     pub stats: rdl_stats::StatsSettings,
+    /// Database connectors (EN-1.1, TD-051). `RDL_CONNECTORS__ENABLED`, `…__SECRET_KEY`, …
+    pub connectors: ConnectorSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
     pub request_timeout_secs: u64,
     pub max_body_bytes: usize,
+}
+
+/// Database connectors (EN-1.1, EN-1.5, TD-051).
+#[derive(Clone, Deserialize)]
+#[serde(default)]
+pub struct ConnectorSettings {
+    pub enabled: bool,
+    /// 32 random bytes, base64 (`RDL_CONNECTORS__SECRET_KEY`, usually `…_FILE`).
+    /// Encrypts stored connection passwords; changing it makes them unreadable.
+    pub secret_key: Option<String>,
+    /// Allowed host patterns, comma-separated (`db.example.org,*.uni.example`); empty = any host.
+    pub allowed_hosts: String,
+    /// Private networks that may be reached, comma-separated CIDRs (on-premises).
+    pub allowed_networks: String,
+    /// Allow `tls = disable` (dev/test only).
+    pub allow_plaintext: bool,
+    pub max_rows: u64,
+    pub max_mb: u64,
+    /// Per statement on the source database.
+    pub timeout_secs: u64,
+}
+
+impl Default for ConnectorSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            secret_key: None,
+            allowed_hosts: String::new(),
+            allowed_networks: String::new(),
+            allow_plaintext: false,
+            max_rows: 50_000_000,
+            max_mb: 2048,
+            timeout_secs: 3600,
+        }
+    }
+}
+
+impl std::fmt::Debug for ConnectorSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConnectorSettings")
+            .field("enabled", &self.enabled)
+            .field("secret_key", &self.secret_key.as_ref().map(|_| "***"))
+            .field("allowed_hosts", &self.allowed_hosts)
+            .field("allowed_networks", &self.allowed_networks)
+            .field("allow_plaintext", &self.allow_plaintext)
+            .field("max_rows", &self.max_rows)
+            .field("max_mb", &self.max_mb)
+            .field("timeout_secs", &self.timeout_secs)
+            .finish()
+    }
+}
+
+impl ConnectorSettings {
+    fn list(s: &str) -> Vec<String> {
+        s.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect()
+    }
+
+    /// Everything the API and the worker need, or why the settings are wrong.
+    pub fn import_settings(&self) -> anyhow::Result<rdl_ingest::connectors::job::ImportSettings> {
+        let key = self
+            .secret_key
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("connectors.secret_key is required when connectors are enabled"))?;
+        let keys = rdl_db::SecretBox::from_base64(key).map_err(|e| anyhow::anyhow!(e))?;
+        let allowed_networks = Self::list(&self.allowed_networks)
+            .iter()
+            .map(|n| rdl_ingest::connectors::safety::Network::parse(n))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| anyhow::anyhow!("connectors.allowed_networks: {e}"))?;
+        if self.max_rows == 0 || self.max_mb == 0 || self.timeout_secs == 0 {
+            anyhow::bail!("connectors.max_rows, max_mb and timeout_secs must be positive");
+        }
+        Ok(rdl_ingest::connectors::job::ImportSettings {
+            keys,
+            policy: rdl_ingest::connectors::safety::Policy {
+                allowed_hosts: Self::list(&self.allowed_hosts),
+                allowed_networks,
+                allow_plaintext: self.allow_plaintext,
+            },
+            limits: rdl_ingest::connectors::Limits {
+                max_rows: self.max_rows,
+                max_bytes: self.max_mb * 1024 * 1024,
+                timeout: std::time::Duration::from_secs(self.timeout_secs),
+            },
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -285,6 +373,8 @@ struct Raw {
     rate_limit: crate::ratelimit::RateLimitSettings,
     #[serde(default)]
     stats: rdl_stats::StatsSettings,
+    #[serde(default)]
+    connectors: ConnectorSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -396,6 +486,7 @@ impl Settings {
             ai_providers: r.ai_providers,
             rate_limit: r.rate_limit,
             stats: r.stats,
+            connectors: r.connectors,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -407,6 +498,9 @@ impl Settings {
 
     /// Fail closed on unsafe combinations.
     pub fn validate(&self) -> anyhow::Result<()> {
+        if self.connectors.enabled {
+            self.connectors.import_settings()?;
+        }
         let q = &self.query;
         if q.timeout_secs == 0 || q.timeout_secs >= self.request_timeout_secs {
             anyhow::bail!("query.timeout_secs must be between 1 and request_timeout_secs - 1");
@@ -498,6 +592,9 @@ impl Settings {
                     "stats.sandbox must not be off outside dev/test (KI-027: the engine runs confined by Landlock)"
                 );
             }
+            if self.connectors.allow_plaintext {
+                anyhow::bail!("connectors.allow_plaintext is not allowed outside dev/test (TD-051)");
+            }
             if self.scanner.mode != ScannerMode::Clamd {
                 anyhow::bail!(
                     "scanner.mode must be clamd outside dev/test (KI-016: uploads must be malware-scanned)"
@@ -543,6 +640,7 @@ mod tests {
             ai_providers: Default::default(),
             rate_limit: Default::default(),
             stats: Default::default(),
+            connectors: Default::default(),
             query: Default::default(),
             log_json: false,
             otel_enabled: false,

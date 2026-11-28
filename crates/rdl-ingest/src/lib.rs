@@ -9,6 +9,7 @@
 //! Re-running after a partial failure is safe: bronze is overwritten, raw
 //! objects that already exist are verified instead of rewritten.
 
+pub mod connectors;
 pub mod convert;
 pub mod detect;
 pub mod maintenance;

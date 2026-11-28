@@ -8,6 +8,8 @@ pub mod activity;
 pub mod ai;
 pub mod audit;
 pub mod branding;
+pub mod connections;
+pub mod secretbox;
 pub mod design;
 pub mod jobs;
 pub mod models;
@@ -32,6 +34,8 @@ pub use activity::ActivityEvent;
 pub use ai::{AI_EXECUTE_JOB, AI_INTERPRET_JOB, AI_PLAN_JOB, AiPolicy, AiRun, AiStep, NewAiStep};
 pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
 pub use branding::Branding;
+pub use connections::{ConnectionInput, DataConnection, DataImport, ImportFile, ImportTarget, NewDataImport};
+pub use secretbox::SecretBox;
 pub use design::{DESIGN_KINDS, DesignInput, DesignItem};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
@@ -45,7 +49,7 @@ pub use sso::{GroupRole, SSO_ROLES, SsoMapping, SsoSync};
 pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
 pub use suggestions::{MEANING_ROLES, NewSuggestion, SUGGEST_JOB, Suggestion, SuggestionDecision};
 pub use tables::{
-    DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableVersion,
+    DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableReplacement, NewTableVersion,
     SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,
 };
 pub use tenant_members::{PendingInvitation, TenantMember, TenantMembers};

@@ -66,6 +66,23 @@ async fn main() -> anyhow::Result<()> {
             tables: lake.is_some(),
         },
     );
+    // EN-1.1/1.2 (TD-051): database imports, and scheduled refreshes every 5 minutes.
+    if settings.connectors.enabled {
+        rdl_ingest::connectors::job::register(&mut worker, storage.clone(), settings.connectors.import_settings()?);
+        let db = db.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(5 * 60));
+            loop {
+                tick.tick().await;
+                match rdl_ingest::connectors::job::enqueue_due(&db).await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(imports = n, "queued scheduled imports"),
+                    Err(e) => tracing::warn!(error = %e, "scheduled imports failed"),
+                }
+            }
+        });
+        tracing::info!("database imports enabled");
+    }
     // US-10.3: project erasure, and a daily retention sweep.
     rdl_lake::retention::register(&mut worker, storage.clone(), lake.clone());
     {

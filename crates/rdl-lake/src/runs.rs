@@ -12,6 +12,9 @@ use uuid::Uuid;
 /// The project's tables for a query, by alias, each at its current version
 /// or at the pinned one. A pin must name a table of the project and one of
 /// its recorded versions.
+/// An Iceberg table, as (namespace, name).
+type Ident = (String, String);
+
 pub async fn project_tables(
     db: &Db,
     scope: &TenantScope,
@@ -23,7 +26,9 @@ pub async fn project_tables(
         .list_dataset_tables(scope, project)
         .await
         .map_err(internal)?;
-    let mut pinned: HashMap<&str, i64> = HashMap::new();
+    // Alias → (snapshot, the Iceberg table holding that version when it is not
+    // the table's current one: versions from before a full refresh, TD-051).
+    let mut pinned: HashMap<&str, (i64, Option<Ident>)> = HashMap::new();
     if !pins.is_empty() {
         let versions = db
             .list_project_table_versions(scope, project)
@@ -39,29 +44,31 @@ pub async fn project_tables(
             let id: i64 = snap
                 .parse()
                 .map_err(|_| QueryError::Rejected(format!("{snap} is not a snapshot id.")))?;
-            if !versions
+            let Some(v) = versions
                 .iter()
-                .any(|v| v.table_id == table.id && v.snapshot_id == id)
-            {
+                .find(|v| v.table_id == table.id && v.snapshot_id == id)
+            else {
                 return Err(QueryError::Rejected(format!(
                     "Snapshot {snap} is not a version of {alias}."
                 )));
-            }
-            pinned.insert(alias.as_str(), id);
+            };
+            let own = v.catalog_namespace.clone().zip(v.table_name.clone());
+            pinned.insert(alias.as_str(), (id, own));
         }
     }
     Ok(registered
         .iter()
-        .map(|t| QueryTable {
-            alias: t.alias.clone(),
-            ident: crate::TableIdent::new(
-                crate::NamespaceIdent::new(t.catalog_namespace.clone()),
-                t.table_name.clone(),
-            ),
-            snapshot_id: pinned
+        .map(|t| {
+            let (snapshot_id, own) = pinned
                 .get(t.alias.as_str())
-                .copied()
-                .unwrap_or(t.snapshot_id),
+                .cloned()
+                .unwrap_or((t.snapshot_id, None));
+            let (ns, name) = own.unwrap_or((t.catalog_namespace.clone(), t.table_name.clone()));
+            QueryTable {
+                alias: t.alias.clone(),
+                ident: crate::TableIdent::new(crate::NamespaceIdent::new(ns), name),
+                snapshot_id,
+            }
         })
         .collect())
 }

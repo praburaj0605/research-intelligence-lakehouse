@@ -1,0 +1,104 @@
+import { QueryClient } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "../../App";
+import { fakeApi, T1, W1 } from "../../test/fakeApi";
+
+afterEach(() => window.history.replaceState(null, "", "/"));
+
+function open(api: ReturnType<typeof fakeApi>, path: string) {
+  window.history.replaceState(null, "", path);
+  render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+}
+
+async function addConnection(host: string) {
+  const form = await screen.findByRole("form", { name: "Add a connection" });
+  await userEvent.type(within(form).getByLabelText("Name"), `Registry ${host}`);
+  await userEvent.selectOptions(within(form).getByLabelText("Database type"), "mysql");
+  expect(within(form).getByLabelText("Port")).toHaveValue(3306);
+  await userEvent.type(within(form).getByLabelText("Host"), host);
+  await userEvent.type(within(form).getByLabelText("Database name"), "registry");
+  await userEvent.type(within(form).getByLabelText("Username"), "reader");
+  await userEvent.type(within(form).getByLabelText("Password"), "s3cret");
+  await userEvent.click(within(form).getByRole("button", { name: "Add connection" }));
+}
+
+describe("Database connections (admins)", () => {
+  it("adds, tests, edits without revealing the password, and removes after confirming", async () => {
+    const api = fakeApi();
+    open(api, "/settings");
+    await addConnection("db.uni.example");
+    expect(await screen.findByText("Registry db.uni.example")).toBeInTheDocument();
+    expect(screen.getByText(/reader@db\.uni\.example:3306\/registry/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("s3cret");
+    expect(api.connections[0]).toMatchObject({ kind: "mysql", tls: "verify_full", password: "s3cret" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Test Registry db.uni.example" }));
+    expect(await screen.findByText("Connected. 2 tables or views can be read.")).toBeInTheDocument();
+    expect(await screen.findByText("Last test passed")).toBeInTheDocument();
+
+    // Editing keeps the password unless a new one is typed.
+    await userEvent.click(screen.getByRole("button", { name: "Edit Registry db.uni.example" }));
+    const edit = screen.getByRole("form", { name: "Edit connection" });
+    expect(within(edit).getByLabelText("Password")).toHaveValue("");
+    await userEvent.clear(within(edit).getByLabelText("Database name"));
+    await userEvent.type(within(edit).getByLabelText("Database name"), "registry2");
+    await userEvent.click(within(edit).getByRole("button", { name: "Save connection" }));
+    await waitFor(() => expect(api.connections[0]).toMatchObject({ database_name: "registry2", password: "s3cret" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Registry db.uni.example" }));
+    expect(api.connections).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Confirm: remove Registry db.uni.example and stop its imports" }));
+    expect(await screen.findByText("No connections yet.")).toBeInTheDocument();
+  });
+
+  it("shows why a private address is refused", async () => {
+    open(fakeApi(), "/settings");
+    await addConnection("10.0.0.5");
+    await userEvent.click(await screen.findByRole("button", { name: "Test Registry 10.0.0.5" }));
+    expect(await screen.findByText(/Could not connect: 10\.0\.0\.5 resolves to a private or reserved address/)).toBeInTheDocument();
+    expect(await screen.findByText("Last test failed")).toBeInTheDocument();
+  });
+});
+
+describe("Importing a table into a project", () => {
+  it("imports a table, schedules it, re-imports and stops after confirming", async () => {
+    const api = fakeApi();
+    api.connections.push({ id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres", host: "db.uni.example", port: 5432, database_name: "reg", username: "r", tls: "verify_full", password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" });
+    const p = await api.createProject(T1, W1, { title: "Cohort" });
+    open(api, `/projects/${p.id}`);
+    const form = await screen.findByRole("form", { name: "Import a table" });
+    await userEvent.selectOptions(within(form).getByLabelText("Connection"), "Registry");
+    await userEvent.selectOptions(await within(form).findByLabelText("Table"), "public.students");
+    await userEvent.selectOptions(within(form).getByLabelText("Each time it runs"), "incremental");
+    const cursor = within(form).getByLabelText("Column that tells new rows apart");
+    expect(within(cursor).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a column", "id (bigint)", "updated_at (timestamp with time zone)"]);
+    expect(within(form).getByRole("button", { name: "Import table" })).toBeDisabled();
+    await userEvent.selectOptions(cursor, "updated_at");
+    await userEvent.selectOptions(within(form).getByLabelText("Refresh"), "Every day");
+    await userEvent.click(within(form).getByRole("button", { name: "Import table" }));
+
+    const item = await screen.findByRole("listitem", { name: "Import of public.students" });
+    expect(api.imports[0]).toMatchObject({ source_schema: "public", source_table: "students", mode: "incremental", cursor_column: "updated_at", refresh_hours: 24 });
+    expect(within(item).getByText(/New rows only, by updated_at/)).toHaveTextContent(/Every day/);
+
+    await userEvent.selectOptions(within(item).getByLabelText("Schedule for public.students"), "Only when I ask");
+    await waitFor(() => expect(api.imports[0]?.refresh_hours).toBeNull());
+    await userEvent.click(within(item).getByRole("button", { name: "Re-import public.students now" }));
+    await waitFor(() => expect(api.imports[0]?.last_status).toBe("running"));
+    expect(await within(await screen.findByRole("listitem", { name: "Import of public.students" })).findByText("Running")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop importing public.students" }));
+    expect(api.imports).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Confirm: stop importing public.students" }));
+    expect(await screen.findByText("Nothing imported from a database yet.")).toBeInTheDocument();
+  });
+
+  it("points to Workspace settings when there are no connections", async () => {
+    const api = fakeApi();
+    const p = await api.createProject(T1, W1, { title: "Cohort" });
+    open(api, `/projects/${p.id}`);
+    expect(await screen.findByText(/An organisation admin can add one in Workspace settings/)).toBeInTheDocument();
+  });
+});

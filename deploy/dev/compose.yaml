@@ -138,6 +138,12 @@ services:
       RDL_LAKE__TABLE_ROOT: s3://rdl-dev
       # M5: statistical runs are accepted; the stats-worker runs them (TD-028).
       RDL_STATS__ENABLED: "true"
+      # EN-1.1: database connectors. The dev key below is public; set your own in .env.
+      # Sources must resolve to public addresses unless listed in ALLOWED_NETWORKS (TD-051).
+      RDL_CONNECTORS__ENABLED: "true"
+      RDL_CONNECTORS__SECRET_KEY: ${RDL_CONNECTORS__SECRET_KEY:-AMqyqzX7bZJnqwrwrXmWLAIdC+BXI/zSes3D91t5R6A=}
+      RDL_CONNECTORS__ALLOWED_NETWORKS: ${RDL_CONNECTORS__ALLOWED_NETWORKS:-}
+      RDL_CONNECTORS__ALLOW_PLAINTEXT: ${RDL_CONNECTORS__ALLOW_PLAINTEXT:-false}
     ports: ["8080:8080"]
 
   # US-1.2: the web UI image (static build + nginx, runtime configuration).

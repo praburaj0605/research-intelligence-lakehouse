@@ -7,6 +7,7 @@ import type { AiPolicy, Branding, SsoMapping, SsoRole, TenantQuotas } from "../.
 import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
 import { AppearanceCard } from "../../theme/AppearanceCard";
 import { ConnectionsCard } from "../connectors/ConnectionsCard";
+import { ScimCard } from "./ScimCard";
 import { DEFAULT_BRAND, THEMES } from "../../theme/themes";
 import { TENANT_ROLE_LABEL, TENANT_ROLES } from "../../api/roles";
 
@@ -314,6 +315,7 @@ export function SettingsPage() {
           <ConnectionsCard />
           <AiSection initial={ai.data} />
           <DataSection initial={quotas.data} />
+          <ScimCard />
           <SsoSection initial={sso.data} />
         </>
       )}

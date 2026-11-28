@@ -12,6 +12,25 @@ function open(api: ReturnType<typeof fakeApi>) {
   render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
 }
 
+describe("Automatic provisioning (EN-5.4)", () => {
+  it("shows the SCIM address, a new token once, and revokes after confirming", async () => {
+    const api = fakeApi();
+    open(api);
+    expect(await screen.findByText(`${window.location.origin}/api/scim/v2`)).toBeInTheDocument();
+    expect(await screen.findByText("No provisioning tokens.")).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "New provisioning token" });
+    await userEvent.type(within(form).getByLabelText("Token name"), "Entra ID");
+    await userEvent.click(within(form).getByRole("button", { name: "Create token" }));
+    expect(await screen.findByText("rdl_scim_SECRET-shown-once")).toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "Provisioning tokens" });
+    expect(within(list).getByText("Entra ID")).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("button", { name: "Revoke Entra ID" }));
+    expect(api.scimTokens).toHaveLength(1);
+    await userEvent.click(within(list).getByRole("button", { name: "Confirm: revoke Entra ID" }));
+    expect(await screen.findByText("No provisioning tokens.")).toBeInTheDocument();
+  });
+});
+
 describe("AI providers (EN-4.4)", () => {
   it("tests the chosen provider and shows use per provider and model", async () => {
     const api = fakeApi();

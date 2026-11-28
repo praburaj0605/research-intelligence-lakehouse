@@ -60,6 +60,13 @@ impl SecretBox {
     }
 }
 
+/// Random bytes from the operating system (the same source as the nonces).
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut b = [0u8; N];
+    OsRng.fill_bytes(&mut b);
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

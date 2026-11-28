@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: SCIM provisioning (TD-062; EN-5.4)
+- `/api/scim/v2/Users` for Entra ID and Okta; deactivation removes access at once; tokens on Workspace settings.
 ### Phase I: bulk upload tool (TD-061; EN-1.6)
 - `scripts/rdl-upload.py`: folders, resumable with a state file, retries, JSON output for scripts.
 ### Phase I: small items (TD-060; EN-3.6, EN-4.5, EN-6.1, EN-6.2)

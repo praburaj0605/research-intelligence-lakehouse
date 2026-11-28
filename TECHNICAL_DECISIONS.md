@@ -361,6 +361,13 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-062: SCIM 2.0 provisioning
+_2026-11-28_
+- **Scope.** Users only, the RFC 7644 subset Entra ID and Okta use: `ServiceProviderConfig`, `ResourceTypes`, Users list with `userName eq` and paging, create, get, replace, patch (`active`, `userName`, `displayName`, `externalId`, by path or as a value object, `"True"`/`"False"` strings accepted) and delete. SCIM errors and `application/scim+json` throughout. Groups are not provisioned: roles already come from the group claim at sign-in (TD-033), and keeping one source avoids two systems disagreeing about a role.
+- **Lifecycle.** A provisioned user is an email in `scim_users` (migration 0034). Active means invited: they join on first sign-in with the SSO mapping's domain role, or read-only, never admin. Inactive or deleted means the open invitation is withdrawn and the membership removed in the same request, so the next request from that person is refused. Renaming a user removes access under the old address. The last admin cannot be removed this way either.
+- **Tokens.** Organisation admins create up to 10 (`rdl_scim_` plus 32 random bytes); only the SHA-256 is stored. A request finds its token's organisation through a narrow SECURITY DEFINER function, which also records the last use, and then acts as the creating admin, only while that person is still an admin of the organisation. Revoking a token takes effect at once. Audit: `scim_token.create/delete`, `scim_user.create/update/delete` (ids and `active` only, never the email), and the usual `invitation.*` and `membership.remove`.
+Accepted.
+
 ## TD-061: Bulk upload command-line tool
 _2026-11-28_
 - `scripts/rdl-upload.py` (Python 3.9+, standard library only, so nothing to install on a researcher's machine) uploads files and folders through the same resumable upload API as the web app. Each file is one upload named after its path below the folder (`visits/2024.csv` becomes `visits__2024.csv`), and two files that would get the same name are refused. Hidden files are skipped.

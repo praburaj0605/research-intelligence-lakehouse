@@ -156,7 +156,7 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-5.1 | Tested setup guides for Microsoft Entra ID, Okta, Google Workspace, Auth0, Ping Identity, AWS Cognito, OneLogin and Keycloak (group claims, MFA, verified email), with an automated sign-in test where a test account is available | P1 | M | DONE-U | — | TD-055: `docs/identity/README.md`; real tenants pending (KI-042) |
 | EN-5.2 | An identity provider per organisation; people routed to it by email domain | P1 | L | DONE-V | — | TD-055: Keycloak broker + `RDL_OIDC_IDP_DOMAINS`; tested in the web app |
 | EN-5.3 | SAML 2.0 for universities (Shibboleth, ADFS, InCommon and eduGAIN federations) through Keycloak | P1 | M | DONE-U | EN-5.2 | TD-055: guide; whole federations need a SAML proxy; real IdP pending (KI-042) |
-| EN-5.4 | SCIM 2.0 provisioning from Entra and Okta; removal revokes access immediately | P2 | L | TODO | EN-5.2 | |
+| EN-5.4 | SCIM 2.0 provisioning from Entra and Okta; removal revokes access immediately | P2 | L | DONE-V | EN-5.2 | TD-062: users only (roles from the group claim); a real Entra/Okta run pending (KI-042) |
 | EN-5.5 | LDAP / Active Directory for on-premises installs through Keycloak federation | P2 | M | DONE-U | — | TD-056: guide; real directory pending (KI-042) |
 | EN-5.6 | Provider-specific group handling: Entra group overage (> 200 groups), Okta group filters, Google Groups through the Directory API | P2 | S | DONE-U | EN-5.1 | TD-056: by provider configuration; no Graph/Directory API calls |
 

@@ -14,6 +14,7 @@ mod routes;
 pub mod settings;
 pub mod stats;
 pub mod connectors;
+pub mod scim;
 pub mod suggestions;
 pub mod tenant_members;
 pub mod uploads;
@@ -105,6 +106,7 @@ pub fn app(state: AppState) -> Router {
         .merge(settings::router())
         .merge(tenant_members::router())
         .merge(connectors::router())
+        .merge(scim::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,

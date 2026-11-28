@@ -630,6 +630,10 @@ export interface NewImport {
   cursor_column?: string;
   refresh_hours?: number | null;
 }
+export const ScimToken = z.object({ id: z.string(), name: z.string(), created_by: z.string(), created_at: z.string(), last_used_at: z.string().nullable() });
+export type ScimToken = z.infer<typeof ScimToken>;
+export const CreatedScimToken = ScimToken.extend({ secret: z.string() });
+export type CreatedScimToken = z.infer<typeof CreatedScimToken>;
 export const PlanResult = z.object({ schema: z.string(), table: z.string(), ok: z.boolean(), error: z.string().nullable(), import_id: z.string().nullable() });
 export type PlanResult = z.infer<typeof PlanResult>;
 export const Reconciliation = z.object({

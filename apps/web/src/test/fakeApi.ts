@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -46,6 +46,7 @@ export interface FakeExtras {
   imports: DataImport[];
   /** Rows the source has now, for reconciliation (default: what was imported). */
   sourceRows?: number;
+  scimTokens: ScimToken[];
   connectorsDisabled: boolean;
   settingsForbidden: boolean;
   features: Features;
@@ -141,6 +142,7 @@ export function fakeApi(
     ] as SourceTable[],
     imports: [] as DataImport[],
     sourceRows: undefined as number | undefined,
+    scimTokens: [] as ScimToken[],
     connectorsDisabled: false,
     features: { lakehouse: true, copilot: true, statistics: true } as Features,
     downloads: [] as string[],
@@ -457,6 +459,19 @@ export function fakeApi(
       Object.assign(row, { ...c, password: c.password ?? row.password, last_tested_at: null, last_test_error: null });
       const { password: _p, ...out } = row;
       return out;
+    },
+    listScimTokens: async () => {
+      if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      return extras.scimTokens.map((x) => ({ ...x }));
+    },
+    createScimToken: async (_t: string, name: string) => {
+      if (!name.trim()) throw new ApiError(422, "invalid", "invalid input: name");
+      const row = { id: crypto.randomUUID(), name: name.trim(), created_by: "u1", created_at: "2026-11-28T00:00:00Z", last_used_at: null };
+      extras.scimTokens.push(row);
+      return { ...row, secret: "rdl_scim_SECRET-shown-once" };
+    },
+    deleteScimToken: async (_t: string, id: string) => {
+      extras.scimTokens = extras.scimTokens.filter((x) => x.id !== id);
     },
     deleteConnection: async (_t: string, id: string) => {
       extras.connections = extras.connections.filter((x) => x.id !== id);

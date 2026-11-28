@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 6, 2026-11-28: SCIM provisioning (TD-062)
+| Check | How | Result |
+|---|---|---|
+| Tokens | admins only; secret shown once, never listed; revoked token refused at once | pass |
+| Auth | no token, a wrong token, a sign-in token: SCIM 401 | pass |
+| Users | create (invited, read-only), duplicate 409 `uniqueness`, `userName eq` filter, unsupported filter 400; sign-in joins; Entra-style deactivate removes the membership and the next request is refused; Okta-style reactivate invites again; delete removes user and membership | pass |
+| Audit | six SCIM actions in order, no email | pass |
+| Web | SCIM address, token shown once, revoke after confirming | pass |
+| Fault caught | deactivation leaves the membership | fails its test |
+
 ## Session 6, 2026-11-28: bulk upload tool (TD-061)
 | Check | How | Result |
 |---|---|---|

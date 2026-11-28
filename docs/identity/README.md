@@ -199,6 +199,32 @@ Google Directory API itself; these settings keep the claim complete instead.
 After changing a provider's groups, sign in as a member with many groups and
 check Workspace settings → Single sign-on shows the expected role.
 
+## Automatic provisioning: SCIM 2.0 (EN-5.4)
+
+Lets Entra ID, Okta or another SCIM client add people to an organisation and
+remove them when they leave; removal ends their access with their next request.
+
+1. Workspace settings → *Automatic provisioning (SCIM)* → create a token. Copy
+   it now; only its hash is kept. It acts as the admin who created it and stops
+   working if they are no longer an admin, or when it is revoked.
+2. In the provider, add SCIM provisioning with the address shown
+   (`https://<host>/api/scim/v2`) and the token as the bearer secret.
+   - **Entra ID:** Enterprise application → Provisioning → Automatic; tenant
+     URL and secret token as above. Map `userPrincipalName` or `mail` to
+     `userName`; leave group provisioning off.
+   - **Okta:** the application's Provisioning tab → SCIM 2.0, authentication
+     *HTTP Header* (bearer), unique identifier `email`; enable *Create users*,
+     *Update user attributes* and *Deactivate users*; push groups off.
+3. People: `userName` must be the person's email. A new active user is
+   invited and joins on first sign-in with the role from the sign-on mapping's
+   domain role, or read-only; the group mapping then sets their role at
+   sign-in. Deactivating or deleting them removes their membership and
+   withdraws any open invitation. Reactivating invites them again.
+
+Groups are not provisioned: roles come from the `groups` claim at sign-in
+(TD-033). Only `userName eq "…"` filters are supported, which is what Entra and
+Okta use.
+
 ## What has been tested
 
 The routing and token checks are covered by tests in this repository; the CI

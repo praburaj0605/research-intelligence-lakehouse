@@ -61,8 +61,9 @@ const exportView = (e: ProjectExport & { project_id: string }): ProjectExport =>
 /** The server's rules for a connection's catalog-only fields (TD-052). */
 function checkConnection(c: ConnectionInput) {
   const catalog = c.kind === "iceberg_rest";
-  if (!catalog && (c.path || c.oauth_scope)) throw new ApiError(422, "invalid", "invalid input: path");
-  if (!catalog && !c.username) throw new ApiError(422, "invalid", "invalid input: username");
+  const files = c.kind.endsWith("_files");
+  if ((!catalog && !files && c.path) || (!catalog && c.oauth_scope)) throw new ApiError(422, "invalid", "invalid input: path");
+  if (!catalog && c.kind !== "gcs_files" && !c.username) throw new ApiError(422, "invalid", "invalid input: username");
 }
 
 export function fakeApi(

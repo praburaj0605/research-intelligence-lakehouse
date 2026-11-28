@@ -558,7 +558,7 @@ export const Branding = z.object({ brand_color: z.string().regex(/^#[0-9a-f]{6}$
 export type Branding = z.infer<typeof Branding>;
 
 /** Database connections and imports (EN-1.1, TD-051). Passwords are write-only. */
-export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "iceberg_rest"]);
+export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files"]);
 export type ConnectionKind = z.infer<typeof ConnectionKind>;
 export const TlsMode = z.enum(["verify_full", "require", "disable"]);
 export type TlsMode = z.infer<typeof TlsMode>;

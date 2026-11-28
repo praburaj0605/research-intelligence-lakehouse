@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: Parquet and Delta folders (TD-057; EN-2.2)
+- `s3_files`, `azure_files`, `gcs_files` connections; folders listed as `parquet.<folder>` / `delta.<folder>`; Hive partitions and Delta log replay (checkpoint plus commits) into one Parquet copy.
 ### Phase I: Vertex AI, AI admin screen, directories (TD-056; EN-4.2, EN-4.4, EN-5.5, EN-5.6)
 - `vertex` provider (Gemini and Claude on Vertex) with Google workload identity.
 - Workspace settings: test the chosen AI provider; 30-day use per provider and model.

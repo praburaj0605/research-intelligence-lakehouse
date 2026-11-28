@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 6, 2026-11-28: Parquet and Delta folders (TD-057)
+| Check | How | Result |
+|---|---|---|
+| Parquet folder | Hive partitions as columns, union of columns with nulls, hidden files skipped | pass |
+| Delta | adds and removes replayed, partition values, encoded file names; checkpoint plus later commits after the old commits were cleaned up; listing by format | pass |
+| Refused | deletion vectors, column mapping, a log gap, `..` and absolute file paths, folders outside the prefix, unknown format, conflicting column types, the row limit; a metadata or plain-http endpoint | pass |
+| API | GCS with a 2.4 kB key and no user, S3 folders; incremental import from files 422 | see full suite |
+| Web | each storage asks only for its fields; Azure host derived from the account | pass |
+| Faults caught | removes ignored; `..` check off; Azure host not derived | each fails its test |
+
 ## Session 6, 2026-11-28: Vertex AI and the AI admin screen (TD-056)
 | Check | How | Result |
 |---|---|---|

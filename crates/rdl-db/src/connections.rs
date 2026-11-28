@@ -12,7 +12,9 @@ use rdl_core::{ProjectId, TenantScope};
 use serde::Serialize;
 use uuid::Uuid;
 
-pub const CONNECTION_KINDS: [&str; 4] = ["postgres", "mysql", "sqlserver", "iceberg_rest"];
+pub const CONNECTION_KINDS: [&str; 7] = ["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files"];
+/// Parquet / Delta Lake folders in object storage (EN-2.2, TD-057).
+pub const FILE_KINDS: [&str; 3] = ["s3_files", "azure_files", "gcs_files"];
 /// An Iceberg REST catalog (EN-2.1, TD-052): tables are copied in whole.
 pub const ICEBERG_REST: &str = "iceberg_rest";
 pub const TLS_MODES: [&str; 3] = ["verify_full", "require", "disable"];
@@ -91,11 +93,13 @@ impl ConnectionInput<'_> {
             return bad("database_name");
         }
         let iceberg = self.kind == ICEBERG_REST;
-        if (!iceberg && self.username.trim().is_empty()) || self.username.chars().count() > 128 {
+        let files = FILE_KINDS.contains(&self.kind);
+        let no_user = iceberg || self.kind == "gcs_files";
+        if (!no_user && self.username.trim().is_empty()) || self.username.chars().count() > 128 {
             return bad("username");
         }
         let path_ok = self.path.is_empty()
-            || (iceberg
+            || ((iceberg || files)
                 && self.path.len() <= 256
                 && self.path.starts_with('/')
                 && self
@@ -111,7 +115,8 @@ impl ConnectionInput<'_> {
         {
             return bad("oauth_scope");
         }
-        if self.password.is_some_and(|p| p.is_empty() || p.len() > 1024) {
+        // A GCS service account key is a JSON document of about 2.4 kB.
+        if self.password.is_some_and(|p| p.is_empty() || p.len() > 3800) {
             return bad("password");
         }
         Ok(())

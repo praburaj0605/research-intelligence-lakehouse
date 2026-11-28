@@ -8,6 +8,7 @@
 //! (quoted per dialect) — never from user input; rows and bytes are capped.
 
 pub mod job;
+pub mod files;
 pub mod safety;
 pub mod sink;
 
@@ -292,6 +293,11 @@ pub(crate) async fn target(src: &Source, policy: &safety::Policy) -> Result<Targ
 
 /// Tables (and views) the connection's user can read, with their columns.
 pub async fn list_tables(src: &Source, policy: &safety::Policy, timeout: Duration) -> Result<Vec<SourceTable>, ConnectorError> {
+    if rdl_db::connections::FILE_KINDS.contains(&src.kind.as_str()) {
+        return tokio::time::timeout(timeout + Duration::from_secs(15), files::list_tables(src, policy))
+            .await
+            .map_err(|_| ConnectorError::Connect("The storage did not answer in time.".into()))?;
+    }
     if src.kind == "iceberg_rest" {
         let c = catalogs(src)?;
         return tokio::time::timeout(timeout + Duration::from_secs(15), c.list_tables(src, policy, timeout))
@@ -324,6 +330,14 @@ pub async fn export(
     limits: Limits,
     out: &Path,
 ) -> Result<Exported, ConnectorError> {
+    if rdl_db::connections::FILE_KINDS.contains(&src.kind.as_str()) {
+        if cursor.is_some() {
+            return Err(ConnectorError::Unsupported("Files are imported whole; choose \"the whole table\".".into()));
+        }
+        return tokio::time::timeout(limits.timeout, files::export(src, policy, schema, table, limits, out))
+            .await
+            .map_err(|_| ConnectorError::Source("The import took longer than this deployment allows.".into()))?;
+    }
     if src.kind == "iceberg_rest" {
         if cursor.is_some() {
             return Err(ConnectorError::Unsupported("Iceberg tables are imported whole; choose \"the whole table\".".into()));

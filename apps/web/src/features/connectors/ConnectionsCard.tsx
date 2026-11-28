@@ -5,7 +5,7 @@ import { useApi } from "../../api/context";
 import type { ConnectionInput, ConnectionKind, DataConnection, TlsMode } from "../../api/schemas";
 import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Button, Card, Loading, SelectField, TextField } from "../../design-system/components";
-import { DEFAULT_PORT, KIND_LABEL, TLS_LABEL, isCatalog } from "./labels";
+import { DEFAULT_PORT, FIELDS, KIND_LABEL, TLS_LABEL, isCatalog, isFiles } from "./labels";
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const EMPTY: ConnectionInput = { name: "", kind: "postgres", host: "", port: 5432, database_name: "", username: "", path: "", oauth_scope: "", password: "", tls: "verify_full" };
@@ -50,9 +50,11 @@ export function ConnectionsCard() {
     setForm({ name: c.name, kind: c.kind, host: c.host, port: c.port, database_name: c.database_name, username: c.username, path: c.path, oauth_scope: c.oauth_scope, password: "", tls: c.tls });
   }
   const catalog = isCatalog(form.kind);
+  const f = FIELDS[form.kind];
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    save.mutate({ ...form, password: form.password || undefined });
+    const fixed = f.fixedHost ? { host: f.fixedHost(form.username), port: 443, tls: "verify_full" as const } : {};
+    save.mutate({ ...form, ...fixed, password: form.password || undefined });
   }
 
   return (
@@ -78,7 +80,9 @@ export function ConnectionsCard() {
               <div className="meta">
                 {isCatalog(c.kind)
                   ? `${c.host}:${c.port}${c.path} · warehouse ${c.database_name}`
-                  : `${c.username}@${c.host}:${c.port}/${c.database_name}`}{" "}
+                  : isFiles(c.kind)
+                    ? `${c.host} · ${c.database_name}${c.path}`
+                    : `${c.username}@${c.host}:${c.port}/${c.database_name}`}{" "}
                 · {TLS_LABEL[c.tls]}
               </div>
               {tests[c.id] && <p role="status">{tests[c.id]}</p>}
@@ -112,7 +116,7 @@ export function ConnectionsCard() {
           value={form.kind}
           onChange={(e) => {
             const kind = e.target.value as ConnectionKind;
-            set({ kind, port: DEFAULT_PORT[kind], ...(isCatalog(kind) ? {} : { path: "", oauth_scope: "" }) });
+            set({ kind, port: DEFAULT_PORT[kind], ...(FIELDS[kind].path ? {} : { path: "" }), ...(isCatalog(kind) ? {} : { oauth_scope: "" }) });
           }}
         >
           {(Object.keys(KIND_LABEL) as ConnectionKind[]).map((k) => (
@@ -121,30 +125,35 @@ export function ConnectionsCard() {
             </option>
           ))}
         </SelectField>
-        <TextField label="Host" value={form.host} onChange={(e) => set({ host: e.target.value.trim() })} required hint="A host name or address, e.g. db.your-university.edu" />
-        <TextField label="Port" type="number" min={1} max={65535} value={String(form.port)} onChange={(e) => set({ port: Number(e.target.value) })} required />
-        {catalog && (
+        {f.host && (
+          <>
+            <TextField label={f.host} value={form.host} onChange={(e) => set({ host: e.target.value.trim() })} required hint="A host name or address, e.g. db.your-university.edu" />
+            <TextField label="Port" type="number" min={1} max={65535} value={String(form.port)} onChange={(e) => set({ port: Number(e.target.value) })} required />
+          </>
+        )}
+        {f.path && (
           <TextField
-            label="URL path"
+            label={f.path}
             value={form.path}
             onChange={(e) => set({ path: e.target.value.trim() })}
-            hint="The catalog's path after the host, e.g. /api/catalog (Polaris, Snowflake Open Catalog) or /api/2.1/unity-catalog/iceberg-rest (Unity Catalog)."
+            hint={
+              catalog
+                ? "The catalog's path after the host, e.g. /api/catalog (Polaris, Snowflake Open Catalog) or /api/2.1/unity-catalog/iceberg-rest (Unity Catalog)."
+                : "Optional, e.g. /datasets. Each folder below it with Parquet files or a Delta log is a table."
+            }
           />
         )}
-        <TextField
-          label={catalog ? "Warehouse" : "Database name"}
-          value={form.database_name}
-          onChange={(e) => set({ database_name: e.target.value })}
-          required
-        />
-        <TextField
-          label={catalog ? "Client ID" : "Username"}
-          value={form.username}
-          onChange={(e) => set({ username: e.target.value })}
-          required={!catalog}
-          autoComplete="off"
-          hint={catalog ? "For OAuth2 client credentials. Leave blank if the secret below is an access token." : undefined}
-        />
+        <TextField label={f.database} value={form.database_name} onChange={(e) => set({ database_name: e.target.value })} required />
+        {f.username && (
+          <TextField
+            label={f.username}
+            value={form.username}
+            onChange={(e) => set({ username: e.target.value })}
+            required={!f.usernameOptional}
+            autoComplete="off"
+            hint={catalog ? "For OAuth2 client credentials. Leave blank if the secret below is an access token." : undefined}
+          />
+        )}
         {catalog && (
           <TextField
             label="OAuth scope"
@@ -155,21 +164,23 @@ export function ConnectionsCard() {
           />
         )}
         <TextField
-          label={catalog ? "Client secret or token" : "Password"}
+          label={f.password}
           type="password"
           value={form.password ?? ""}
           onChange={(e) => set({ password: e.target.value })}
           required={!editing}
           autoComplete="new-password"
-          hint={editing ? "Leave blank to keep the current password." : undefined}
+          hint={editing ? "Leave blank to keep the current one." : undefined}
         />
-        <SelectField label="Encryption" value={form.tls} onChange={(e) => set({ tls: e.target.value as TlsMode })}>
-          {(Object.keys(TLS_LABEL) as TlsMode[]).map((t) => (
-            <option key={t} value={t}>
-              {TLS_LABEL[t]}
-            </option>
-          ))}
-        </SelectField>
+        {!f.fixedHost && (
+          <SelectField label="Encryption" value={form.tls} onChange={(e) => set({ tls: e.target.value as TlsMode })}>
+            {(Object.keys(TLS_LABEL) as TlsMode[]).map((t) => (
+              <option key={t} value={t}>
+                {TLS_LABEL[t]}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <div className="brand-row">
           <Button type="submit" variant="primary" disabled={save.isPending}>
             {editing ? "Save connection" : "Add connection"}

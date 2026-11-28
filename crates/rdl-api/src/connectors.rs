@@ -246,8 +246,8 @@ pub async fn create_import(
         return Err(ApiError::Invalid("schema and table are required".into()));
     }
     let mode = b.mode.as_deref().unwrap_or("full");
-    if conn.kind == rdl_db::ICEBERG_REST && mode != "full" {
-        return Err(ApiError::Invalid("Iceberg tables are imported whole (mode \"full\")".into()));
+    if (conn.kind == rdl_db::ICEBERG_REST || rdl_db::connections::FILE_KINDS.contains(&conn.kind.as_str())) && mode != "full" {
+        return Err(ApiError::Invalid("Catalog and file tables are imported whole (mode \"full\")".into()));
     }
     let imp = s
         .db

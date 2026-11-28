@@ -290,4 +290,18 @@ async fn iceberg_catalog_connections_have_their_own_rules() {
     let (st, v) = call(&e.s, "POST", &imports, Some(&admin),
         Some(json!({"connection_id": c["id"], "schema": "registry.public", "table": "students", "mode": "incremental", "cursor_column": "id"}))).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+
+    // EN-2.2: folders in object storage. GCS takes a service account key (about
+    // 2.4 kB) and no user; folder tables are imported whole too.
+    let key = format!("{{\"type\":\"service_account\",\"private_key\":\"{}\"}}", "k".repeat(2300));
+    let (st, g) = call(&e.s, "POST", &conns, Some(&admin), Some(json!({"name": "Lab bucket", "kind": "gcs_files", "host": "storage.googleapis.com",
+        "port": 443, "path": "/curated", "database_name": "uni-lab", "username": "", "password": key}))).await;
+    assert_eq!(st, StatusCode::CREATED, "{g}");
+    assert!(!g.to_string().contains("service_account"));
+    let (st, s3) = call(&e.s, "POST", &conns, Some(&admin), Some(json!({"name": "S3 lake", "kind": "s3_files", "host": "s3.eu-west-1.amazonaws.com",
+        "port": 443, "path": "/data", "database_name": "lake", "username": "AKIA1", "password": "secret"}))).await;
+    assert_eq!(st, StatusCode::CREATED, "{s3}");
+    let (st, v) = call(&e.s, "POST", &imports, Some(&admin),
+        Some(json!({"connection_id": s3["id"], "schema": "delta", "table": "events", "mode": "incremental", "cursor_column": "id"}))).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
 }

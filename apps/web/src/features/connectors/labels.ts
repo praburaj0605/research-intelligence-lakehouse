@@ -5,9 +5,43 @@ export const KIND_LABEL: Record<ConnectionKind, string> = {
   mysql: "MySQL or MariaDB",
   sqlserver: "SQL Server or Azure SQL",
   iceberg_rest: "Iceberg catalog (REST)",
+  s3_files: "Parquet or Delta files in S3-compatible storage",
+  azure_files: "Parquet or Delta files in Azure Blob / ADLS",
+  gcs_files: "Parquet or Delta files in Google Cloud Storage",
 };
-export const DEFAULT_PORT: Record<ConnectionKind, number> = { postgres: 5432, mysql: 3306, sqlserver: 1433, iceberg_rest: 443 };
+export const DEFAULT_PORT: Record<ConnectionKind, number> = {
+  postgres: 5432,
+  mysql: 3306,
+  sqlserver: 1433,
+  iceberg_rest: 443,
+  s3_files: 443,
+  azure_files: 443,
+  gcs_files: 443,
+};
 export const isCatalog = (k: ConnectionKind) => k === "iceberg_rest";
+export const isFiles = (k: ConnectionKind) => k === "s3_files" || k === "azure_files" || k === "gcs_files";
+
+/** How the shared connection fields read for each kind (EN-2.2). */
+export interface FieldLabels {
+  host?: string;
+  database: string;
+  username?: string;
+  password: string;
+  usernameOptional?: boolean;
+  path?: string;
+  /** The host is derived (Azure) or fixed (GCS), so it is not asked for. */
+  fixedHost?: (username: string) => string;
+}
+const DATABASE: FieldLabels = { host: "Host", database: "Database name", username: "Username", password: "Password" };
+export const FIELDS: Record<ConnectionKind, FieldLabels> = {
+  postgres: DATABASE,
+  mysql: DATABASE,
+  sqlserver: DATABASE,
+  iceberg_rest: { host: "Host", database: "Warehouse", username: "Client ID", usernameOptional: true, password: "Client secret or token", path: "URL path" },
+  s3_files: { host: "Endpoint host", database: "Bucket", username: "Access key ID", password: "Secret access key", path: "Folder" },
+  azure_files: { database: "Container", username: "Storage account", password: "Account key", path: "Folder", fixedHost: (a) => `${a.trim().toLowerCase()}.blob.core.windows.net` },
+  gcs_files: { database: "Bucket", password: "Service account key (JSON)", path: "Folder", fixedHost: () => "storage.googleapis.com" },
+};
 export const TLS_LABEL: Record<TlsMode, string> = {
   verify_full: "Encrypted, certificate checked (recommended)",
   require: "Encrypted, any certificate",

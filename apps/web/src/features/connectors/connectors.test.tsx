@@ -96,6 +96,33 @@ describe("Iceberg catalog connections (EN-2.1)", () => {
   });
 });
 
+describe("File connections (EN-2.2)", () => {
+  it("asks only for what each storage needs", async () => {
+    const api = fakeApi();
+    open(api, "/settings");
+    const form = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(form).getByLabelText("Source type"), "azure_files");
+    expect(within(form).queryByLabelText("Host")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText("Encryption")).not.toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText("Name"), "Lab lake");
+    await userEvent.type(within(form).getByLabelText("Folder"), "/curated");
+    await userEvent.type(within(form).getByLabelText("Container"), "research");
+    await userEvent.type(within(form).getByLabelText("Storage account"), "UniLake");
+    await userEvent.type(within(form).getByLabelText("Account key"), "a2V5");
+    await userEvent.click(within(form).getByRole("button", { name: "Add connection" }));
+    expect(await screen.findByText(/unilake\.blob\.core\.windows\.net · research\/curated/)).toBeInTheDocument();
+    expect(api.connections[0]).toMatchObject({ kind: "azure_files", host: "unilake.blob.core.windows.net", port: 443, tls: "verify_full", username: "UniLake", path: "/curated" });
+
+    const next = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(next).getByLabelText("Source type"), "gcs_files");
+    expect(within(next).queryByLabelText("Username")).not.toBeInTheDocument();
+    expect(within(next).getByLabelText("Service account key (JSON)")).toBeRequired();
+    await userEvent.selectOptions(within(next).getByLabelText("Source type"), "s3_files");
+    expect(within(next).getByLabelText("Endpoint host")).toBeRequired();
+    expect(within(next).getByLabelText("Access key ID")).toBeRequired();
+  });
+});
+
 describe("Importing a table into a project", () => {
   it("imports a table, schedules it, re-imports and stops after confirming", async () => {
     const api = fakeApi();

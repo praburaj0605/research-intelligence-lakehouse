@@ -15,7 +15,7 @@ function open(api: ReturnType<typeof fakeApi>, path: string) {
 async function addConnection(host: string) {
   const form = await screen.findByRole("form", { name: "Add a connection" });
   await userEvent.type(within(form).getByLabelText("Name"), `Registry ${host}`);
-  await userEvent.selectOptions(within(form).getByLabelText("Database type"), "mysql");
+  await userEvent.selectOptions(within(form).getByLabelText("Source type"), "mysql");
   expect(within(form).getByLabelText("Port")).toHaveValue(3306);
   await userEvent.type(within(form).getByLabelText("Host"), host);
   await userEvent.type(within(form).getByLabelText("Database name"), "registry");
@@ -62,10 +62,44 @@ describe("Database connections (admins)", () => {
   });
 });
 
+describe("Iceberg catalog connections (EN-2.1)", () => {
+  it("asks for the catalog's path, warehouse and credentials instead of a database login", async () => {
+    const api = fakeApi();
+    open(api, "/settings");
+    const form = await screen.findByRole("form", { name: "Add a connection" });
+    expect(within(form).queryByLabelText("URL path")).not.toBeInTheDocument();
+    await userEvent.selectOptions(within(form).getByLabelText("Source type"), "iceberg_rest");
+    expect(within(form).getByLabelText("Port")).toHaveValue(443);
+    await userEvent.type(within(form).getByLabelText("Name"), "Partner lake");
+    await userEvent.type(within(form).getByLabelText("Host"), "acme.snowflakecomputing.com");
+    await userEvent.type(within(form).getByLabelText("URL path"), "/polaris/api/catalog");
+    await userEvent.type(within(form).getByLabelText("Warehouse"), "research");
+    expect(within(form).getByLabelText("Client ID")).not.toBeRequired();
+    await userEvent.type(within(form).getByLabelText("Client ID"), "abc");
+    await userEvent.type(within(form).getByLabelText("OAuth scope"), "PRINCIPAL_ROLE:ALL");
+    await userEvent.type(within(form).getByLabelText("Client secret or token"), "s3cret");
+    await userEvent.click(within(form).getByRole("button", { name: "Add connection" }));
+    expect(await screen.findByText(/acme\.snowflakecomputing\.com:443\/polaris\/api\/catalog · warehouse research/)).toBeInTheDocument();
+    expect(api.connections[0]).toMatchObject({ kind: "iceberg_rest", path: "/polaris/api/catalog", oauth_scope: "PRINCIPAL_ROLE:ALL", username: "abc" });
+
+    // Editing keeps the catalog fields; switching to a database clears them.
+    await userEvent.click(screen.getByRole("button", { name: "Edit Partner lake" }));
+    const edit = screen.getByRole("form", { name: "Edit connection" });
+    expect(within(edit).getByLabelText("URL path")).toHaveValue("/polaris/api/catalog");
+    await userEvent.selectOptions(within(edit).getByLabelText("Source type"), "postgres");
+    expect(within(edit).queryByLabelText("OAuth scope")).not.toBeInTheDocument();
+    expect(within(edit).getByLabelText("Username")).toBeRequired();
+    await userEvent.clear(within(edit).getByLabelText("Port"));
+    await userEvent.type(within(edit).getByLabelText("Port"), "5432");
+    await userEvent.click(within(edit).getByRole("button", { name: "Save connection" }));
+    await waitFor(() => expect(api.connections[0]).toMatchObject({ kind: "postgres", path: "", oauth_scope: "", password: "s3cret" }));
+  });
+});
+
 describe("Importing a table into a project", () => {
   it("imports a table, schedules it, re-imports and stops after confirming", async () => {
     const api = fakeApi();
-    api.connections.push({ id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres", host: "db.uni.example", port: 5432, database_name: "reg", username: "r", tls: "verify_full", password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" });
+    api.connections.push({ id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres", host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", tls: "verify_full", password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" });
     const p = await api.createProject(T1, W1, { title: "Cohort" });
     open(api, `/projects/${p.id}`);
     const form = await screen.findByRole("form", { name: "Import a table" });

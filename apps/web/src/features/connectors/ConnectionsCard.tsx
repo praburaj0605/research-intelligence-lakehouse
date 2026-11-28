@@ -5,10 +5,10 @@ import { useApi } from "../../api/context";
 import type { ConnectionInput, ConnectionKind, DataConnection, TlsMode } from "../../api/schemas";
 import { useTenant } from "../../app/tenant-context";
 import { Alert, Badge, Button, Card, Loading, SelectField, TextField } from "../../design-system/components";
-import { DEFAULT_PORT, KIND_LABEL, TLS_LABEL } from "./labels";
+import { DEFAULT_PORT, KIND_LABEL, TLS_LABEL, isCatalog } from "./labels";
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
-const EMPTY: ConnectionInput = { name: "", kind: "postgres", host: "", port: 5432, database_name: "", username: "", password: "", tls: "verify_full" };
+const EMPTY: ConnectionInput = { name: "", kind: "postgres", host: "", port: 5432, database_name: "", username: "", path: "", oauth_scope: "", password: "", tls: "verify_full" };
 
 /** Organisation admins: read-only routes to databases that projects can import from (EN-1.1, TD-051). */
 export function ConnectionsCard() {
@@ -47,8 +47,9 @@ export function ConnectionsCard() {
   const set = (patch: Partial<ConnectionInput>) => setForm((f) => ({ ...f, ...patch }));
   function edit(c: DataConnection) {
     setEditing(c.id);
-    setForm({ name: c.name, kind: c.kind, host: c.host, port: c.port, database_name: c.database_name, username: c.username, password: "", tls: c.tls });
+    setForm({ name: c.name, kind: c.kind, host: c.host, port: c.port, database_name: c.database_name, username: c.username, path: c.path, oauth_scope: c.oauth_scope, password: "", tls: c.tls });
   }
+  const catalog = isCatalog(form.kind);
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     save.mutate({ ...form, password: form.password || undefined });
@@ -58,7 +59,7 @@ export function ConnectionsCard() {
     <Card title="Database connections">
       <h2>Database connections</h2>
       <p className="field-hint">
-        Projects can import tables from these databases. Use a database user that can only read. Passwords are encrypted and never shown again.
+        Projects can import tables from these databases and Iceberg catalogs. Use an account that can only read. Passwords and secrets are encrypted and never shown again.
       </p>
       {list.isPending ? (
         <Loading label="Loading connections…" />
@@ -75,7 +76,10 @@ export function ConnectionsCard() {
                 {c.last_tested_at && (c.last_test_error ? <Badge tone="danger">Last test failed</Badge> : <Badge tone="success">Last test passed</Badge>)}
               </div>
               <div className="meta">
-                {c.username}@{c.host}:{c.port}/{c.database_name} · {TLS_LABEL[c.tls]}
+                {isCatalog(c.kind)
+                  ? `${c.host}:${c.port}${c.path} · warehouse ${c.database_name}`
+                  : `${c.username}@${c.host}:${c.port}/${c.database_name}`}{" "}
+                · {TLS_LABEL[c.tls]}
               </div>
               {tests[c.id] && <p role="status">{tests[c.id]}</p>}
               <div className="brand-row">
@@ -104,11 +108,11 @@ export function ConnectionsCard() {
         <h3>{editing ? "Edit connection" : "Add a connection"}</h3>
         <TextField label="Name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={120} />
         <SelectField
-          label="Database type"
+          label="Source type"
           value={form.kind}
           onChange={(e) => {
             const kind = e.target.value as ConnectionKind;
-            set({ kind, port: DEFAULT_PORT[kind] });
+            set({ kind, port: DEFAULT_PORT[kind], ...(isCatalog(kind) ? {} : { path: "", oauth_scope: "" }) });
           }}
         >
           {(Object.keys(KIND_LABEL) as ConnectionKind[]).map((k) => (
@@ -119,10 +123,39 @@ export function ConnectionsCard() {
         </SelectField>
         <TextField label="Host" value={form.host} onChange={(e) => set({ host: e.target.value.trim() })} required hint="A host name or address, e.g. db.your-university.edu" />
         <TextField label="Port" type="number" min={1} max={65535} value={String(form.port)} onChange={(e) => set({ port: Number(e.target.value) })} required />
-        <TextField label="Database name" value={form.database_name} onChange={(e) => set({ database_name: e.target.value })} required />
-        <TextField label="Username" value={form.username} onChange={(e) => set({ username: e.target.value })} required autoComplete="off" />
+        {catalog && (
+          <TextField
+            label="URL path"
+            value={form.path}
+            onChange={(e) => set({ path: e.target.value.trim() })}
+            hint="The catalog's path after the host, e.g. /api/catalog (Polaris, Snowflake Open Catalog) or /api/2.1/unity-catalog/iceberg-rest (Unity Catalog)."
+          />
+        )}
         <TextField
-          label="Password"
+          label={catalog ? "Warehouse" : "Database name"}
+          value={form.database_name}
+          onChange={(e) => set({ database_name: e.target.value })}
+          required
+        />
+        <TextField
+          label={catalog ? "Client ID" : "Username"}
+          value={form.username}
+          onChange={(e) => set({ username: e.target.value })}
+          required={!catalog}
+          autoComplete="off"
+          hint={catalog ? "For OAuth2 client credentials. Leave blank if the secret below is an access token." : undefined}
+        />
+        {catalog && (
+          <TextField
+            label="OAuth scope"
+            value={form.oauth_scope}
+            onChange={(e) => set({ oauth_scope: e.target.value })}
+            maxLength={200}
+            hint="Only if the catalog needs one, e.g. PRINCIPAL_ROLE:ALL for Polaris."
+          />
+        )}
+        <TextField
+          label={catalog ? "Client secret or token" : "Password"}
           type="password"
           value={form.password ?? ""}
           onChange={(e) => set({ password: e.target.value })}

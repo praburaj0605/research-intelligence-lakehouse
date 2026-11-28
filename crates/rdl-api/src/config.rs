@@ -256,6 +256,7 @@ impl ConnectorSettings {
                 max_bytes: self.max_mb * 1024 * 1024,
                 timeout: std::time::Duration::from_secs(self.timeout_secs),
             },
+            catalogs: Some(std::sync::Arc::new(rdl_lake::external::IcebergRest)),
         })
     }
 }

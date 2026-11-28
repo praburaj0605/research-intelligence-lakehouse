@@ -16,7 +16,7 @@ use axum::{Json, Router};
 use rdl_core::{Action, ProjectId, TenantScope};
 use rdl_db::{ConnectionInput, DataConnection, DataImport, NewDataImport};
 use rdl_ingest::connectors::job::{ImportSettings, KIND};
-use rdl_ingest::connectors::{Source, SourceTable, Tls, list_tables};
+use rdl_ingest::connectors::{Source, SourceTable, list_tables};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -46,12 +46,20 @@ fn enabled(s: &AppState) -> ApiResult<Arc<ImportSettings>> {
 #[derive(Deserialize, ToSchema)]
 pub struct ConnectionBody {
     name: String,
-    /// `postgres`, `mysql` (also MariaDB) or `sqlserver` (also Azure SQL).
+    /// `postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL) or `iceberg_rest` (an Iceberg REST catalog).
     kind: String,
     host: String,
     port: i32,
+    /// The database; for an Iceberg REST catalog, the warehouse.
     database_name: String,
+    /// For an Iceberg REST catalog, the OAuth2 client id, or empty when the password is a bearer token.
     username: String,
+    /// Iceberg REST catalog only: URL path, e.g. `/api/catalog` (Polaris) or `/api/2.1/unity-catalog/iceberg-rest` (Unity).
+    #[serde(default)]
+    path: String,
+    /// Iceberg REST catalog only: OAuth2 scope, e.g. `PRINCIPAL_ROLE:ALL` (Polaris, Snowflake Open Catalog).
+    #[serde(default)]
+    oauth_scope: String,
     /// Required when creating; omit when updating to keep the stored one. Never returned.
     password: Option<String>,
     /// `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed).
@@ -67,6 +75,8 @@ impl ConnectionBody {
             port: self.port,
             database_name: &self.database_name,
             username: &self.username,
+            path: self.path.trim(),
+            oauth_scope: &self.oauth_scope,
             tls: self.tls.as_deref().unwrap_or("verify_full"),
             password: self.password.as_deref(),
         }
@@ -128,15 +138,7 @@ async fn source_for(s: &AppState, scope: &TenantScope, cfg: &ImportSettings, id:
         .keys
         .open(scope.tenant_id.as_uuid(), c.id, &c.secret_ciphertext, &c.secret_nonce)
         .map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
-    Ok(Source {
-        kind: c.kind,
-        host: c.host,
-        port: c.port as u16,
-        database: c.database_name,
-        username: c.username,
-        password,
-        tls: Tls::parse(&c.tls).unwrap_or(Tls::VerifyFull),
-    })
+    Ok(Source::from_connection(&c, password, cfg.catalogs.clone()))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -238,12 +240,15 @@ pub async fn create_import(
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
     let project = ProjectId(project_id);
     s.db.get_project(&scope, project).await?;
-    s.db.get_connection(&scope, b.connection_id).await?;
+    let conn = s.db.get_connection(&scope, b.connection_id).await?;
     let (schema, table) = (b.schema.trim(), b.table.trim());
     if schema.is_empty() || table.is_empty() || schema.len() > 128 || table.len() > 128 {
         return Err(ApiError::Invalid("schema and table are required".into()));
     }
     let mode = b.mode.as_deref().unwrap_or("full");
+    if conn.kind == rdl_db::ICEBERG_REST && mode != "full" {
+        return Err(ApiError::Invalid("Iceberg tables are imported whole (mode \"full\")".into()));
+    }
     let imp = s
         .db
         .create_import(

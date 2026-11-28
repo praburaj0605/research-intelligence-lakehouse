@@ -66,6 +66,7 @@ fn connectors() -> ImportSettings {
             allow_plaintext: true,
         },
         limits: Limits { max_rows: 1_000, max_bytes: 64 << 20, timeout: std::time::Duration::from_secs(30) },
+        catalogs: Some(std::sync::Arc::new(rdl_lake::external::IcebergRest)),
     }
 }
 
@@ -246,4 +247,47 @@ async fn connectors_off_says_so() {
     let (st, v) = call(&s, "POST", &format!("/v1/tenants/{tid}/connections"), Some(&tok),
         Some(json!({"name": "x", "kind": "postgres", "host": "db.example.org", "port": 5432, "database_name": "d", "username": "u", "password": "p"}))).await;
     assert_eq!((st, v["error"]["code"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("connectors_unavailable")));
+}
+
+#[tokio::test]
+async fn iceberg_catalog_connections_have_their_own_rules() {
+    let e = env().await;
+    let admin = token("ice");
+    let (_, me) = call(&e.s, "GET", "/v1/me", Some(&admin), None).await;
+    let tid = me["personal_tenant_id"].as_str().unwrap().to_string();
+    let (_, ws) = call(&e.s, "POST", &format!("/v1/tenants/{tid}/workspaces"), Some(&admin), Some(json!({"name": "Lab"}))).await;
+    let wid = ws["id"].as_str().unwrap();
+    let (_, p) = call(&e.s, "POST", &format!("/v1/tenants/{tid}/workspaces/{wid}/projects"), Some(&admin), Some(json!({"title": "Lake"}))).await;
+    let pid = p["id"].as_str().unwrap();
+    let conns = format!("/v1/tenants/{tid}/connections");
+    let catalog = json!({"name": "Partner lake", "kind": "iceberg_rest", "host": "catalog.example.org", "port": 443,
+                         "path": "/api/catalog", "oauth_scope": "PRINCIPAL_ROLE:ALL", "database_name": "research",
+                         "username": "", "password": "a-token"});
+
+    // A catalog may use a bearer token (no client id); path and scope are kept.
+    let (st, c) = call(&e.s, "POST", &conns, Some(&admin), Some(catalog.clone())).await;
+    assert_eq!(st, StatusCode::CREATED, "{c}");
+    assert_eq!((c["path"].as_str(), c["oauth_scope"].as_str(), c["username"].as_str()), (Some("/api/catalog"), Some("PRINCIPAL_ROLE:ALL"), Some("")));
+    assert!(!c.to_string().contains("a-token"));
+
+    // Databases still need a user, and have no path or scope.
+    for (field, value) in [("username", json!("")), ("path", json!("/x")), ("oauth_scope", json!("s"))] {
+        let mut db = json!({"name": format!("db {field}"), "kind": "postgres", "host": "db.example.org", "port": 5432,
+                            "database_name": "d", "username": "u", "password": "p"});
+        db[field] = value;
+        assert_eq!(call(&e.s, "POST", &conns, Some(&admin), Some(db)).await.0, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
+    }
+    // A path must be a plain URL path.
+    for path in ["api/catalog", "/a?b=c", "/a b", "/a#x"] {
+        let mut bad = catalog.clone();
+        bad["name"] = json!(format!("bad {path}"));
+        bad["path"] = json!(path);
+        assert_eq!(call(&e.s, "POST", &conns, Some(&admin), Some(bad)).await.0, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+    }
+
+    // Catalog tables are imported whole.
+    let imports = format!("/v1/tenants/{tid}/projects/{pid}/imports");
+    let (st, v) = call(&e.s, "POST", &imports, Some(&admin),
+        Some(json!({"connection_id": c["id"], "schema": "registry.public", "table": "students", "mode": "incremental", "cursor_column": "id"}))).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
 }

@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 6, 2026-11-28: Iceberg catalog import (TD-052)
+| Check | How | Result |
+|---|---|---|
+| Untrusted catalog | `rdl-lake/tests/external.rs` with a fake REST catalog serving real table metadata: nested namespace listed as `registry.public` with its columns; the connection host must pass the policy; data in local files is not read; a missing table is "not found"; a private storage endpoint is refused by the policy; an overridden catalog `uri` to an allowed address works, to a disallowed address (IP, mapped IPv6, or a name resolving to one) is refused and that server gets **zero** requests; a catalog listing its namespace as its own child does not loop | pass |
+| Faults caught | no IP gate; resolver not checking names; storage endpoint not checked; role assumption kept; namespace walk without the child check (found a real loop) | each fails its test |
+| API | `tests/connectors.rs`: catalog with bearer token and no client id accepted, path and scope returned, secret never returned; databases still need a user and refuse path/scope; malformed paths 422; incremental import from a catalog 422 (fault caught: rule removed) | pass |
+| Web | catalog form fields (URL path, Warehouse, optional Client ID, OAuth scope, secret or token), listing line, edit keeps them, switching to a database clears them (fault caught) | pass; 93 web tests |
+| Real catalog and S3 | `rdl-lake/tests/rest.rs`: CI's Lakekeeper as the other catalog; list, copy 3 rows with vended credentials, refuse without the CI networks allowed | written; runs in CI (KI-034) |
+
 ## Session 6, 2026-11-28: database import (TD-051)
 | Check | How | Result |
 |---|---|---|

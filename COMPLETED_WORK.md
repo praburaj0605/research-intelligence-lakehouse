@@ -1,6 +1,10 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: tables from other Iceberg catalogs (TD-052; EN-2.1)
+- `iceberg_rest` connection kind (Polaris / Snowflake Open Catalog, Unity Catalog, Lakekeeper, Nessie): list namespaces and tables, copy a table's current snapshot in, refresh on a schedule as new versions.
+- Untrusted-catalog safeguards: policy-checked name resolution and IP gate on every catalog request, checked storage endpoints, vended credentials only, no local files.
+- Fixed: the lake's REST catalog client had no TLS support.
 ### Phase I: importing from relational databases (TD-051; EN-1.1, EN-1.2, EN-1.3, EN-1.5)
 - Database connections (PostgreSQL, MySQL/MariaDB, SQL Server) managed by organisation admins; passwords sealed with AES-256-GCM and never returned; connection test lists readable tables.
 - Connector safety: public addresses only unless allow-listed, connect to the checked address, TLS by default, read-only sessions, statement timeout, row and size caps, per-organisation limits, audit of every connection and import.

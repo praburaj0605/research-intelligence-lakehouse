@@ -11,6 +11,7 @@
 //! not a tenant boundary on its own (TD-018 finding 4).
 
 pub mod config;
+pub mod external;
 pub mod job;
 pub mod query;
 pub mod retention;

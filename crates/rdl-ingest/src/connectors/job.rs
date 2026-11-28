@@ -1,7 +1,7 @@
 //! `connector.import` job (EN-1.1, EN-1.2, TD-051): export one source table and
 //! hand it to ingestion as a virtual upload. Payload: `{"import_id": …}`.
 
-use super::{Cursor, Limits, Source, Tls, export, safety::Policy};
+use super::{Cursor, Limits, Source, export, safety::Policy};
 use rdl_core::ProjectId;
 use rdl_db::{ImportFile, ImportTarget, SecretBox};
 use rdl_jobs::{JobContext, JobError, Worker};
@@ -17,6 +17,8 @@ pub struct ImportSettings {
     pub keys: SecretBox,
     pub policy: Policy,
     pub limits: Limits,
+    /// Iceberg catalog reader (EN-2.1), supplied by `rdl-lake`.
+    pub catalogs: Option<Arc<dyn super::CatalogSource>>,
 }
 
 pub fn register(worker: &mut Worker, storage: Storage, settings: ImportSettings) {
@@ -84,15 +86,7 @@ async fn run(ctx: JobContext, storage: Storage, s: &ImportSettings) -> Result<se
         Ok(p) => p,
         Err(e) => return Err(fail(&ctx, id, e, false).await),
     };
-    let src = Source {
-        kind: conn.kind.clone(),
-        host: conn.host.clone(),
-        port: conn.port as u16,
-        database: conn.database_name.clone(),
-        username: conn.username.clone(),
-        password,
-        tls: Tls::parse(&conn.tls).unwrap_or(Tls::VerifyFull),
-    };
+    let src = Source::from_connection(&conn, password, s.catalogs.clone());
     let cursor = imp
         .cursor_column
         .as_ref()

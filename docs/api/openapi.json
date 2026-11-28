@@ -7119,7 +7119,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`postgres`, `mysql` (also MariaDB) or `sqlserver` (also Azure SQL)."
+            "description": "`postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL) or `iceberg_rest` (an Iceberg REST catalog)."
           },
           "host": {
             "type": "string"
@@ -7129,10 +7129,20 @@
             "format": "int32"
           },
           "database_name": {
-            "type": "string"
+            "type": "string",
+            "description": "The database; for an Iceberg REST catalog, the warehouse."
           },
           "username": {
-            "type": "string"
+            "type": "string",
+            "description": "For an Iceberg REST catalog, the OAuth2 client id, or empty when the password is a bearer token."
+          },
+          "path": {
+            "type": "string",
+            "description": "Iceberg REST catalog only: URL path, e.g. `/api/catalog` (Polaris) or `/api/2.1/unity-catalog/iceberg-rest` (Unity)."
+          },
+          "oauth_scope": {
+            "type": "string",
+            "description": "Iceberg REST catalog only: OAuth2 scope, e.g. `PRINCIPAL_ROLE:ALL` (Polaris, Snowflake Open Catalog)."
           },
           "password": {
             "type": [
@@ -7362,6 +7372,8 @@
           "port",
           "database_name",
           "username",
+          "path",
+          "oauth_scope",
           "tls",
           "created_at",
           "updated_at"
@@ -7389,6 +7401,14 @@
           },
           "username": {
             "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "URL path of an Iceberg REST catalog (e.g. `/api/catalog`); empty otherwise."
+          },
+          "oauth_scope": {
+            "type": "string",
+            "description": "OAuth2 scope requested from an Iceberg REST catalog; empty = default."
           },
           "tls": {
             "type": "string"

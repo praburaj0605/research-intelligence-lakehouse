@@ -545,7 +545,7 @@ export const Branding = z.object({ brand_color: z.string().regex(/^#[0-9a-f]{6}$
 export type Branding = z.infer<typeof Branding>;
 
 /** Database connections and imports (EN-1.1, TD-051). Passwords are write-only. */
-export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver"]);
+export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "iceberg_rest"]);
 export type ConnectionKind = z.infer<typeof ConnectionKind>;
 export const TlsMode = z.enum(["verify_full", "require", "disable"]);
 export type TlsMode = z.infer<typeof TlsMode>;
@@ -557,6 +557,8 @@ export const DataConnection = z.object({
   port: z.number().int(),
   database_name: z.string(),
   username: z.string(),
+  path: z.string(),
+  oauth_scope: z.string(),
   tls: TlsMode,
   last_tested_at: z.string().nullable(),
   last_test_error: z.string().nullable(),
@@ -571,6 +573,8 @@ export interface ConnectionInput {
   port: number;
   database_name: string;
   username: string;
+  path: string;
+  oauth_scope: string;
   password?: string;
   tls: TlsMode;
 }

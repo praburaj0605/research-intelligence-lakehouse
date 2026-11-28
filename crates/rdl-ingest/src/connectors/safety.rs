@@ -113,13 +113,7 @@ fn host_allowed(host: &str, patterns: &[String]) -> bool {
 impl Policy {
     /// Resolve `host` and return the addresses the caller may connect to, or why not.
     pub async fn check(&self, host: &str, port: u16, tls_disabled: bool) -> Result<Vec<SocketAddr>, String> {
-        if tls_disabled && !self.allow_plaintext {
-            return Err("This deployment requires TLS for database connections.".into());
-        }
-        let bare = host.trim_start_matches('[').trim_end_matches(']');
-        if !host_allowed(bare, &self.allowed_hosts) {
-            return Err(format!("{bare} is not on this deployment's list of allowed database hosts."));
-        }
+        let bare = self.precheck(host, tls_disabled)?;
         let addrs: Vec<SocketAddr> = match bare.parse::<IpAddr>() {
             Ok(ip) => vec![SocketAddr::new(ip, port)],
             Err(_) => tokio::time::timeout(Duration::from_secs(10), tokio::net::lookup_host((bare, port)))
@@ -128,6 +122,33 @@ impl Policy {
                 .map_err(|_| format!("{bare} could not be found."))?
                 .collect(),
         };
+        self.vet(bare, addrs)
+    }
+
+    /// [`Self::check`] for synchronous callers (a storage endpoint handed out by
+    /// an Iceberg catalog, EN-2.1). Resolution blocks the calling thread.
+    pub fn check_blocking(&self, host: &str, port: u16, tls_disabled: bool) -> Result<Vec<SocketAddr>, String> {
+        use std::net::ToSocketAddrs;
+        let bare = self.precheck(host, tls_disabled)?;
+        let addrs: Vec<SocketAddr> = match bare.parse::<IpAddr>() {
+            Ok(ip) => vec![SocketAddr::new(ip, port)],
+            Err(_) => (bare, port).to_socket_addrs().map_err(|_| format!("{bare} could not be found."))?.collect(),
+        };
+        self.vet(bare, addrs)
+    }
+
+    fn precheck<'h>(&self, host: &'h str, tls_disabled: bool) -> Result<&'h str, String> {
+        if tls_disabled && !self.allow_plaintext {
+            return Err("This deployment requires TLS for database connections.".into());
+        }
+        let bare = host.trim_start_matches('[').trim_end_matches(']');
+        if !host_allowed(bare, &self.allowed_hosts) {
+            return Err(format!("{bare} is not on this deployment's list of allowed database hosts."));
+        }
+        Ok(bare)
+    }
+
+    fn vet(&self, bare: &str, addrs: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, String> {
         if addrs.is_empty() {
             return Err(format!("{bare} could not be found."));
         }

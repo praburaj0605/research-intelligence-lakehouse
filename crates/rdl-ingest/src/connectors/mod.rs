@@ -21,6 +21,7 @@ use serde::Serialize;
 use sink::{Kind, Value};
 use std::net::SocketAddr;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Debug, thiserror::Error)]
@@ -71,6 +72,49 @@ pub struct Source {
     pub username: String,
     pub password: String,
     pub tls: Tls,
+    /// URL path of an Iceberg REST catalog; empty for databases.
+    pub path: String,
+    /// OAuth2 scope for an Iceberg REST catalog; empty = default.
+    pub oauth_scope: String,
+    /// Reads Iceberg catalogs (EN-2.1); `None` where this build has none.
+    pub catalogs: Option<Arc<dyn CatalogSource>>,
+}
+
+impl Source {
+    /// A stored connection with its opened password.
+    pub fn from_connection(c: &rdl_db::DataConnection, password: String, catalogs: Option<Arc<dyn CatalogSource>>) -> Self {
+        Source {
+            kind: c.kind.clone(),
+            host: c.host.clone(),
+            port: c.port as u16,
+            database: c.database_name.clone(),
+            username: c.username.clone(),
+            password,
+            tls: Tls::parse(&c.tls).unwrap_or(Tls::VerifyFull),
+            path: c.path.clone(),
+            oauth_scope: c.oauth_scope.clone(),
+            catalogs,
+        }
+    }
+}
+
+type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// A source read through a lakehouse catalog instead of SQL (`iceberg_rest`,
+/// EN-2.1, TD-052). Implemented in `rdl-lake`, which owns the Iceberg crates;
+/// tables are exported whole, under the same policy and limits as databases.
+pub trait CatalogSource: Send + Sync {
+    fn list_tables<'a>(&'a self, src: &'a Source, policy: &'a safety::Policy, timeout: Duration)
+    -> BoxFuture<'a, Result<Vec<SourceTable>, ConnectorError>>;
+    fn export<'a>(
+        &'a self,
+        src: &'a Source,
+        policy: &'a safety::Policy,
+        namespace: &'a str,
+        table: &'a str,
+        limits: Limits,
+        out: &'a Path,
+    ) -> BoxFuture<'a, Result<Exported, ConnectorError>>;
 }
 
 impl std::fmt::Debug for Source {
@@ -83,7 +127,8 @@ impl std::fmt::Debug for Source {
             .field("username", &self.username)
             .field("password", &"***")
             .field("tls", &self.tls)
-            .finish()
+            .field("path", &self.path)
+            .finish_non_exhaustive()
     }
 }
 
@@ -131,6 +176,7 @@ pub struct Exported {
 #[derive(Debug, Clone)]
 pub(crate) struct Col {
     pub name: String,
+    #[cfg_attr(not(any(feature = "mysql", feature = "sqlserver")), allow(dead_code))]
     pub source_type: String,
     pub kind: Kind,
 }
@@ -246,6 +292,12 @@ pub(crate) async fn target(src: &Source, policy: &safety::Policy) -> Result<Targ
 
 /// Tables (and views) the connection's user can read, with their columns.
 pub async fn list_tables(src: &Source, policy: &safety::Policy, timeout: Duration) -> Result<Vec<SourceTable>, ConnectorError> {
+    if src.kind == "iceberg_rest" {
+        let c = catalogs(src)?;
+        return tokio::time::timeout(timeout + Duration::from_secs(15), c.list_tables(src, policy, timeout))
+            .await
+            .map_err(|_| ConnectorError::Connect("The catalog did not answer in time.".into()))?;
+    }
     let t = target(src, policy).await?;
     let work = async {
         match src.kind.as_str() {
@@ -272,6 +324,15 @@ pub async fn export(
     limits: Limits,
     out: &Path,
 ) -> Result<Exported, ConnectorError> {
+    if src.kind == "iceberg_rest" {
+        if cursor.is_some() {
+            return Err(ConnectorError::Unsupported("Iceberg tables are imported whole; choose \"the whole table\".".into()));
+        }
+        let c = catalogs(src)?;
+        return tokio::time::timeout(limits.timeout, c.export(src, policy, schema, table, limits, out))
+            .await
+            .map_err(|_| ConnectorError::Source("The import took longer than this deployment allows.".into()))?;
+    }
     let t = target(src, policy).await?;
     match src.kind.as_str() {
         "postgres" => postgres::export(src, &t, schema, table, cursor, limits, out).await,
@@ -281,6 +342,12 @@ pub async fn export(
         "sqlserver" => sqlserver::export(src, &t, schema, table, cursor, limits, out).await,
         other => Err(ConnectorError::Unsupported(format!("{other} connections are not available in this build."))),
     }
+}
+
+fn catalogs(src: &Source) -> Result<&Arc<dyn CatalogSource>, ConnectorError> {
+    src.catalogs
+        .as_ref()
+        .ok_or_else(|| ConnectorError::Unsupported("Iceberg catalogs are not available in this build.".into()))
 }
 
 /// Group (schema, table, column, type) rows into tables, using `kind` to mark cursors.
@@ -346,7 +413,7 @@ mod tests {
 
     #[test]
     fn source_debug_hides_the_password() {
-        let s = Source { kind: "postgres".into(), host: "h".into(), port: 1, database: "d".into(), username: "u".into(), password: "hunter2".into(), tls: Tls::Require };
+        let s = Source { kind: "postgres".into(), host: "h".into(), port: 1, database: "d".into(), username: "u".into(), password: "hunter2".into(), tls: Tls::Require, path: String::new(), oauth_scope: String::new(), catalogs: None };
         assert!(!format!("{s:?}").contains("hunter2"));
     }
 }

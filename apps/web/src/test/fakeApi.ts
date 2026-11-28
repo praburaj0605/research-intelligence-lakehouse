@@ -55,6 +55,13 @@ const exportView = (e: ProjectExport & { project_id: string }): ProjectExport =>
   sha256: e.sha256, data_included: e.data_included, notes: [...e.notes], error: e.error,
 });
 
+/** The server's rules for a connection's catalog-only fields (TD-052). */
+function checkConnection(c: ConnectionInput) {
+  const catalog = c.kind === "iceberg_rest";
+  if (!catalog && (c.path || c.oauth_scope)) throw new ApiError(422, "invalid", "invalid input: path");
+  if (!catalog && !c.username) throw new ApiError(422, "invalid", "invalid input: username");
+}
+
 export function fakeApi(
   opts: { auditForbidden?: boolean; auditEvents?: number; failPartTimes?: number; aiAdmin?: boolean } = {},
 ): ApiClient & FakeExtras {
@@ -427,6 +434,7 @@ export function fakeApi(
       if (extras.connectorsDisabled) throw new ApiError(503, "connectors_unavailable", "Database connections are not enabled on this deployment.");
       if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
       if (!c.password) throw new ApiError(422, "invalid", "invalid input: password");
+      checkConnection(c);
       const row = { ...c, password: c.password, id: `00000000-0000-4000-8000-${String(2000 + extras.connections.length).padStart(12, "0")}`, last_tested_at: null, last_test_error: null, created_at: "2026-11-28T00:00:00Z", updated_at: "2026-11-28T00:00:00Z" };
       extras.connections.push(row);
       const { password: _p, ...out } = row;
@@ -436,6 +444,7 @@ export function fakeApi(
       const row = extras.connections.find((x) => x.id === id);
       if (!row) throw new ApiError(404, "not_found", "Not found.");
       if (c.password === "") throw new ApiError(422, "invalid", "password is not valid.");
+      checkConnection(c);
       Object.assign(row, { ...c, password: c.password ?? row.password, last_tested_at: null, last_test_error: null });
       const { password: _p, ...out } = row;
       return out;

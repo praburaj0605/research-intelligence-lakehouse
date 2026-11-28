@@ -3,7 +3,7 @@ _Last updated: 2026-11-28 (Session 6)_
 
 **Phase:** M0–M6 done and CI-verified. M8 (institutional readiness) complete locally: restricted projects, sensitivity labels, audit coverage, export/archive/erasure, SSO role mapping, deployment packaging, per-tenant AI provider. M7 pilot needs users and an external pentest.
 **Last verified implementation:** everything through M6, plus M8 governance and deployment packaging (Kubernetes overlays, release pipeline, feature flags, file secrets). The copilot proposes statistical analyses (TD-035). Project export archive (TD-036). Audit coverage (TD-037). Per-tenant AI provider (TD-038). Threat model written (DG-7). Rate limiting and hash-pinned engine dependencies (TD-039). Engine sandbox (TD-040). Research design (TD-041). Activity feed (TD-042). 185 Rust + 18 Python + 60 web tests passing locally. CI blocked by GitHub Actions billing (KI-034).
-**Next task:** Phase I – Enhancements (30 items, EN-x.y in BACKLOG_TRACKER.md), P1 first, before the M7 pilot. Done: EN-1.1, 1.2, 1.3, 1.5 database import (TD-051; 217 Rust + 92 web tests). Next: EN-2.1 register Iceberg tables. See CURRENT_TASK.md.
+**Next task:** Phase I – Enhancements (30 items, EN-x.y in BACKLOG_TRACKER.md), P1 first, before the M7 pilot. Done: EN-1.1, 1.2, 1.3, 1.5 database import (TD-051), EN-2.1 (TD-052); 223 Rust + 93 web tests. EN-2.1 Iceberg catalog import (TD-052). Next: EN-3.1/3.2 Azure and GCS storage. See CURRENT_TASK.md.
 **Blockers:** none for building. Real copilot use needs a model provider key from the user; M7 pilot needs users. Open: KI-027 (engine sandbox), KI-028 (hash-pinned Python lock).
 **Repository:** https://github.com/praburaj0605/research-intelligence-lakehouse (private); local copy `D:\researchDataLake\platform`.
 

@@ -12,7 +12,9 @@ use rdl_core::{ProjectId, TenantScope};
 use serde::Serialize;
 use uuid::Uuid;
 
-pub const CONNECTION_KINDS: [&str; 3] = ["postgres", "mysql", "sqlserver"];
+pub const CONNECTION_KINDS: [&str; 4] = ["postgres", "mysql", "sqlserver", "iceberg_rest"];
+/// An Iceberg REST catalog (EN-2.1, TD-052): tables are copied in whole.
+pub const ICEBERG_REST: &str = "iceberg_rest";
 pub const TLS_MODES: [&str; 3] = ["verify_full", "require", "disable"];
 /// Connections per organisation.
 pub const MAX_CONNECTIONS: i64 = 50;
@@ -29,6 +31,10 @@ pub struct DataConnection {
     pub port: i32,
     pub database_name: String,
     pub username: String,
+    /// URL path of an Iceberg REST catalog (e.g. `/api/catalog`); empty otherwise.
+    pub path: String,
+    /// OAuth2 scope requested from an Iceberg REST catalog; empty = default.
+    pub oauth_scope: String,
     pub tls: String,
     pub last_tested_at: Option<DateTime<Utc>>,
     pub last_test_error: Option<String>,
@@ -51,6 +57,8 @@ pub struct ConnectionInput<'a> {
     pub port: i32,
     pub database_name: &'a str,
     pub username: &'a str,
+    pub path: &'a str,
+    pub oauth_scope: &'a str,
     pub tls: &'a str,
     pub password: Option<&'a str>,
 }
@@ -82,8 +90,26 @@ impl ConnectionInput<'_> {
         if self.database_name.trim().is_empty() || self.database_name.chars().count() > 128 {
             return bad("database_name");
         }
-        if self.username.trim().is_empty() || self.username.chars().count() > 128 {
+        let iceberg = self.kind == ICEBERG_REST;
+        if (!iceberg && self.username.trim().is_empty()) || self.username.chars().count() > 128 {
             return bad("username");
+        }
+        let path_ok = self.path.is_empty()
+            || (iceberg
+                && self.path.len() <= 256
+                && self.path.starts_with('/')
+                && self
+                    .path
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '/' | '%' | '-')));
+        if !path_ok {
+            return bad("path");
+        }
+        if (!iceberg && !self.oauth_scope.is_empty())
+            || self.oauth_scope.chars().count() > 200
+            || self.oauth_scope.chars().any(char::is_control)
+        {
+            return bad("oauth_scope");
         }
         if self.password.is_some_and(|p| p.is_empty() || p.len() > 1024) {
             return bad("password");
@@ -220,8 +246,8 @@ impl Db {
         }
         let row = sqlx::query_as::<_, DataConnection>(
             "INSERT INTO data_connections (id, tenant_id, name, kind, host, port, database_name, username, tls,
-                                           secret_ciphertext, secret_nonce, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *",
+                                           secret_ciphertext, secret_nonce, created_by, path, oauth_scope)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *",
         )
         .bind(id)
         .bind(scope.tenant_id.as_uuid())
@@ -235,6 +261,8 @@ impl Db {
         .bind(&ct)
         .bind(&nonce)
         .bind(scope.actor.as_uuid())
+        .bind(c.path)
+        .bind(c.oauth_scope.trim())
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -257,7 +285,7 @@ impl Db {
         let mut tx = self.tenant_tx(scope).await?;
         let row = sqlx::query_as::<_, DataConnection>(
             "UPDATE data_connections SET name = $3, kind = $4, host = $5, port = $6, database_name = $7,
-                    username = $8, tls = $9,
+                    username = $8, tls = $9, path = $12, oauth_scope = $13,
                     secret_ciphertext = coalesce($10, secret_ciphertext), secret_nonce = coalesce($11, secret_nonce),
                     last_tested_at = NULL, last_test_error = NULL, updated_at = now()
               WHERE tenant_id = $1 AND id = $2 RETURNING *",
@@ -273,6 +301,8 @@ impl Db {
         .bind(c.tls)
         .bind(sealed.as_ref().map(|s| &s.0))
         .bind(sealed.as_ref().map(|s| &s.1))
+        .bind(c.path)
+        .bind(c.oauth_scope.trim())
         .fetch_optional(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?

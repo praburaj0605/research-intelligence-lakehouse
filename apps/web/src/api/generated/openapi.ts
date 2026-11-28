@@ -1408,13 +1408,19 @@ export interface components {
         };
         ConnectionBody: {
             name: string;
-            /** @description `postgres`, `mysql` (also MariaDB) or `sqlserver` (also Azure SQL). */
+            /** @description `postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL) or `iceberg_rest` (an Iceberg REST catalog). */
             kind: string;
             host: string;
             /** Format: int32 */
             port: number;
+            /** @description The database; for an Iceberg REST catalog, the warehouse. */
             database_name: string;
+            /** @description For an Iceberg REST catalog, the OAuth2 client id, or empty when the password is a bearer token. */
             username: string;
+            /** @description Iceberg REST catalog only: URL path, e.g. `/api/catalog` (Polaris) or `/api/2.1/unity-catalog/iceberg-rest` (Unity). */
+            path?: string;
+            /** @description Iceberg REST catalog only: OAuth2 scope, e.g. `PRINCIPAL_ROLE:ALL` (Polaris, Snowflake Open Catalog). */
+            oauth_scope?: string;
             /** @description Required when creating; omit when updating to keep the stored one. Never returned. */
             password?: string | null;
             /** @description `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed). */
@@ -1502,6 +1508,10 @@ export interface components {
             port: number;
             database_name: string;
             username: string;
+            /** @description URL path of an Iceberg REST catalog (e.g. `/api/catalog`); empty otherwise. */
+            path: string;
+            /** @description OAuth2 scope requested from an Iceberg REST catalog; empty = default. */
+            oauth_scope: string;
             tls: string;
             /** Format: date-time */
             last_tested_at?: string | null;

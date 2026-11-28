@@ -1,5 +1,5 @@
 # Backlog Tracker
-_Last updated: 2026-11-25 (Session 1). Source: docs/specs/05_Implementation_Roadmap_Backlog.md, plus decision gates from 02 §13._
+_Last updated: 2026-11-28 (Session 6; Phase I added). Source: docs/specs/05_Implementation_Roadmap_Backlog.md, plus decision gates from 02 §13._
 
 **Statuses:** `TODO` · `IN_PROGRESS` · `BLOCKED` · `DONE-V` (done, verified by tests in this repo) · `DONE-U` (done, not yet verified; see the notes)
 Verify `DONE-*` items again when touching related code. Never trust this file alone.
@@ -14,7 +14,8 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M4 | AI copilot: discovery, plan, SQL gen, evidence | NL question → validated analysis | DONE-V (CI 45761195183): plan → approve → execute → verified answer with scripted model (TD-027). Real-model evaluation needs a provider key |
 | M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE-V (CI 45765106076): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). The copilot proposes allow-listed analyses, approved with the SQL and cited as evidence E2 (TD-035) |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | DONE-V (CI 45767330325): templates, evidence blocks, generated methods/data versions/caveats, frozen final document with SHA-256, Markdown/HTML/bundle exports (TD-029) |
-| M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO |
+| PI | **Phase I – Enhancements** (before M7): data connectors, lakehouse migration, cloud portability, AI providers, identity providers | Every P1 item DONE-V; a database import and an Iceberg registration verified end to end; at least one real-cloud reference deployment smoke-tested | TODO |
+| M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO (after Phase I) |
 | M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | DONE (local): US-3.5, 10.1–10.6 |
 
 ## Epic 0: Project bootstrap
@@ -106,6 +107,64 @@ US-9.1 save run with snapshots/query/code/params · US-9.2 rerun pinned · US-9.
 | US-10.4 | Institutional SSO and role mapping | DONE-V | ID-004 | TD-033: per-tenant group→role and verified-domain mapping applied at sign-in (join, role change, deprovision); only SSO-created memberships change; Workspace settings page |
 | US-10.5 | Dedicated deployment configuration | DONE | US-1.2 | `deploy/k8s/overlays/dedicated`: own namespace, IdP, bucket, warehouse, egress CIDR, AI off by default; runbook section (TD-034) |
 | US-10.6 | Tenant AI policy and model-provider configuration | DONE | M4 | Policy: on/off, example values, daily limit (M4). Provider (TD-038): named providers in the deployment (keys stay deployment secrets), tenant picks one on the settings page, each run keeps its provider, removed provider fails the run with a clear message |
+
+## Phase I – Enhancements (before M7)
+_Added 2026-11-28 (Session 6), confirmed by the product owner. Runs before the M7 pilot. **Pri:** P1 first, then P2, then P3. **Size:** S days · M 1–2 weeks · L several weeks._
+Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, Parquet, ≤ 2 GB); storage speaks only the S3 API; AI providers are Anthropic and OpenAI-compatible; sign-in is one OIDC provider per deployment with SSO group-to-role mapping per organisation.
+
+### I-1 · Data connectors
+| ID | Item | Pri | Size | Status | Depends | Notes |
+|----|------|-----|------|--------|---------|-------|
+| EN-1.1 | Import from a relational database (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle): read-only connection, credentials in the secrets store, pick tables or views, snapshot imported as Iceberg tables with provenance | P1 | L | TODO | EN-1.5 | |
+| EN-1.2 | Re-import on demand or on a schedule; each refresh is a new versioned snapshot so earlier analyses still reproduce | P1 | M | TODO | EN-1.1 | |
+| EN-1.3 | Incremental import by key or timestamp; full change-data-capture is a stretch goal | P2 | M | TODO | EN-1.2 | |
+| EN-1.4 | On-premises connector agent for databases behind an institution's firewall | P2 | L | TODO | EN-1.1 | |
+| EN-1.5 | Connector safety: outbound allow-list, no connections to internal addresses, per-organisation limits, audit trail of every import | P1 | S | TODO | — | Build before EN-1.1 ships |
+| EN-1.6 | Bulk upload command-line tool (folders, resumable, scriptable) | P3 | S | TODO | — | |
+
+### I-2 · Migrating from other lakehouses
+| ID | Item | Pri | Size | Status | Depends | Notes |
+|----|------|-----|------|--------|---------|-------|
+| EN-2.1 | Register existing Iceberg tables from S3-compatible storage or another Iceberg REST catalog (Snowflake Open Catalog/Polaris, Unity Catalog, Glue); zero-copy or copy-in | P1 | L | TODO | — | |
+| EN-2.2 | Import Parquet and Delta Lake folders from object storage | P2 | M | TODO | EN-2.1 | |
+| EN-2.3 | Snowflake connector: map databases and schemas to projects, import tables | P2 | L | TODO | EN-1.5 | |
+| EN-2.4 | Databricks, BigQuery and Redshift importers | P3 | L | TODO | EN-2.2 | |
+| EN-2.5 | Migration assistant: plan, dry run, reconciliation report (row counts and checksums) | P2 | M | TODO | EN-2.1 | |
+
+### I-3 · Cloud portability
+| ID | Item | Pri | Size | Status | Depends | Notes |
+|----|------|-----|------|--------|---------|-------|
+| EN-3.1 | Native Azure Blob Storage / ADLS Gen2 | P1 | M | TODO | — | |
+| EN-3.2 | Native Google Cloud Storage | P1 | M | TODO | — | |
+| EN-3.3 | Cloud workload identity for storage instead of static keys (AWS IRSA, Azure Workload Identity, GCP Workload Identity) | P2 | M | TODO | EN-3.1, EN-3.2 | |
+| EN-3.4 | Reference deployments, each smoke-tested: AWS (EKS, RDS, S3), Azure (AKS, Azure Database, Blob), GCP (GKE, Cloud SQL, GCS), on-premises (Kubernetes, RustFS) | P1 | L | TODO | EN-3.1, EN-3.2 | Needs cloud accounts and CI (KI-034) |
+| EN-3.5 | Cloud key management (AWS KMS, Azure Key Vault, GCP KMS) for secrets and encryption keys | P2 | M | TODO | EN-3.4 | |
+| EN-3.6 | Helm chart alongside the Kustomize overlays | P3 | S | TODO | — | |
+
+### I-4 · AI model providers
+| ID | Item | Pri | Size | Status | Depends | Notes |
+|----|------|-----|------|--------|---------|-------|
+| EN-4.1 | AWS Bedrock (Claude, Llama, Mistral, Titan) | P1 | M | TODO | — | |
+| EN-4.2 | Google Vertex AI (Gemini, Claude on Vertex) | P2 | M | TODO | — | |
+| EN-4.3 | Azure OpenAI: deployment-based addresses, key or Entra ID sign-in | P1 | S | TODO | — | |
+| EN-4.4 | Admin screen for AI providers: choose provider and model, test the connection, see usage | P2 | M | TODO | — | |
+| EN-4.5 | Local-model quick start (Ollama option in the local setup) for on-premises and offline use | P3 | S | TODO | — | |
+
+### I-5 · Identity providers
+| ID | Item | Pri | Size | Status | Depends | Notes |
+|----|------|-----|------|--------|---------|-------|
+| EN-5.1 | Tested setup guides for Microsoft Entra ID, Okta, Google Workspace, Auth0, Ping Identity, AWS Cognito, OneLogin and Keycloak (group claims, MFA, verified email), with an automated sign-in test where a test account is available | P1 | M | TODO | — | |
+| EN-5.2 | An identity provider per organisation; people routed to it by email domain | P1 | L | TODO | — | |
+| EN-5.3 | SAML 2.0 for universities (Shibboleth, ADFS, InCommon and eduGAIN federations) through Keycloak | P1 | M | TODO | EN-5.2 | |
+| EN-5.4 | SCIM 2.0 provisioning from Entra and Okta; removal revokes access immediately | P2 | L | TODO | EN-5.2 | |
+| EN-5.5 | LDAP / Active Directory for on-premises installs through Keycloak federation | P2 | M | TODO | — | |
+| EN-5.6 | Provider-specific group handling: Entra group overage (> 200 groups), Okta group filters, Google Groups through the Directory API | P2 | S | TODO | EN-5.1 | |
+
+### I-6 · Carry-overs
+| ID | Item | Pri | Size | Status | Depends | Notes |
+|----|------|-----|------|--------|---------|-------|
+| EN-6.1 | Light local setup without the virus scanner and statistics worker | P3 | S | TODO | — | KI-037 |
+| EN-6.2 | Workspace-wide default theme set by an admin, alongside the brand colour | P3 | S | TODO | — | TD-047, TD-048 |
 
 ## Decision gates (doc 02 §13): must pass before dependent work
 | ID | Gate | Status |

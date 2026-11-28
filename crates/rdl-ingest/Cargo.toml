@@ -40,11 +40,14 @@ sqlx.workspace = true
 tiberius = { version = "0.13.0", default-features = false, features = ["tds73", "rustls", "chrono"], optional = true }
 tokio-util = { version = "0.7.20", features = ["compat"], optional = true }
 utoipa = { workspace = true, optional = true }
+# Oracle (EN-1.4, TD-064): on-premises agent only; loads Oracle Instant Client at run time.
+oracle = { version = "0.6.3", features = ["chrono"], optional = true }
 
 [features]
 default = ["mysql", "sqlserver"]
 mysql = ["sqlx/mysql"]
 sqlserver = ["dep:tiberius", "dep:tokio-util"]
+oracle = ["dep:oracle"]
 openapi = ["dep:utoipa"]
 
 [dev-dependencies]

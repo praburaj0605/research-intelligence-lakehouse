@@ -115,10 +115,10 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 ### I-1 · Data connectors
 | ID | Item | Pri | Size | Status | Depends | Notes |
 |----|------|-----|------|--------|---------|-------|
-| EN-1.1 | Import from a relational database (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle): read-only connection, credentials in the secrets store, pick tables or views, snapshot imported as Iceberg tables with provenance | P1 | L | DONE-V | EN-1.5 | TD-051; Oracle through EN-1.4; MySQL/SQL Server CI pending (KI-038) |
+| EN-1.1 | Import from a relational database (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle): read-only connection, credentials in the secrets store, pick tables or views, snapshot imported as Iceberg tables with provenance | P1 | L | DONE-V | EN-1.5 | TD-051; Oracle through the agent (TD-064, KI-045); MySQL/SQL Server CI pending (KI-038) |
 | EN-1.2 | Re-import on demand or on a schedule; each refresh is a new versioned snapshot so earlier analyses still reproduce | P1 | M | DONE-V | EN-1.1 | TD-051 |
 | EN-1.3 | Incremental import by key or timestamp; full change-data-capture is a stretch goal | P2 | M | DONE-V | EN-1.2 | TD-051: cursor by key or timestamp; CDC not done |
-| EN-1.4 | On-premises connector agent for databases behind an institution's firewall | P2 | L | TODO | EN-1.1 | |
+| EN-1.4 | On-premises connector agent for databases behind an institution's firewall | P2 | L | DONE-V | EN-1.1 | TD-064: `rdl-agent`, outbound HTTPS only, credentials stay inside; Oracle built in, not yet run against Oracle (KI-045) |
 | EN-1.5 | Connector safety: outbound allow-list, no connections to internal addresses, per-organisation limits, audit trail of every import | P1 | S | DONE-V | — | TD-051 |
 | EN-1.6 | Bulk upload command-line tool (folders, resumable, scriptable) | P3 | S | DONE-V | — | TD-061: scripts/rdl-upload.py |
 

@@ -246,7 +246,10 @@ impl fmt::Debug for AzureConfig {
         f.debug_struct("AzureConfig")
             .field("account", &self.account)
             .field("container", &self.container)
-            .field("access_key", &self.access_key.as_ref().map(|_| "<redacted>"))
+            .field(
+                "access_key",
+                &self.access_key.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -263,7 +266,10 @@ impl fmt::Debug for GcsConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("GcsConfig")
             .field("bucket", &self.bucket)
-            .field("service_account_key", &self.service_account_key.as_ref().map(|_| "<redacted>"))
+            .field(
+                "service_account_key",
+                &self.service_account_key.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -307,7 +313,11 @@ impl Storage {
     pub fn s3(c: &S3Config) -> StorageResult<Self> {
         // `from_env` supplies the platform identity (web identity token, ECS or
         // instance metadata) when no keys are configured.
-        let mut b = if c.access_key.is_some() { AmazonS3Builder::new() } else { AmazonS3Builder::from_env() };
+        let mut b = if c.access_key.is_some() {
+            AmazonS3Builder::new()
+        } else {
+            AmazonS3Builder::from_env()
+        };
         if let (Some(k), Some(s)) = (&c.access_key, &c.secret_key) {
             b = b.with_access_key_id(k).with_secret_access_key(s);
         }
@@ -337,7 +347,9 @@ impl Storage {
         if let Some(k) = &c.access_key {
             b = b.with_access_key(k);
         }
-        Ok(Self { store: Arc::new(b.build()?) })
+        Ok(Self {
+            store: Arc::new(b.build()?),
+        })
     }
 
     /// Google Cloud Storage. Immutable zones use `ifGenerationMatch=0`.
@@ -351,7 +363,9 @@ impl Storage {
         if let Some(k) = &c.service_account_key {
             b = b.with_service_account_key(k);
         }
-        Ok(Self { store: Arc::new(b.build()?) })
+        Ok(Self {
+            store: Arc::new(b.build()?),
+        })
     }
 
     /// Write a whole object. Immutable zones refuse to overwrite.

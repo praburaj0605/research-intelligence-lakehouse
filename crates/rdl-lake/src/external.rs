@@ -12,8 +12,9 @@
 
 use futures::TryStreamExt;
 use iceberg::io::{
-    S3_ASSUME_ROLE_ARN, S3_ASSUME_ROLE_EXTERNAL_ID, S3_ASSUME_ROLE_SESSION_NAME, S3_DISABLE_CONFIG_LOAD,
-    S3_DISABLE_EC2_METADATA, S3_ENDPOINT, Storage, StorageConfig, StorageFactory,
+    S3_ASSUME_ROLE_ARN, S3_ASSUME_ROLE_EXTERNAL_ID, S3_ASSUME_ROLE_SESSION_NAME,
+    S3_DISABLE_CONFIG_LOAD, S3_DISABLE_EC2_METADATA, S3_ENDPOINT, Storage, StorageConfig,
+    StorageFactory,
 };
 use iceberg::{Catalog, CatalogBuilder, NamespaceIdent, TableIdent};
 use iceberg_storage_opendal::OpenDalStorageFactory;
@@ -21,7 +22,9 @@ use parquet::arrow::ArrowWriter;
 use parquet::basic::{Compression, ZstdLevel};
 use parquet::file::properties::WriterProperties;
 use rdl_ingest::connectors::safety::Policy;
-use rdl_ingest::connectors::{CatalogSource, ConnectorError, Exported, Limits, Source, SourceColumn, SourceTable, Tls};
+use rdl_ingest::connectors::{
+    CatalogSource, ConnectorError, Exported, Limits, Source, SourceColumn, SourceTable, Tls,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
@@ -41,8 +44,12 @@ pub struct IcebergRest;
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 impl CatalogSource for IcebergRest {
-    fn list_tables<'a>(&'a self, src: &'a Source, policy: &'a Policy, timeout: Duration)
-    -> BoxFuture<'a, Result<Vec<SourceTable>, ConnectorError>> {
+    fn list_tables<'a>(
+        &'a self,
+        src: &'a Source,
+        policy: &'a Policy,
+        timeout: Duration,
+    ) -> BoxFuture<'a, Result<Vec<SourceTable>, ConnectorError>> {
         Box::pin(list(src, policy, timeout))
     }
 
@@ -79,13 +86,21 @@ fn source_err(e: iceberg::Error) -> ConnectorError {
 
 /// The catalog URL: `https://host:port/path` (plain `http` only if allowed).
 pub(crate) fn catalog_uri(src: &Source) -> String {
-    let scheme = if src.tls == Tls::Disable { "http" } else { "https" };
+    let scheme = if src.tls == Tls::Disable {
+        "http"
+    } else {
+        "https"
+    };
     let host = if src.host.contains(':') && !src.host.starts_with('[') {
         format!("[{}]", src.host)
     } else {
         src.host.clone()
     };
-    format!("{scheme}://{host}:{}{}", src.port, src.path.trim_end_matches('/'))
+    format!(
+        "{scheme}://{host}:{}{}",
+        src.port,
+        src.path.trim_end_matches('/')
+    )
 }
 
 /// Resolves every host name through the connector policy.
@@ -96,7 +111,10 @@ impl reqwest012::dns::Resolve for PolicyResolver {
         let policy = self.0.clone();
         let host = name.as_str().to_string();
         Box::pin(async move {
-            let addrs = policy.check(&host, 0, false).await.map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { e.into() })?;
+            let addrs = policy
+                .check(&host, 0, false)
+                .await
+                .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { e.into() })?;
             Ok(Box::new(addrs.into_iter()) as reqwest012::dns::Addrs)
         })
     }
@@ -137,7 +155,10 @@ impl StorageFactory for CheckedS3 {
         let refuse = |m: String| iceberg::Error::new(iceberg::ErrorKind::DataInvalid, m);
         let mut props = config.props().clone();
         props = checked_storage_props(&self.policy, std::mem::take(&mut props)).map_err(refuse)?;
-        OpenDalStorageFactory::S3 { customized_credential_load: None }.build(&StorageConfig::from_props(props))
+        OpenDalStorageFactory::S3 {
+            customized_credential_load: None,
+        }
+        .build(&StorageConfig::from_props(props))
     }
 }
 
@@ -145,20 +166,30 @@ impl StorageFactory for CheckedS3 {
 /// policy (and use https unless plaintext is allowed), role assumption is
 /// dropped, and ambient credentials (environment, files, instance metadata) are
 /// never loaded, so only credentials the catalog vended are used.
-pub(crate) fn checked_storage_props(policy: &Policy, mut props: HashMap<String, String>) -> Result<HashMap<String, String>, String> {
+pub(crate) fn checked_storage_props(
+    policy: &Policy,
+    mut props: HashMap<String, String>,
+) -> Result<HashMap<String, String>, String> {
     if let Some(endpoint) = props.get(S3_ENDPOINT) {
-        let url = reqwest012::Url::parse(endpoint).map_err(|_| "The catalog gave an invalid storage endpoint.".to_string())?;
+        let url = reqwest012::Url::parse(endpoint)
+            .map_err(|_| "The catalog gave an invalid storage endpoint.".to_string())?;
         let plaintext = match url.scheme() {
             "https" => false,
             "http" => true,
             _ => return Err("The catalog gave an invalid storage endpoint.".into()),
         };
-        let host = url.host_str().ok_or_else(|| "The catalog gave an invalid storage endpoint.".to_string())?;
+        let host = url
+            .host_str()
+            .ok_or_else(|| "The catalog gave an invalid storage endpoint.".to_string())?;
         policy
             .check_blocking(host, url.port_or_known_default().unwrap_or(443), plaintext)
             .map_err(|e| format!("Storage endpoint refused: {e}"))?;
     }
-    for k in [S3_ASSUME_ROLE_ARN, S3_ASSUME_ROLE_EXTERNAL_ID, S3_ASSUME_ROLE_SESSION_NAME] {
+    for k in [
+        S3_ASSUME_ROLE_ARN,
+        S3_ASSUME_ROLE_EXTERNAL_ID,
+        S3_ASSUME_ROLE_SESSION_NAME,
+    ] {
         props.remove(k);
     }
     props.insert(S3_DISABLE_EC2_METADATA.into(), "true".into());
@@ -166,7 +197,11 @@ pub(crate) fn checked_storage_props(policy: &Policy, mut props: HashMap<String, 
     Ok(props)
 }
 
-async fn open(src: &Source, policy: &Policy, timeout: Duration) -> Result<impl Catalog, ConnectorError> {
+async fn open(
+    src: &Source,
+    policy: &Policy,
+    timeout: Duration,
+) -> Result<impl Catalog, ConnectorError> {
     // Fail early, with the policy's own message, for the configured host.
     policy
         .check(&src.host, src.port, src.tls == Tls::Disable)
@@ -186,12 +221,18 @@ async fn open(src: &Source, policy: &Policy, timeout: Duration) -> Result<impl C
     let mut props = HashMap::from([
         ("uri".to_string(), catalog_uri(src)),
         ("warehouse".to_string(), src.database.clone()),
-        ("header.X-Iceberg-Access-Delegation".to_string(), "vended-credentials".to_string()),
+        (
+            "header.X-Iceberg-Access-Delegation".to_string(),
+            "vended-credentials".to_string(),
+        ),
     ]);
     if src.username.is_empty() {
         props.insert("token".into(), src.password.clone());
     } else {
-        props.insert("credential".into(), format!("{}:{}", src.username, src.password));
+        props.insert(
+            "credential".into(),
+            format!("{}:{}", src.username, src.password),
+        );
     }
     if !src.oauth_scope.is_empty() {
         props.insert("scope".into(), src.oauth_scope.clone());
@@ -201,15 +242,22 @@ async fn open(src: &Source, policy: &Policy, timeout: Duration) -> Result<impl C
         .with_storage_factory(Arc::new(CheckedS3 { policy }))
         .load("source", props)
         .await
-        .map_err(|e| ConnectorError::Connect(format!("Could not open the catalog: {}", e.message())))
+        .map_err(|e| {
+            ConnectorError::Connect(format!("Could not open the catalog: {}", e.message()))
+        })
 }
 
 /// `a.b` → namespace `[a, b]`.
 fn namespace(ns: &str) -> Result<NamespaceIdent, ConnectorError> {
-    NamespaceIdent::from_strs(ns.split('.')).map_err(|_| ConnectorError::NotFound(format!("{ns} is not a namespace.")))
+    NamespaceIdent::from_strs(ns.split('.'))
+        .map_err(|_| ConnectorError::NotFound(format!("{ns} is not a namespace.")))
 }
 
-async fn list(src: &Source, policy: &Policy, timeout: Duration) -> Result<Vec<SourceTable>, ConnectorError> {
+async fn list(
+    src: &Source,
+    policy: &Policy,
+    timeout: Duration,
+) -> Result<Vec<SourceTable>, ConnectorError> {
     let catalog = open(src, policy, timeout).await?;
     let mut queue = catalog.list_namespaces(None).await.map_err(source_err)?;
     let mut seen = std::collections::HashSet::new();
@@ -224,13 +272,19 @@ async fn list(src: &Source, policy: &Policy, timeout: Duration) -> Result<Vec<So
         // Nested namespaces, where the catalog supports them: only true children,
         // so a catalog cannot keep the walk going in circles.
         if let Ok(children) = catalog.list_namespaces(Some(&ns)).await {
-            queue.extend(children.into_iter().filter(|c| c.len() > ns.len() && c.starts_with(&ns[..])));
+            queue.extend(
+                children
+                    .into_iter()
+                    .filter(|c| c.len() > ns.len() && c.starts_with(&ns[..])),
+            );
         }
         for ident in catalog.list_tables(&ns).await.map_err(source_err)? {
             if out.len() >= MAX_TABLES {
                 break;
             }
-            let Ok(table) = catalog.load_table(&ident).await else { continue };
+            let Ok(table) = catalog.load_table(&ident).await else {
+                continue;
+            };
             let schema = table.metadata().current_schema();
             out.push(SourceTable {
                 schema: ns.clone().inner().join("."),
@@ -239,7 +293,11 @@ async fn list(src: &Source, policy: &Policy, timeout: Duration) -> Result<Vec<So
                     .as_struct()
                     .fields()
                     .iter()
-                    .map(|f| SourceColumn { name: f.name.clone(), source_type: f.field_type.to_string(), cursor: false })
+                    .map(|f| SourceColumn {
+                        name: f.name.clone(),
+                        source_type: f.field_type.to_string(),
+                        cursor: false,
+                    })
                     .collect(),
             });
         }
@@ -248,39 +306,63 @@ async fn list(src: &Source, policy: &Policy, timeout: Duration) -> Result<Vec<So
     Ok(out)
 }
 
-async fn export(src: &Source, policy: &Policy, ns: &str, name: &str, limits: Limits, out: &Path) -> Result<Exported, ConnectorError> {
+async fn export(
+    src: &Source,
+    policy: &Policy,
+    ns: &str,
+    name: &str,
+    limits: Limits,
+    out: &Path,
+) -> Result<Exported, ConnectorError> {
     let catalog = open(src, policy, limits.timeout).await?;
     let ident = TableIdent::new(namespace(ns)?, name.to_string());
     let table = match catalog.load_table(&ident).await {
         Ok(t) => t,
         Err(e) if e.kind() == iceberg::ErrorKind::TableNotFound => {
-            return Err(ConnectorError::NotFound(format!("{ns}.{name} was not found, or this connection cannot read it.")));
+            return Err(ConnectorError::NotFound(format!(
+                "{ns}.{name} was not found, or this connection cannot read it."
+            )));
         }
         Err(e) => return Err(source_err(e)),
     };
     let scan = table.scan().select_all().build().map_err(source_err)?;
     let schema = Arc::new(
-        iceberg::arrow::schema_to_arrow_schema(table.metadata().current_schema()).map_err(source_err)?,
+        iceberg::arrow::schema_to_arrow_schema(table.metadata().current_schema())
+            .map_err(source_err)?,
     );
     let file = std::fs::File::create(out).map_err(|e| ConnectorError::Io(e.to_string()))?;
     let props = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::default()))
         .build();
-    let mut writer = ArrowWriter::try_new(file, schema, Some(props)).map_err(|e| ConnectorError::Io(e.to_string()))?;
+    let mut writer = ArrowWriter::try_new(file, schema, Some(props))
+        .map_err(|e| ConnectorError::Io(e.to_string()))?;
     let mut rows = 0u64;
     let mut stream = scan.to_arrow().await.map_err(source_err)?;
     while let Some(batch) = stream.try_next().await.map_err(source_err)? {
         rows += batch.num_rows() as u64;
         if rows > limits.max_rows {
-            return Err(ConnectorError::TooLarge(format!("The table has more than {} rows.", limits.max_rows)));
+            return Err(ConnectorError::TooLarge(format!(
+                "The table has more than {} rows.",
+                limits.max_rows
+            )));
         }
-        writer.write(&batch).map_err(|e| ConnectorError::Io(e.to_string()))?;
+        writer
+            .write(&batch)
+            .map_err(|e| ConnectorError::Io(e.to_string()))?;
         if writer.bytes_written() as u64 + writer.in_progress_size() as u64 > limits.max_bytes {
-            return Err(ConnectorError::TooLarge(format!("The table is larger than {} MB.", limits.max_bytes / (1024 * 1024))));
+            return Err(ConnectorError::TooLarge(format!(
+                "The table is larger than {} MB.",
+                limits.max_bytes / (1024 * 1024)
+            )));
         }
     }
-    writer.close().map_err(|e| ConnectorError::Io(e.to_string()))?;
-    Ok(Exported { rows, max_cursor: None })
+    writer
+        .close()
+        .map_err(|e| ConnectorError::Io(e.to_string()))?;
+    Ok(Exported {
+        rows,
+        max_cursor: None,
+    })
 }
 
 #[cfg(test)]
@@ -302,13 +384,20 @@ mod tests {
             warehouse: String::new(),
             role_name: String::new(),
             catalogs: None,
+            agent: None,
         }
     }
 
     #[test]
     fn builds_the_catalog_uri() {
-        assert_eq!(catalog_uri(&src("cat.example.org", Tls::VerifyFull, "/api/catalog/")), "https://cat.example.org:8181/api/catalog");
-        assert_eq!(catalog_uri(&src("2001:db8::1", Tls::Disable, "")), "http://[2001:db8::1]:8181");
+        assert_eq!(
+            catalog_uri(&src("cat.example.org", Tls::VerifyFull, "/api/catalog/")),
+            "https://cat.example.org:8181/api/catalog"
+        );
+        assert_eq!(
+            catalog_uri(&src("2001:db8::1", Tls::Disable, "")),
+            "http://[2001:db8::1]:8181"
+        );
     }
 
     #[test]
@@ -317,12 +406,24 @@ mod tests {
         let props = |ep: &str| {
             HashMap::from([
                 (S3_ENDPOINT.to_string(), ep.to_string()),
-                (S3_ASSUME_ROLE_ARN.to_string(), "arn:aws:iam::1:role/x".to_string()),
+                (
+                    S3_ASSUME_ROLE_ARN.to_string(),
+                    "arn:aws:iam::1:role/x".to_string(),
+                ),
                 ("s3.access-key-id".to_string(), "vended".to_string()),
             ])
         };
-        for bad in ["http://169.254.169.254", "https://10.0.0.5:9000", "https://127.0.0.1", "ftp://1.1.1.1", "not a url"] {
-            assert!(checked_storage_props(&strict, props(bad)).is_err(), "{bad} must be refused");
+        for bad in [
+            "http://169.254.169.254",
+            "https://10.0.0.5:9000",
+            "https://127.0.0.1",
+            "ftp://1.1.1.1",
+            "not a url",
+        ] {
+            assert!(
+                checked_storage_props(&strict, props(bad)).is_err(),
+                "{bad} must be refused"
+            );
         }
         // Plain http to a public address needs plaintext to be allowed.
         assert!(checked_storage_props(&strict, props("http://8.8.8.8")).is_err());
@@ -332,10 +433,18 @@ mod tests {
         assert_eq!(ok[S3_DISABLE_CONFIG_LOAD], "true");
         assert_eq!(ok["s3.access-key-id"], "vended");
         // No endpoint (AWS default): still stripped.
-        let none = checked_storage_props(&strict, HashMap::from([(S3_ASSUME_ROLE_ARN.to_string(), "x".to_string())])).unwrap();
+        let none = checked_storage_props(
+            &strict,
+            HashMap::from([(S3_ASSUME_ROLE_ARN.to_string(), "x".to_string())]),
+        )
+        .unwrap();
         assert!(!none.contains_key(S3_ASSUME_ROLE_ARN));
         // An operator-allowed network passes.
-        let lan = Policy { allowed_networks: vec![Network::parse("10.0.0.0/8").unwrap()], allow_plaintext: true, ..Policy::default() };
+        let lan = Policy {
+            allowed_networks: vec![Network::parse("10.0.0.0/8").unwrap()],
+            allow_plaintext: true,
+            ..Policy::default()
+        };
         assert!(checked_storage_props(&lan, props("http://10.0.0.5:9000")).is_ok());
     }
 }

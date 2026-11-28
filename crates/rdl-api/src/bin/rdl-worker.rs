@@ -69,7 +69,12 @@ async fn main() -> anyhow::Result<()> {
     );
     // EN-1.1/1.2 (TD-051): database imports, and scheduled refreshes every 5 minutes.
     if settings.connectors.enabled {
-        rdl_ingest::connectors::job::register(&mut worker, storage.clone(), settings.connectors.import_settings()?);
+        rdl_ingest::connectors::job::register(
+            &mut worker,
+            storage.clone(),
+            settings.connectors.import_settings()?,
+        );
+        rdl_ingest::connectors::job::register_agent_finish(&mut worker, storage.clone());
         let db = db.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(5 * 60));
@@ -79,6 +84,12 @@ async fn main() -> anyhow::Result<()> {
                     Ok(0) => {}
                     Ok(n) => tracing::info!(imports = n, "queued scheduled imports"),
                     Err(e) => tracing::warn!(error = %e, "scheduled imports failed"),
+                }
+                // EN-1.4: exports no agent finished.
+                match db.expire_agent_tasks().await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::warn!(tasks = n, "agent exports expired"),
+                    Err(e) => tracing::warn!(error = %e, "expiring agent exports failed"),
                 }
             }
         });

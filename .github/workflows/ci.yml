@@ -46,6 +46,8 @@ jobs:
             aws --endpoint-url http://localhost:9000 s3 mb s3://rdl-test
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # EN-1.4: the agent's Oracle reader (oracle crate; Instant Client is needed only at run time).
+      - run: cargo clippy -p rdl-agent -p rdl-ingest --features rdl-agent/oracle --all-targets --locked -- -D warnings
       # US-6.2 / KI-022: Lakekeeper for the rdl-lake REST tests (vended
       # credentials, cross-tenant credential scope).
       - name: Start Lakekeeper (TD-019)

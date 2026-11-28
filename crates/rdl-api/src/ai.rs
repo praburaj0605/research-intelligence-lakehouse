@@ -18,7 +18,10 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/v1/ai/providers", get(list_ai_providers))
-        .route("/v1/tenants/{tenant_id}/ai/providers/test", axum::routing::post(test_ai_provider))
+        .route(
+            "/v1/tenants/{tenant_id}/ai/providers/test",
+            axum::routing::post(test_ai_provider),
+        )
         .route("/v1/tenants/{tenant_id}/ai/usage", get(ai_usage))
         .route(
             "/v1/tenants/{tenant_id}/ai/policy",
@@ -310,11 +313,9 @@ pub async fn test_ai_provider(
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     let settings = match &b.provider {
         None => &s.settings.ai,
-        Some(n) => s
-            .settings
-            .ai_providers
-            .get(n)
-            .ok_or_else(|| ApiError::Invalid(format!("provider {n} is not available in this deployment")))?,
+        Some(n) => s.settings.ai_providers.get(n).ok_or_else(|| {
+            ApiError::Invalid(format!("provider {n} is not available in this deployment"))
+        })?,
     };
     let label = settings.label();
     let started = std::time::Instant::now();
@@ -337,9 +338,18 @@ pub async fn test_ai_provider(
     } else {
         rdl_db::AuditEvent::failure("ai.provider_test", "tenant", tenant_id)
     };
-    s.db.record_audit(&scope, ev.with_metadata(serde_json::json!({ "provider": b.provider, "label": label })))
-        .await?;
-    Ok(Json(ProviderTest { ok: error.is_none(), label, model: result.ok(), latency_ms, error }))
+    s.db.record_audit(
+        &scope,
+        ev.with_metadata(serde_json::json!({ "provider": b.provider, "label": label })),
+    )
+    .await?;
+    Ok(Json(ProviderTest {
+        ok: error.is_none(),
+        label,
+        model: result.ok(),
+        latency_ms,
+        error,
+    }))
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]

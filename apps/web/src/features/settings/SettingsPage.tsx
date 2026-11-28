@@ -8,6 +8,7 @@ import { Alert, Button, Card, Loading, PageHeader, SelectField, TextField } from
 import { AppearanceCard } from "../../theme/AppearanceCard";
 import { ConnectionsCard } from "../connectors/ConnectionsCard";
 import { ScimCard } from "./ScimCard";
+import { AgentsCard } from "../connectors/AgentsCard";
 import { DEFAULT_BRAND, THEMES } from "../../theme/themes";
 import { TENANT_ROLE_LABEL, TENANT_ROLES } from "../../api/roles";
 
@@ -313,6 +314,7 @@ export function SettingsPage() {
         <>
           <BrandSection initial={branding.data} />
           <ConnectionsCard />
+          <AgentsCard />
           <AiSection initial={ai.data} />
           <DataSection initial={quotas.data} />
           <ScimCard />

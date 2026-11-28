@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -47,6 +47,7 @@ export interface FakeExtras {
   /** Rows the source has now, for reconciliation (default: what was imported). */
   sourceRows?: number;
   scimTokens: ScimToken[];
+  agents: ConnectionAgent[];
   connectorsDisabled: boolean;
   settingsForbidden: boolean;
   features: Features;
@@ -63,6 +64,13 @@ const exportView = (e: ProjectExport & { project_id: string }): ProjectExport =>
 
 /** The server's rules for a connection's catalog-only fields (TD-052). */
 function checkConnection(c: ConnectionInput) {
+  // EN-1.4: through an agent, only the name and kind are here; Oracle only that way.
+  if (c.agent_id) {
+    if (!["postgres", "mysql", "sqlserver", "oracle"].includes(c.kind)) throw new ApiError(422, "invalid", "invalid input: kind");
+    if (c.host || c.database_name || c.username || c.password) throw new ApiError(422, "invalid", "invalid input: host");
+    return;
+  }
+  if (c.kind === "oracle") throw new ApiError(422, "invalid", "invalid input: agent_id");
   const catalog = c.kind === "iceberg_rest";
   const files = c.kind.endsWith("_files");
   if ((!catalog && !files && c.path) || (!catalog && c.oauth_scope)) throw new ApiError(422, "invalid", "invalid input: path");
@@ -144,6 +152,7 @@ export function fakeApi(
     imports: [] as DataImport[],
     sourceRows: undefined as number | undefined,
     scimTokens: [] as ScimToken[],
+    agents: [] as ConnectionAgent[],
     connectorsDisabled: false,
     features: { lakehouse: true, copilot: true, statistics: true } as Features,
     downloads: [] as string[],
@@ -445,9 +454,9 @@ export function fakeApi(
     createConnection: async (_t: string, c: ConnectionInput) => {
       if (extras.connectorsDisabled) throw new ApiError(503, "connectors_unavailable", "Database connections are not enabled on this deployment.");
       if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
-      if (!c.password) throw new ApiError(422, "invalid", "invalid input: password");
+      if (!c.password && !c.agent_id) throw new ApiError(422, "invalid", "invalid input: password");
       checkConnection(c);
-      const row = { ...c, warehouse: c.warehouse ?? "", role_name: c.role_name ?? "", password: c.password, id: `00000000-0000-4000-8000-${String(2000 + extras.connections.length).padStart(12, "0")}`, last_tested_at: null, last_test_error: null, created_at: "2026-11-28T00:00:00Z", updated_at: "2026-11-28T00:00:00Z" };
+      const row = { ...c, warehouse: c.warehouse ?? "", role_name: c.role_name ?? "", agent_id: c.agent_id ?? null, agent_tables_at: null, password: c.password ?? "", id: `00000000-0000-4000-8000-${String(2000 + extras.connections.length).padStart(12, "0")}`, last_tested_at: null, last_test_error: null, created_at: "2026-11-28T00:00:00Z", updated_at: "2026-11-28T00:00:00Z" };
       extras.connections.push(row);
       const { password: _p, ...out } = row;
       return out;
@@ -457,7 +466,7 @@ export function fakeApi(
       if (!row) throw new ApiError(404, "not_found", "Not found.");
       if (c.password === "") throw new ApiError(422, "invalid", "password is not valid.");
       checkConnection(c);
-      Object.assign(row, { ...c, password: c.password ?? row.password, last_tested_at: null, last_test_error: null });
+      Object.assign(row, { ...c, agent_id: c.agent_id ?? null, password: c.password ?? row.password, last_tested_at: null, last_test_error: null });
       const { password: _p, ...out } = row;
       return out;
     },
@@ -473,6 +482,21 @@ export function fakeApi(
     },
     deleteScimToken: async (_t: string, id: string) => {
       extras.scimTokens = extras.scimTokens.filter((x) => x.id !== id);
+    },
+    listAgents: async () => {
+      if (extras.settingsForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      return extras.agents.map((x) => ({ ...x }));
+    },
+    createAgent: async (_t: string, name: string) => {
+      if (!name.trim()) throw new ApiError(422, "invalid", "invalid input: name");
+      const row = { id: crypto.randomUUID(), name: name.trim(), created_by: "u1", created_at: "2026-11-28T00:00:00Z", last_seen_at: null, version: null };
+      extras.agents.push(row);
+      return { ...row, token: "rdl_agent_TOKEN-shown-once" };
+    },
+    deleteAgent: async (_t: string, id: string) => {
+      const used = extras.connections.filter((c) => c.agent_id === id).length;
+      if (used) throw new ApiError(409, "conflict", `${used} connection(s) go through this agent. Delete them or move them to another agent first.`);
+      extras.agents = extras.agents.filter((x) => x.id !== id);
     },
     deleteConnection: async (_t: string, id: string) => {
       extras.connections = extras.connections.filter((x) => x.id !== id);

@@ -157,7 +157,13 @@ impl std::fmt::Debug for AiSettings {
                 .field("model", model)
                 .field("api_key", &api_key.as_ref().map(|_| "<redacted>"))
                 .finish(),
-            Self::Bedrock { region, model, api_key, endpoint, .. } => f
+            Self::Bedrock {
+                region,
+                model,
+                api_key,
+                endpoint,
+                ..
+            } => f
                 .debug_struct("Bedrock")
                 .field("region", region)
                 .field("model", model)
@@ -170,7 +176,13 @@ impl std::fmt::Debug for AiSettings {
                 .field("location", &vertex.location)
                 .field("model", &vertex.model)
                 .finish(),
-            Self::AzureOpenai { endpoint, deployment, api_version, api_key, .. } => f
+            Self::AzureOpenai {
+                endpoint,
+                deployment,
+                api_version,
+                api_key,
+                ..
+            } => f
                 .debug_struct("AzureOpenai")
                 .field("endpoint", endpoint)
                 .field("deployment", deployment)
@@ -239,7 +251,13 @@ impl AiSettings {
                 url: format!("{}/v1/chat/completions", base_url.trim_end_matches('/')),
                 label: format!("openai-compatible:{model}"),
             })),
-            Self::Bedrock { region, model, api_key, endpoint, timeout_secs } => {
+            Self::Bedrock {
+                region,
+                model,
+                api_key,
+                endpoint,
+                timeout_secs,
+            } => {
                 let endpoint = endpoint
                     .clone()
                     .unwrap_or_else(|| format!("https://bedrock-runtime.{region}.amazonaws.com"));
@@ -251,8 +269,20 @@ impl AiSettings {
                     api_key.clone(),
                 )?))
             }
-            Self::Vertex { vertex, timeout_secs } => Some(Arc::new(crate::cloud::Vertex::new(client(*timeout_secs)?, vertex)?)),
-            Self::AzureOpenai { endpoint, deployment, api_version, api_key, timeout_secs } => {
+            Self::Vertex {
+                vertex,
+                timeout_secs,
+            } => Some(Arc::new(crate::cloud::Vertex::new(
+                client(*timeout_secs)?,
+                vertex,
+            )?)),
+            Self::AzureOpenai {
+                endpoint,
+                deployment,
+                api_version,
+                api_key,
+                timeout_secs,
+            } => {
                 let http = client(*timeout_secs)?;
                 let auth = match api_key {
                     Some(k) => ChatAuth::AzureKey(k.clone()),

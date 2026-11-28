@@ -51,7 +51,9 @@ pub fn token_hash(token: &str) -> String {
 fn valid_email(e: &str) -> bool {
     e.len() <= 320
         && !e.contains(char::is_whitespace)
-        && e.split_once('@').is_some_and(|(l, d)| !l.is_empty() && d.contains('.') && !d.starts_with('.') && !d.ends_with('.'))
+        && e.split_once('@').is_some_and(|(l, d)| {
+            !l.is_empty() && d.contains('.') && !d.starts_with('.') && !d.ends_with('.')
+        })
 }
 
 impl Db {
@@ -68,7 +70,12 @@ impl Db {
     }
 
     /// Store a new token's hash (the caller generated the token and shows it once). Audited.
-    pub async fn create_scim_token(&self, scope: &TenantScope, name: &str, token: &str) -> DbResult<ScimToken> {
+    pub async fn create_scim_token(
+        &self,
+        scope: &TenantScope,
+        name: &str,
+        token: &str,
+    ) -> DbResult<ScimToken> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 80 {
             return Err(DbError::Invalid("name".into()));
@@ -79,7 +86,9 @@ impl Db {
             .fetch_one(&mut *tx)
             .await?;
         if n >= MAX_SCIM_TOKENS {
-            return Err(DbError::Conflict(format!("An organisation can have at most {MAX_SCIM_TOKENS} provisioning tokens.")));
+            return Err(DbError::Conflict(format!(
+                "An organisation can have at most {MAX_SCIM_TOKENS} provisioning tokens."
+            )));
         }
         let row = sqlx::query_as::<_, ScimToken>(
             "INSERT INTO scim_tokens (id, tenant_id, name, token_sha256, created_by) VALUES ($1, $2, $3, $4, $5)
@@ -93,7 +102,13 @@ impl Db {
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &AuditEvent::success("scim_token.create", "scim_token", row.id)).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &AuditEvent::success("scim_token.create", "scim_token", row.id),
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }
@@ -109,20 +124,34 @@ impl Db {
         if n == 0 {
             return Err(DbError::NotFound);
         }
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &AuditEvent::success("scim_token.delete", "scim_token", id)).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &AuditEvent::success("scim_token.delete", "scim_token", id),
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
 
     /// The organisation and creating admin for a token, or `None`.
     pub async fn scim_token_owner(&self, token: &str) -> DbResult<Option<(Uuid, Uuid, Uuid)>> {
-        Ok(sqlx::query_as::<_, (Uuid, Uuid, Uuid)>("SELECT tenant_id, token_id, created_by FROM app_scim_token($1)")
-            .bind(token_hash(token))
-            .fetch_optional(self.pool())
-            .await?)
+        Ok(sqlx::query_as::<_, (Uuid, Uuid, Uuid)>(
+            "SELECT tenant_id, token_id, created_by FROM app_scim_token($1)",
+        )
+        .bind(token_hash(token))
+        .fetch_optional(self.pool())
+        .await?)
     }
 
-    pub async fn list_scim_users(&self, scope: &TenantScope, user_name: Option<&str>, offset: i64, limit: i64) -> DbResult<(i64, Vec<ScimUser>)> {
+    pub async fn list_scim_users(
+        &self,
+        scope: &TenantScope,
+        user_name: Option<&str>,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<(i64, Vec<ScimUser>)> {
         let filter = user_name.map(|u| u.trim().to_lowercase());
         let mut tx = self.tenant_tx(scope).await?;
         let total: i64 = sqlx::query_scalar("SELECT count(*) FROM scim_users WHERE tenant_id = $1 AND ($2::text IS NULL OR user_name = $2)")
@@ -160,21 +189,30 @@ impl Db {
 
     /// Create (`id: None`) or replace a provisioned user, then apply its state
     /// to membership. A user name already provisioned is a conflict.
-    pub async fn put_scim_user(&self, scope: &TenantScope, id: Option<Uuid>, u: &ScimUserInput<'_>) -> DbResult<ScimUser> {
+    pub async fn put_scim_user(
+        &self,
+        scope: &TenantScope,
+        id: Option<Uuid>,
+        u: &ScimUserInput<'_>,
+    ) -> DbResult<ScimUser> {
         let user_name = u.user_name.trim().to_lowercase();
         if !valid_email(&user_name) {
-            return Err(DbError::Invalid("userName must be the person's email address".into()));
+            return Err(DbError::Invalid(
+                "userName must be the person's email address".into(),
+            ));
         }
         let clip = |s: Option<&str>| s.map(|x| x.chars().take(255).collect::<String>());
         let mut tx = self.tenant_tx(scope).await?;
         let previous: Option<String> = match id {
             Some(id) => Some(
-                sqlx::query_scalar("SELECT user_name FROM scim_users WHERE tenant_id = $1 AND id = $2 FOR UPDATE")
-                    .bind(scope.tenant_id.as_uuid())
-                    .bind(id)
-                    .fetch_optional(&mut *tx)
-                    .await?
-                    .ok_or(DbError::NotFound)?,
+                sqlx::query_scalar(
+                    "SELECT user_name FROM scim_users WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+                )
+                .bind(scope.tenant_id.as_uuid())
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(DbError::NotFound)?,
             ),
             None => None,
         };
@@ -196,27 +234,50 @@ impl Db {
             DbError::Conflict(_) => DbError::Conflict("That userName is already provisioned.".into()),
             other => other,
         })?;
-        let action = if id.is_some() { "scim_user.update" } else { "scim_user.create" };
-        let ev = AuditEvent::success(action, "scim_user", row.id).with_metadata(serde_json::json!({ "active": row.active }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        let action = if id.is_some() {
+            "scim_user.update"
+        } else {
+            "scim_user.create"
+        };
+        let ev = AuditEvent::success(action, "scim_user", row.id)
+            .with_metadata(serde_json::json!({ "active": row.active }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         // A renamed user stops having access under the old address.
         if let Some(old) = previous.filter(|o| *o != row.user_name) {
             self.scim_revoke(scope, &old).await?;
         }
-        if row.active { self.scim_grant(scope, &row.user_name).await? } else { self.scim_revoke(scope, &row.user_name).await? }
+        if row.active {
+            self.scim_grant(scope, &row.user_name).await?
+        } else {
+            self.scim_revoke(scope, &row.user_name).await?
+        }
         Ok(row)
     }
 
     pub async fn delete_scim_user(&self, scope: &TenantScope, id: Uuid) -> DbResult<()> {
         let mut tx = self.tenant_tx(scope).await?;
-        let user_name: String = sqlx::query_scalar("DELETE FROM scim_users WHERE tenant_id = $1 AND id = $2 RETURNING user_name")
-            .bind(scope.tenant_id.as_uuid())
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(DbError::NotFound)?;
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &AuditEvent::success("scim_user.delete", "scim_user", id)).await?;
+        let user_name: String = sqlx::query_scalar(
+            "DELETE FROM scim_users WHERE tenant_id = $1 AND id = $2 RETURNING user_name",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(DbError::NotFound)?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &AuditEvent::success("scim_user.delete", "scim_user", id),
+        )
+        .await?;
         tx.commit().await?;
         self.scim_revoke(scope, &user_name).await
     }
@@ -225,7 +286,11 @@ impl Db {
     /// domain role, else read-only; sign-in may then map groups to roles).
     async fn scim_grant(&self, scope: &TenantScope, email: &str) -> DbResult<()> {
         let members = self.list_tenant_members(scope).await?;
-        if members.members.iter().any(|m| m.email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(email))) {
+        if members.members.iter().any(|m| {
+            m.email
+                .as_deref()
+                .is_some_and(|e| e.eq_ignore_ascii_case(email))
+        }) {
             return Ok(());
         }
         let role = self
@@ -246,7 +311,11 @@ impl Db {
             Err(e) => return Err(e),
         }
         let members = self.list_tenant_members(scope).await?;
-        if let Some(m) = members.members.iter().find(|m| m.email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(email))) {
+        if let Some(m) = members.members.iter().find(|m| {
+            m.email
+                .as_deref()
+                .is_some_and(|e| e.eq_ignore_ascii_case(email))
+        }) {
             self.remove_tenant_member(scope, m.user_id).await?;
         }
         Ok(())

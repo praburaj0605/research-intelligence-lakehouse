@@ -12,7 +12,19 @@ use rdl_core::{ProjectId, TenantScope};
 use serde::Serialize;
 use uuid::Uuid;
 
-pub const CONNECTION_KINDS: [&str; 8] = ["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files", "snowflake"];
+pub const CONNECTION_KINDS: [&str; 9] = [
+    "postgres",
+    "mysql",
+    "sqlserver",
+    "oracle",
+    "iceberg_rest",
+    "s3_files",
+    "azure_files",
+    "gcs_files",
+    "snowflake",
+];
+/// Databases an on-premises agent can read (EN-1.4, TD-064). Oracle only this way.
+pub const AGENT_KINDS: [&str; 4] = ["postgres", "mysql", "sqlserver", "oracle"];
 /// Parquet / Delta Lake folders in object storage (EN-2.2, TD-057).
 pub const FILE_KINDS: [&str; 3] = ["s3_files", "azure_files", "gcs_files"];
 /// An Iceberg REST catalog (EN-2.1, TD-052): tables are copied in whole.
@@ -41,6 +53,11 @@ pub struct DataConnection {
     pub warehouse: String,
     pub role_name: String,
     pub tls: String,
+    /// Read through this on-premises agent (EN-1.4); host, database, user and
+    /// password then live only in the agent's configuration.
+    pub agent_id: Option<Uuid>,
+    /// When the agent last reported this source's tables.
+    pub agent_tables_at: Option<DateTime<Utc>>,
     pub last_tested_at: Option<DateTime<Utc>>,
     pub last_test_error: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -51,6 +68,9 @@ pub struct DataConnection {
     pub secret_ciphertext: Vec<u8>,
     #[serde(skip)]
     pub secret_nonce: Vec<u8>,
+    /// The tables the agent reported (a JSON array of source tables).
+    #[serde(skip)]
+    pub agent_tables: Option<serde_json::Value>,
 }
 
 /// Fields of a connection. `password: None` on update keeps the stored one.
@@ -68,6 +88,7 @@ pub struct ConnectionInput<'a> {
     pub role_name: &'a str,
     pub tls: &'a str,
     pub password: Option<&'a str>,
+    pub agent_id: Option<Uuid>,
 }
 
 impl ConnectionInput<'_> {
@@ -81,6 +102,30 @@ impl ConnectionInput<'_> {
         }
         if !TLS_MODES.contains(&self.tls) {
             return bad("tls");
+        }
+        if self.agent_id.is_some() {
+            // Everything but the name and kind is in the agent's configuration.
+            if !AGENT_KINDS.contains(&self.kind) || !(1..=65535).contains(&self.port) {
+                return bad("kind");
+            }
+            if !self.host.is_empty()
+                || !self.database_name.is_empty()
+                || !self.username.is_empty()
+                || self.password.is_some()
+            {
+                return bad("host");
+            }
+            if !(self.path.is_empty()
+                && self.oauth_scope.is_empty()
+                && self.warehouse.is_empty()
+                && self.role_name.is_empty())
+            {
+                return bad("path");
+            }
+            return Ok(());
+        }
+        if self.kind == "oracle" {
+            return bad("agent_id");
         }
         let host_ok = !self.host.is_empty()
             && self.host.len() <= 253
@@ -107,10 +152,9 @@ impl ConnectionInput<'_> {
             || ((iceberg || files)
                 && self.path.len() <= 256
                 && self.path.starts_with('/')
-                && self
-                    .path
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '/' | '%' | '-')));
+                && self.path.chars().all(|c| {
+                    c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '/' | '%' | '-')
+                }));
         if !path_ok {
             return bad("path");
         }
@@ -121,15 +165,22 @@ impl ConnectionInput<'_> {
             return bad("oauth_scope");
         }
         let snowflake = self.kind == "snowflake";
-        let ident_ok = |s: &str| s.chars().count() <= 255 && !s.chars().any(|c| c.is_control() || c == '"');
-        if (snowflake && self.warehouse.trim().is_empty()) || (!snowflake && !self.warehouse.is_empty()) || !ident_ok(self.warehouse) {
+        let ident_ok =
+            |s: &str| s.chars().count() <= 255 && !s.chars().any(|c| c.is_control() || c == '"');
+        if (snowflake && self.warehouse.trim().is_empty())
+            || (!snowflake && !self.warehouse.is_empty())
+            || !ident_ok(self.warehouse)
+        {
             return bad("warehouse");
         }
         if (!snowflake && !self.role_name.is_empty()) || !ident_ok(self.role_name) {
             return bad("role_name");
         }
         // A GCS service account key is a JSON document of about 2.4 kB.
-        if self.password.is_some_and(|p| p.is_empty() || p.len() > 3800) {
+        if self
+            .password
+            .is_some_and(|p| p.is_empty() || p.len() > 3800)
+        {
             return bad("password");
         }
         Ok(())
@@ -249,14 +300,21 @@ impl Db {
         c: &ConnectionInput<'_>,
     ) -> DbResult<DataConnection> {
         c.validate()?;
-        let password = c.password.ok_or_else(|| DbError::Invalid("password".into()))?;
+        // An agent connection has no password here: it stays with the agent.
+        let password = match c.agent_id {
+            Some(_) => "",
+            None => c
+                .password
+                .ok_or_else(|| DbError::Invalid("password".into()))?,
+        };
         let id = Uuid::now_v7();
         let (ct, nonce) = keys.seal(scope.tenant_id.as_uuid(), id, password);
         let mut tx = self.tenant_tx(scope).await?;
-        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM data_connections WHERE tenant_id = $1")
-            .bind(scope.tenant_id.as_uuid())
-            .fetch_one(&mut *tx)
-            .await?;
+        let n: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM data_connections WHERE tenant_id = $1")
+                .bind(scope.tenant_id.as_uuid())
+                .fetch_one(&mut *tx)
+                .await?;
         if n >= MAX_CONNECTIONS {
             return Err(DbError::Conflict(format!(
                 "An organisation can have at most {MAX_CONNECTIONS} connections."
@@ -264,8 +322,8 @@ impl Db {
         }
         let row = sqlx::query_as::<_, DataConnection>(
             "INSERT INTO data_connections (id, tenant_id, name, kind, host, port, database_name, username, tls,
-                                           secret_ciphertext, secret_nonce, created_by, path, oauth_scope, warehouse, role_name)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *",
+                                           secret_ciphertext, secret_nonce, created_by, path, oauth_scope, warehouse, role_name, agent_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *",
         )
         .bind(id)
         .bind(scope.tenant_id.as_uuid())
@@ -283,12 +341,19 @@ impl Db {
         .bind(c.oauth_scope.trim())
         .bind(c.warehouse.trim())
         .bind(c.role_name.trim())
+        .bind(c.agent_id)
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
         let ev = AuditEvent::success("connection.create", "data_connection", id)
-            .with_metadata(serde_json::json!({ "kind": c.kind, "host": c.host, "tls": c.tls }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+            .with_metadata(serde_json::json!({ "kind": c.kind, "host": c.host, "tls": c.tls, "agent_id": c.agent_id }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }
@@ -301,11 +366,28 @@ impl Db {
         c: &ConnectionInput<'_>,
     ) -> DbResult<DataConnection> {
         c.validate()?;
-        let sealed = c.password.map(|p| keys.seal(scope.tenant_id.as_uuid(), id, p));
+        let sealed = c
+            .password
+            .map(|p| keys.seal(scope.tenant_id.as_uuid(), id, p));
         let mut tx = self.tenant_tx(scope).await?;
+        if c.agent_id.is_none() && c.password.is_none() {
+            // Moving a connection off its agent: there is no stored password to keep.
+            let was_agent: Option<Option<Uuid>> = sqlx::query_scalar(
+                "SELECT agent_id FROM data_connections WHERE tenant_id = $1 AND id = $2",
+            )
+            .bind(scope.tenant_id.as_uuid())
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if matches!(was_agent, Some(Some(_))) {
+                return Err(DbError::Invalid("password".into()));
+            }
+        }
         let row = sqlx::query_as::<_, DataConnection>(
             "UPDATE data_connections SET name = $3, kind = $4, host = $5, port = $6, database_name = $7,
                     username = $8, tls = $9, path = $12, oauth_scope = $13, warehouse = $14, role_name = $15,
+                    agent_id = $16, agent_tables = CASE WHEN agent_id IS NOT DISTINCT FROM $16 THEN agent_tables END,
+                    agent_tables_at = CASE WHEN agent_id IS NOT DISTINCT FROM $16 THEN agent_tables_at END,
                     secret_ciphertext = coalesce($10, secret_ciphertext), secret_nonce = coalesce($11, secret_nonce),
                     last_tested_at = NULL, last_test_error = NULL, updated_at = now()
               WHERE tenant_id = $1 AND id = $2 RETURNING *",
@@ -325,6 +407,7 @@ impl Db {
         .bind(c.oauth_scope.trim())
         .bind(c.warehouse.trim())
         .bind(c.role_name.trim())
+        .bind(c.agent_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?
@@ -332,7 +415,13 @@ impl Db {
         let ev = AuditEvent::success("connection.update", "data_connection", id).with_metadata(
             serde_json::json!({ "kind": c.kind, "host": c.host, "tls": c.tls, "password_changed": c.password.is_some() }),
         );
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }
@@ -350,7 +439,13 @@ impl Db {
             return Err(DbError::NotFound);
         }
         let ev = AuditEvent::success("connection.delete", "data_connection", id);
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -372,14 +467,24 @@ impl Db {
         .await?;
         let ev = AuditEvent::success("connection.test", "data_connection", id)
             .with_metadata(serde_json::json!({ "ok": error.is_none() }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
 
     // ── Imports ──────────────────────────────────────────────────────────
 
-    pub async fn create_import(&self, scope: &TenantScope, i: &NewDataImport<'_>) -> DbResult<DataImport> {
+    pub async fn create_import(
+        &self,
+        scope: &TenantScope,
+        i: &NewDataImport<'_>,
+    ) -> DbResult<DataImport> {
         let bad = |f: &str| Err(DbError::Invalid(f.into()));
         if i.mode != "full" && i.mode != "incremental" {
             return bad("mode");
@@ -391,11 +496,13 @@ impl Db {
             return bad("refresh_hours");
         }
         let mut tx = self.tenant_tx(scope).await?;
-        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM data_imports WHERE tenant_id = $1 AND project_id = $2")
-            .bind(scope.tenant_id.as_uuid())
-            .bind(i.project.as_uuid())
-            .fetch_one(&mut *tx)
-            .await?;
+        let n: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM data_imports WHERE tenant_id = $1 AND project_id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(i.project.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
         if n >= MAX_IMPORTS_PER_PROJECT {
             return Err(DbError::Conflict(format!(
                 "A project can have at most {MAX_IMPORTS_PER_PROJECT} database imports."
@@ -425,24 +532,37 @@ impl Db {
             "project_id": i.project.as_uuid(), "connection_id": i.connection_id,
             "table": format!("{}.{}", i.source_schema, i.source_table), "mode": i.mode, "refresh_hours": i.refresh_hours,
         }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         self.get_import(scope, id).await
     }
 
     pub async fn get_import(&self, scope: &TenantScope, id: Uuid) -> DbResult<DataImport> {
         let mut tx = self.tenant_tx(scope).await?;
-        let r = sqlx::query_as::<_, DataImport>(concat!(select_import!(), " WHERE d.tenant_id = $1 AND d.id = $2"))
-            .bind(scope.tenant_id.as_uuid())
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(DbError::NotFound)?;
+        let r = sqlx::query_as::<_, DataImport>(concat!(
+            select_import!(),
+            " WHERE d.tenant_id = $1 AND d.id = $2"
+        ))
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(DbError::NotFound)?;
         tx.commit().await?;
         Ok(r)
     }
 
-    pub async fn list_imports(&self, scope: &TenantScope, project: ProjectId) -> DbResult<Vec<DataImport>> {
+    pub async fn list_imports(
+        &self,
+        scope: &TenantScope,
+        project: ProjectId,
+    ) -> DbResult<Vec<DataImport>> {
         let mut tx = self.tenant_tx(scope).await?;
         let v = sqlx::query_as::<_, DataImport>(concat!(
             select_import!(),
@@ -485,7 +605,13 @@ impl Db {
         }
         let ev = AuditEvent::success("import.schedule", "data_import", id)
             .with_metadata(serde_json::json!({ "refresh_hours": refresh_hours }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         self.get_import(scope, id).await
     }
@@ -503,14 +629,24 @@ impl Db {
             return Err(DbError::NotFound);
         }
         let ev = AuditEvent::success("import.delete", "data_import", id);
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
 
     /// Start a run: settle the previous run's file (commit or discard its cursor)
     /// and work out where this run's data goes. Marks the import `running`.
-    pub async fn begin_import_run(&self, scope: &TenantScope, id: Uuid) -> DbResult<(DataImport, ImportTarget)> {
+    pub async fn begin_import_run(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+    ) -> DbResult<(DataImport, ImportTarget)> {
         let mut tx = self.tenant_tx(scope).await?;
         let imp = sqlx::query_as::<_, DataImport>(concat!(
             select_import!(),
@@ -524,11 +660,15 @@ impl Db {
         let last = imp.last_file_id;
         let last_status = match last {
             None => None,
-            Some(f) => sqlx::query_scalar::<_, String>("SELECT status FROM dataset_files WHERE tenant_id = $1 AND id = $2")
+            Some(f) => {
+                sqlx::query_scalar::<_, String>(
+                    "SELECT status FROM dataset_files WHERE tenant_id = $1 AND id = $2",
+                )
                 .bind(scope.tenant_id.as_uuid())
                 .bind(f)
                 .fetch_optional(&mut *tx)
-                .await?,
+                .await?
+            }
         };
         if matches!(last_status.as_deref(), Some("quarantined" | "processing")) {
             tx.commit().await?;
@@ -553,14 +693,17 @@ impl Db {
         .bind(first)
         .execute(&mut *tx)
         .await?;
-        let table: Option<Uuid> = match first {
-            None => None,
-            Some(f) => sqlx::query_scalar("SELECT id FROM dataset_tables WHERE tenant_id = $1 AND dataset_file_id = $2")
+        let table: Option<Uuid> =
+            match first {
+                None => None,
+                Some(f) => sqlx::query_scalar(
+                    "SELECT id FROM dataset_tables WHERE tenant_id = $1 AND dataset_file_id = $2",
+                )
                 .bind(scope.tenant_id.as_uuid())
                 .bind(f)
                 .fetch_optional(&mut *tx)
                 .await?,
-        };
+            };
         tx.commit().await?;
         let imp = self.get_import(scope, id).await?;
         let target = match (first, table) {
@@ -582,13 +725,25 @@ impl Db {
         .bind(id)
         .execute(&mut *tx)
         .await?;
-        let ev = AuditEvent::success("import.run", "data_import", id).with_metadata(serde_json::json!({ "rows": 0 }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        let ev = AuditEvent::success("import.run", "data_import", id)
+            .with_metadata(serde_json::json!({ "rows": 0 }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
 
-    pub async fn fail_import_run(&self, scope: &TenantScope, id: Uuid, error: &str) -> DbResult<()> {
+    pub async fn fail_import_run(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+        error: &str,
+    ) -> DbResult<()> {
         let mut tx = self.tenant_tx(scope).await?;
         sqlx::query(
             "UPDATE data_imports SET last_status = 'failed', last_error = $3, updated_at = now()
@@ -599,9 +754,16 @@ impl Db {
         .bind(error.chars().take(1000).collect::<String>())
         .execute(&mut *tx)
         .await?;
-        let ev = AuditEvent::failure("import.run", "data_import", id)
-            .with_metadata(serde_json::json!({ "error": error.chars().take(300).collect::<String>() }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        let ev = AuditEvent::failure("import.run", "data_import", id).with_metadata(
+            serde_json::json!({ "error": error.chars().take(300).collect::<String>() }),
+        );
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -686,7 +848,13 @@ impl Db {
         let ev = AuditEvent::success("import.run", "data_import", imp.id).with_metadata(serde_json::json!({
             "dataset_file_id": file.id, "rows": f.rows, "mode": f.mode, "size": f.size, "sha256": f.sha256,
         }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok((file, job))
     }

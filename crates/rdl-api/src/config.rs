@@ -76,9 +76,15 @@ impl std::fmt::Debug for StorageSettings {
             )
             .field("azure_account", &self.azure_account)
             .field("azure_container", &self.azure_container)
-            .field("azure_access_key", &self.azure_access_key.as_ref().map(|_| "<redacted>"))
+            .field(
+                "azure_access_key",
+                &self.azure_access_key.as_ref().map(|_| "<redacted>"),
+            )
             .field("gcs_bucket", &self.gcs_bucket)
-            .field("gcs_service_account_key", &self.gcs_service_account_key.as_ref().map(|_| "<redacted>"))
+            .field(
+                "gcs_service_account_key",
+                &self.gcs_service_account_key.as_ref().map(|_| "<redacted>"),
+            )
             .field("max_upload_bytes", &self.max_upload_bytes)
             .finish()
     }
@@ -105,7 +111,10 @@ impl StorageSettings {
     }
 
     pub fn build(&self) -> anyhow::Result<rdl_storage::Storage> {
-        let req = |v: &Option<String>, n: &str| v.clone().ok_or_else(|| anyhow::anyhow!("storage.{n} required"));
+        let req = |v: &Option<String>, n: &str| {
+            v.clone()
+                .ok_or_else(|| anyhow::anyhow!("storage.{n} required"))
+        };
         Ok(match self.backend {
             StorageBackend::Memory => rdl_storage::Storage::memory(),
             StorageBackend::Local => {
@@ -117,7 +126,9 @@ impl StorageSettings {
             }
             StorageBackend::S3 => {
                 if self.s3_access_key.is_some() != self.s3_secret_key.is_some() {
-                    anyhow::bail!("storage.s3_access_key and s3_secret_key go together; leave both unset to use the platform identity");
+                    anyhow::bail!(
+                        "storage.s3_access_key and s3_secret_key go together; leave both unset to use the platform identity"
+                    );
                 }
                 rdl_storage::Storage::s3(&rdl_storage::S3Config {
                     endpoint: req(&self.s3_endpoint, "s3_endpoint")?,
@@ -261,19 +272,24 @@ impl std::fmt::Debug for ConnectorSettings {
 
 impl ConnectorSettings {
     fn list(s: &str) -> Vec<String> {
-        s.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect()
+        s.split(',')
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(String::from)
+            .collect()
     }
 
     /// Everything the API and the worker need, or why the settings are wrong.
     pub fn import_settings(&self) -> anyhow::Result<rdl_ingest::connectors::job::ImportSettings> {
-        let key = self
-            .secret_key
-            .as_deref()
-            .ok_or_else(|| anyhow::anyhow!("connectors.secret_key is required when connectors are enabled"))?;
+        let key = self.secret_key.as_deref().ok_or_else(|| {
+            anyhow::anyhow!("connectors.secret_key is required when connectors are enabled")
+        })?;
         if rdl_ai::kms::is_wrapped(key) {
             // Unwrapped by `resolve_wrapped_keys` at start-up; here only its form is checked.
             rdl_ai::kms::parse(key).map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
-            anyhow::bail!("connectors.secret_key is still wrapped: call resolve_wrapped_keys first");
+            anyhow::bail!(
+                "connectors.secret_key is still wrapped: call resolve_wrapped_keys first"
+            );
         }
         let keys = rdl_db::SecretBox::from_base64(key).map_err(|e| anyhow::anyhow!(e))?;
         let allowed_networks = Self::list(&self.allowed_networks)
@@ -544,8 +560,11 @@ impl Settings {
             && rdl_ai::kms::is_wrapped(&k)
         {
             use base64::Engine as _;
-            let raw = rdl_ai::kms::unwrap(&k).await.map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
-            self.connectors.secret_key = Some(base64::engine::general_purpose::STANDARD.encode(raw));
+            let raw = rdl_ai::kms::unwrap(&k)
+                .await
+                .map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
+            self.connectors.secret_key =
+                Some(base64::engine::general_purpose::STANDARD.encode(raw));
             tracing::info!("connector key unwrapped with the cloud key service");
         }
         Ok(())
@@ -557,7 +576,8 @@ impl Settings {
             match self.connectors.secret_key.as_deref() {
                 // A wrapped key is checked for form here and unwrapped at start-up (EN-3.5).
                 Some(k) if rdl_ai::kms::is_wrapped(k) => {
-                    rdl_ai::kms::parse(k).map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
+                    rdl_ai::kms::parse(k)
+                        .map_err(|e| anyhow::anyhow!("connectors.secret_key: {e}"))?;
                 }
                 _ => {
                     self.connectors.import_settings()?;
@@ -639,7 +659,10 @@ impl Settings {
             }
         }
         if matches!(self.env, Environment::Staging | Environment::Production) {
-            if matches!(self.storage.backend, StorageBackend::Memory | StorageBackend::Local) {
+            if matches!(
+                self.storage.backend,
+                StorageBackend::Memory | StorageBackend::Local
+            ) {
                 anyhow::bail!("storage.backend must be s3, azure or gcs outside dev/test");
             }
             if self.storage.s3_allow_http {
@@ -656,7 +679,9 @@ impl Settings {
                 );
             }
             if self.connectors.allow_plaintext {
-                anyhow::bail!("connectors.allow_plaintext is not allowed outside dev/test (TD-051)");
+                anyhow::bail!(
+                    "connectors.allow_plaintext is not allowed outside dev/test (TD-051)"
+                );
             }
             if self.scanner.mode != ScannerMode::Clamd {
                 anyhow::bail!(
@@ -806,9 +831,15 @@ mod tests {
         for (k, v) in [
             ("RDL_AI_PROVIDERS__AWS__PROVIDER", "bedrock"),
             ("RDL_AI_PROVIDERS__AWS__REGION", "eu-central-1"),
-            ("RDL_AI_PROVIDERS__AWS__MODEL", "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"),
+            (
+                "RDL_AI_PROVIDERS__AWS__MODEL",
+                "eu.anthropic.claude-sonnet-4-5-20250929-v1:0",
+            ),
             ("RDL_AI_PROVIDERS__EU-AZURE__PROVIDER", "azure_openai"),
-            ("RDL_AI_PROVIDERS__EU-AZURE__ENDPOINT", "https://uni.openai.azure.com"),
+            (
+                "RDL_AI_PROVIDERS__EU-AZURE__ENDPOINT",
+                "https://uni.openai.azure.com",
+            ),
             ("RDL_AI_PROVIDERS__EU-AZURE__DEPLOYMENT", "research-gpt"),
             ("RDL_AI_PROVIDERS__EU-AZURE__API_KEY", "az-key"),
             ("RDL_AI_PROVIDERS__GCP__PROVIDER", "vertex"),
@@ -820,13 +851,28 @@ mod tests {
             clouds.push((k.into(), v.into()));
         }
         let s = Settings::load_from(clouds).unwrap();
-        assert!(matches!(&s.ai_providers["aws"], rdl_ai::AiSettings::Bedrock { region, api_key: None, .. } if region == "eu-central-1"));
-        assert_eq!(s.ai_providers["aws"].label().as_deref(), Some("bedrock:eu.anthropic.claude-sonnet-4-5-20250929-v1:0"));
-        assert!(matches!(&s.ai_providers["eu-azure"], rdl_ai::AiSettings::AzureOpenai { api_version, api_key: Some(k), .. } if api_version == "2024-10-21" && k == "az-key"));
-        assert!(!format!("{:?}", s.ai_providers["eu-azure"]).contains("az-key"), "key redacted");
+        assert!(
+            matches!(&s.ai_providers["aws"], rdl_ai::AiSettings::Bedrock { region, api_key: None, .. } if region == "eu-central-1")
+        );
+        assert_eq!(
+            s.ai_providers["aws"].label().as_deref(),
+            Some("bedrock:eu.anthropic.claude-sonnet-4-5-20250929-v1:0")
+        );
+        assert!(
+            matches!(&s.ai_providers["eu-azure"], rdl_ai::AiSettings::AzureOpenai { api_version, api_key: Some(k), .. } if api_version == "2024-10-21" && k == "az-key")
+        );
+        assert!(
+            !format!("{:?}", s.ai_providers["eu-azure"]).contains("az-key"),
+            "key redacted"
+        );
         assert!(s.ai_providers["eu-azure"].build().unwrap().is_some());
-        assert_eq!(s.ai_providers["gcp"].label().as_deref(), Some("vertex:gemini-2.5-pro"));
-        assert!(matches!(&s.ai_providers["gcp"], rdl_ai::AiSettings::Vertex { vertex, timeout_secs: 60 } if vertex.project == "uni-research" && vertex.location == "europe-west4"));
+        assert_eq!(
+            s.ai_providers["gcp"].label().as_deref(),
+            Some("vertex:gemini-2.5-pro")
+        );
+        assert!(
+            matches!(&s.ai_providers["gcp"], rdl_ai::AiSettings::Vertex { vertex, timeout_secs: 60 } if vertex.project == "uni-research" && vertex.location == "europe-west4")
+        );
 
         let mut bad = base;
         bad.push(("RDL_AI_PROVIDERS__-X__PROVIDER".into(), "disabled".into()));
@@ -953,7 +999,10 @@ mod tests {
         assert!(gcs.build().is_err(), "bucket required");
         gcs.gcs_bucket = Some("rdl".into());
         gcs.gcs_service_account_key = Some("not json".into());
-        assert!(gcs.build().is_err(), "a malformed key is refused at start-up");
+        assert!(
+            gcs.build().is_err(),
+            "a malformed key is refused at start-up"
+        );
         assert!(!format!("{gcs:?}").contains("not json"), "key redacted");
     }
 
@@ -962,9 +1011,17 @@ mod tests {
         // EN-3.5: a kms: reference passes validation by its form alone.
         let mut s = base();
         s.connectors.enabled = true;
-        s.connectors.secret_key = Some("kms:aws:arn:aws:kms:eu-central-1:111122223333:key/k:d3JhcHBlZA==".into());
+        s.connectors.secret_key =
+            Some("kms:aws:arn:aws:kms:eu-central-1:111122223333:key/k:d3JhcHBlZA==".into());
         s.validate().expect("a well-formed reference is valid");
-        assert!(s.connectors.import_settings().err().unwrap().to_string().contains("still wrapped"));
+        assert!(
+            s.connectors
+                .import_settings()
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("still wrapped")
+        );
         s.connectors.secret_key = Some("kms:aws:key/k:d3JhcHBlZA==".into());
         assert!(s.validate().is_err(), "an AWS key must be an ARN");
         // A plain key needs no unwrapping.
@@ -996,11 +1053,21 @@ mod tests {
             s.storage.backend = backend;
             s.validate()
         };
-        for backend in [StorageBackend::S3, StorageBackend::Azure, StorageBackend::Gcs] {
+        for backend in [
+            StorageBackend::S3,
+            StorageBackend::Azure,
+            StorageBackend::Gcs,
+        ] {
             prod(backend).unwrap_or_else(|e| panic!("{backend:?}: {e}"));
         }
         for backend in [StorageBackend::Local, StorageBackend::Memory] {
-            assert!(prod(backend).unwrap_err().to_string().contains("s3, azure or gcs"), "{backend:?}");
+            assert!(
+                prod(backend)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("s3, azure or gcs"),
+                "{backend:?}"
+            );
         }
     }
 

@@ -24,15 +24,42 @@ use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/tenants/{tenant_id}/connections", get(list_connections).post(create_connection))
-        .route("/v1/tenants/{tenant_id}/connections/{connection_id}", put(update_connection).delete(delete_connection))
-        .route("/v1/tenants/{tenant_id}/connections/{connection_id}/test", post(test_connection))
-        .route("/v1/tenants/{tenant_id}/connections/{connection_id}/tables", get(connection_tables))
-        .route("/v1/tenants/{tenant_id}/projects/{project_id}/imports", get(list_imports).post(create_import))
-        .route("/v1/tenants/{tenant_id}/imports/{import_id}", put(schedule_import).delete(delete_import))
-        .route("/v1/tenants/{tenant_id}/imports/{import_id}/run", post(run_import))
-        .route("/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan", post(plan_imports))
-        .route("/v1/tenants/{tenant_id}/imports/{import_id}/reconcile", get(reconcile_import))
+        .route(
+            "/v1/tenants/{tenant_id}/connections",
+            get(list_connections).post(create_connection),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/connections/{connection_id}",
+            put(update_connection).delete(delete_connection),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/connections/{connection_id}/test",
+            post(test_connection),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/connections/{connection_id}/tables",
+            get(connection_tables),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/imports",
+            get(list_imports).post(create_import),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/imports/{import_id}",
+            put(schedule_import).delete(delete_import),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/imports/{import_id}/run",
+            post(run_import),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan",
+            post(plan_imports),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/imports/{import_id}/reconcile",
+            get(reconcile_import),
+        )
 }
 
 fn enabled(s: &AppState) -> ApiResult<Arc<ImportSettings>> {
@@ -48,7 +75,7 @@ fn enabled(s: &AppState) -> ApiResult<Arc<ImportSettings>> {
 #[derive(Deserialize, ToSchema)]
 pub struct ConnectionBody {
     name: String,
-    /// `postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL) or `iceberg_rest` (an Iceberg REST catalog).
+    /// `postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL), `oracle` (through an agent only), `iceberg_rest`, `s3_files`, `azure_files`, `gcs_files` or `snowflake`.
     kind: String,
     host: String,
     port: i32,
@@ -71,6 +98,10 @@ pub struct ConnectionBody {
     password: Option<String>,
     /// `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed).
     tls: Option<String>,
+    /// Read through this on-premises agent (EN-1.4): leave host, database, user and
+    /// password empty; they are in the agent's configuration, under this connection's name.
+    #[serde(default)]
+    agent_id: Option<Uuid>,
 }
 
 impl ConnectionBody {
@@ -88,6 +119,7 @@ impl ConnectionBody {
             role_name: &self.role_name,
             tls: self.tls.as_deref().unwrap_or("verify_full"),
             password: self.password.as_deref(),
+            agent_id: self.agent_id,
         }
     }
 }
@@ -95,7 +127,11 @@ impl ConnectionBody {
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/connections", tag = "connectors",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, body = Vec<DataConnection>), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
-pub async fn list_connections(State(s): State<AppState>, u: AuthUser, Path(tenant_id): Path<Uuid>) -> ApiResult<Json<Vec<DataConnection>>> {
+pub async fn list_connections(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<DataConnection>>> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
     Ok(Json(s.db.list_connections(&scope).await?))
 }
@@ -113,7 +149,9 @@ pub async fn create_connection(
 ) -> ApiResult<(StatusCode, Json<DataConnection>)> {
     let cfg = enabled(&s)?;
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
-    let c = s.db.create_connection(&scope, &cfg.keys, &b.input()).await?;
+    let c =
+        s.db.create_connection(&scope, &cfg.keys, &b.input())
+            .await?;
     Ok((StatusCode::CREATED, Json(c)))
 }
 
@@ -129,23 +167,40 @@ pub async fn update_connection(
 ) -> ApiResult<Json<DataConnection>> {
     let cfg = enabled(&s)?;
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
-    Ok(Json(s.db.update_connection(&scope, &cfg.keys, id, &b.input()).await?))
+    Ok(Json(
+        s.db.update_connection(&scope, &cfg.keys, id, &b.input())
+            .await?,
+    ))
 }
 
 #[utoipa::path(delete, path = "/v1/tenants/{tenant_id}/connections/{connection_id}", tag = "connectors",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("connection_id" = Uuid, Path, description = "Connection id")),
     responses((status = 204, description = "Deleted with its imports; tables already imported stay"), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
-pub async fn delete_connection(State(s): State<AppState>, u: AuthUser, Path((tenant_id, id)): Path<(Uuid, Uuid)>) -> ApiResult<StatusCode> {
+pub async fn delete_connection(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     s.db.delete_connection(&scope, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn source_for(s: &AppState, scope: &TenantScope, cfg: &ImportSettings, id: Uuid) -> ApiResult<Source> {
+async fn source_for(
+    s: &AppState,
+    scope: &TenantScope,
+    cfg: &ImportSettings,
+    id: Uuid,
+) -> ApiResult<Source> {
     let c = s.db.get_connection(scope, id).await?;
     let password = cfg
         .keys
-        .open(scope.tenant_id.as_uuid(), c.id, &c.secret_ciphertext, &c.secret_nonce)
+        .open(
+            scope.tenant_id.as_uuid(),
+            c.id,
+            &c.secret_ciphertext,
+            &c.secret_nonce,
+        )
         .map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
     Ok(Source::from_connection(&c, password, cfg.catalogs.clone()))
 }
@@ -163,14 +218,50 @@ pub struct ConnectionTest {
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("connection_id" = Uuid, Path, description = "Connection id")),
     responses((status = 200, description = "Result of connecting and listing tables (audited `connection.test`)", body = ConnectionTest),
               (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 503, body = crate::error::ErrorBody)))]
-pub async fn test_connection(State(s): State<AppState>, u: AuthUser, Path((tenant_id, id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<ConnectionTest>> {
+pub async fn test_connection(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<ConnectionTest>> {
     let cfg = enabled(&s)?;
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     let src = source_for(&s, &scope, &cfg, id).await?;
-    let r = list_tables(&src, &cfg.policy, cfg.limits.timeout.min(std::time::Duration::from_secs(30))).await;
+    let mut r = list_tables(
+        &src,
+        &cfg.policy,
+        cfg.limits.timeout.min(std::time::Duration::from_secs(30)),
+    )
+    .await;
+    if let Some(a) = &src.agent {
+        // EN-1.4: the agent must also be calling in (it does every few seconds while it runs).
+        let agent = s.db.get_agent(&scope, a.agent_id).await?;
+        let recent = agent
+            .last_seen_at
+            .is_some_and(|t| chrono::Utc::now() - t < chrono::Duration::minutes(5));
+        if r.is_ok() && !recent {
+            r = Err(rdl_ingest::connectors::ConnectorError::Connect(
+                match agent.last_seen_at {
+                    None => format!(
+                        "The agent \"{}\" has never called in. Start it with its token.",
+                        agent.name
+                    ),
+                    Some(t) => format!(
+                        "The agent \"{}\" has not called in since {}. Check that it is running.",
+                        agent.name,
+                        t.format("%Y-%m-%d %H:%M UTC")
+                    ),
+                },
+            ));
+        }
+    }
     let error = r.as_ref().err().map(|e| e.to_string());
-    s.db.record_connection_test(&scope, id, error.as_deref()).await?;
-    Ok(Json(ConnectionTest { ok: error.is_none(), tables: r.map(|t| t.len()).unwrap_or(0), error }))
+    s.db.record_connection_test(&scope, id, error.as_deref())
+        .await?;
+    Ok(Json(ConnectionTest {
+        ok: error.is_none(),
+        tables: r.map(|t| t.len()).unwrap_or(0),
+        error,
+    }))
 }
 
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/connections/{connection_id}/tables", tag = "connectors",
@@ -178,23 +269,37 @@ pub async fn test_connection(State(s): State<AppState>, u: AuthUser, Path((tenan
     responses((status = 200, description = "Tables and views the connection can read, with columns", body = Vec<SourceTable>),
               (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
               (status = 502, description = "The database could not be reached or refused", body = crate::error::ErrorBody), (status = 503, body = crate::error::ErrorBody)))]
-pub async fn connection_tables(State(s): State<AppState>, u: AuthUser, Path((tenant_id, id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<Vec<SourceTable>>> {
+pub async fn connection_tables(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Vec<SourceTable>>> {
     let cfg = enabled(&s)?;
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
     let src = source_for(&s, &scope, &cfg, id).await?;
-    list_tables(&src, &cfg.policy, cfg.limits.timeout.min(std::time::Duration::from_secs(30)))
-        .await
-        .map(Json)
-        .map_err(|e| ApiError::Status(StatusCode::BAD_GATEWAY, "source_error", e.to_string()))
+    list_tables(
+        &src,
+        &cfg.policy,
+        cfg.limits.timeout.min(std::time::Duration::from_secs(30)),
+    )
+    .await
+    .map(Json)
+    .map_err(|e| ApiError::Status(StatusCode::BAD_GATEWAY, "source_error", e.to_string()))
 }
 
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/projects/{project_id}/imports", tag = "connectors",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
     responses((status = 200, body = Vec<DataImport>), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
-pub async fn list_imports(State(s): State<AppState>, u: AuthUser, Path((tenant_id, project_id)): Path<(Uuid, Uuid)>) -> ApiResult<Json<Vec<DataImport>>> {
+pub async fn list_imports(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<Json<Vec<DataImport>>> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectRead).await?;
     s.db.get_project(&scope, ProjectId(project_id)).await?;
-    Ok(Json(s.db.list_imports(&scope, ProjectId(project_id)).await?))
+    Ok(Json(
+        s.db.list_imports(&scope, ProjectId(project_id)).await?,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -217,9 +322,8 @@ pub struct ImportStarted {
 }
 
 async fn enqueue(s: &AppState, scope: &TenantScope, imp: &DataImport) -> ApiResult<Uuid> {
-    let (job, _) = s
-        .db
-        .enqueue_job(
+    let (job, _) =
+        s.db.enqueue_job(
             scope,
             rdl_db::NewJob {
                 kind: KIND.into(),
@@ -255,12 +359,16 @@ pub async fn create_import(
         return Err(ApiError::Invalid("schema and table are required".into()));
     }
     let mode = b.mode.as_deref().unwrap_or("full");
-    if (conn.kind == rdl_db::ICEBERG_REST || rdl_db::connections::FILE_KINDS.contains(&conn.kind.as_str())) && mode != "full" {
-        return Err(ApiError::Invalid("Catalog and file tables are imported whole (mode \"full\")".into()));
+    if (conn.kind == rdl_db::ICEBERG_REST
+        || rdl_db::connections::FILE_KINDS.contains(&conn.kind.as_str()))
+        && mode != "full"
+    {
+        return Err(ApiError::Invalid(
+            "Catalog and file tables are imported whole (mode \"full\")".into(),
+        ));
     }
-    let imp = s
-        .db
-        .create_import(
+    let imp =
+        s.db.create_import(
             &scope,
             &NewDataImport {
                 project,
@@ -268,20 +376,34 @@ pub async fn create_import(
                 source_schema: schema,
                 source_table: table,
                 mode,
-                cursor_column: b.cursor_column.as_deref().map(str::trim).filter(|c| !c.is_empty()),
+                cursor_column: b
+                    .cursor_column
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|c| !c.is_empty()),
                 refresh_hours: b.refresh_hours,
             },
         )
         .await?;
     let job_id = enqueue(&s, &scope, &imp).await?;
-    Ok((StatusCode::CREATED, Json(ImportStarted { import: imp, job_id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(ImportStarted {
+            import: imp,
+            job_id,
+        }),
+    ))
 }
 
 #[utoipa::path(post, path = "/v1/tenants/{tenant_id}/imports/{import_id}/run", tag = "connectors",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("import_id" = Uuid, Path, description = "Import id")),
     responses((status = 202, description = "Re-import queued", body = ImportStarted), (status = 403, body = crate::error::ErrorBody),
               (status = 404, body = crate::error::ErrorBody), (status = 409, description = "Already running", body = crate::error::ErrorBody), (status = 503, body = crate::error::ErrorBody)))]
-pub async fn run_import(State(s): State<AppState>, u: AuthUser, Path((tenant_id, id)): Path<(Uuid, Uuid)>) -> ApiResult<(StatusCode, Json<ImportStarted>)> {
+pub async fn run_import(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<(StatusCode, Json<ImportStarted>)> {
     enabled(&s)?;
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
     let imp = s.db.get_import(&scope, id).await?;
@@ -289,7 +411,13 @@ pub async fn run_import(State(s): State<AppState>, u: AuthUser, Path((tenant_id,
         return Err(ApiError::Conflict("This import is already running.".into()));
     }
     let job_id = enqueue(&s, &scope, &imp).await?;
-    Ok((StatusCode::ACCEPTED, Json(ImportStarted { import: imp, job_id })))
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(ImportStarted {
+            import: imp,
+            job_id,
+        }),
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -309,13 +437,20 @@ pub async fn schedule_import(
     Json(b): Json<ScheduleImport>,
 ) -> ApiResult<Json<DataImport>> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
-    Ok(Json(s.db.set_import_schedule(&scope, id, b.refresh_hours).await?))
+    Ok(Json(
+        s.db.set_import_schedule(&scope, id, b.refresh_hours)
+            .await?,
+    ))
 }
 
 #[utoipa::path(delete, path = "/v1/tenants/{tenant_id}/imports/{import_id}", tag = "connectors",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("import_id" = Uuid, Path, description = "Import id")),
     responses((status = 204, description = "Import stopped; tables already imported stay"), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
-pub async fn delete_import(State(s): State<AppState>, u: AuthUser, Path((tenant_id, id)): Path<(Uuid, Uuid)>) -> ApiResult<StatusCode> {
+pub async fn delete_import(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
     s.db.delete_import(&scope, id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -371,7 +506,9 @@ pub async fn plan_imports(
     let project = ProjectId(project_id);
     s.db.get_project(&scope, project).await?;
     if b.tables.is_empty() || b.tables.len() > MAX_PLAN_TABLES {
-        return Err(ApiError::Invalid(format!("a plan has 1 to {MAX_PLAN_TABLES} tables")));
+        return Err(ApiError::Invalid(format!(
+            "a plan has 1 to {MAX_PLAN_TABLES} tables"
+        )));
     }
     let src = source_for(&s, &scope, &cfg, b.connection_id).await?;
     let probe_timeout = cfg.limits.timeout.min(std::time::Duration::from_secs(60));
@@ -384,9 +521,8 @@ pub async fn plan_imports(
                 .map(|_| None)
                 .map_err(|e| e.to_string())
         } else {
-            let created = s
-                .db
-                .create_import(
+            let created =
+                s.db.create_import(
                     &scope,
                     &NewDataImport {
                         project,
@@ -400,13 +536,28 @@ pub async fn plan_imports(
                 )
                 .await;
             match created {
-                Ok(imp) => enqueue(&s, &scope, &imp).await.map(|_| Some(imp.id)).map_err(|e| e.to_string()),
+                Ok(imp) => enqueue(&s, &scope, &imp)
+                    .await
+                    .map(|_| Some(imp.id))
+                    .map_err(|e| e.to_string()),
                 Err(e) => Err(ApiError::from(e).to_string()),
             }
         };
         out.push(match result {
-            Ok(import_id) => PlanResult { schema: schema.into(), table: table.into(), ok: true, error: None, import_id },
-            Err(error) => PlanResult { schema: schema.into(), table: table.into(), ok: false, error: Some(error), import_id: None },
+            Ok(import_id) => PlanResult {
+                schema: schema.into(),
+                table: table.into(),
+                ok: true,
+                error: None,
+                import_id,
+            },
+            Err(error) => PlanResult {
+                schema: schema.into(),
+                table: table.into(),
+                ok: false,
+                error: Some(error),
+                import_id: None,
+            },
         });
     }
     Ok(Json(out))
@@ -452,41 +603,70 @@ pub async fn reconcile_import(
     let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
     let imp = s.db.get_import(&scope, id).await?;
     let project = ProjectId(imp.project_id);
-    let table_id = imp.table_id.ok_or_else(|| ApiError::Conflict("Nothing has been imported yet.".into()))?;
-    let lake = s.lake.as_ref().ok_or_else(|| ApiError::Conflict("This deployment has no lakehouse tables.".into()))?;
-    let table = s
-        .db
-        .list_dataset_tables(&scope, project)
-        .await?
-        .into_iter()
-        .find(|t| t.id == table_id)
-        .ok_or(ApiError::NotFound)?;
+    let table_id = imp
+        .table_id
+        .ok_or_else(|| ApiError::Conflict("Nothing has been imported yet.".into()))?;
+    let lake = s
+        .lake
+        .as_ref()
+        .ok_or_else(|| ApiError::Conflict("This deployment has no lakehouse tables.".into()))?;
+    let table =
+        s.db.list_dataset_tables(&scope, project)
+            .await?
+            .into_iter()
+            .find(|t| t.id == table_id)
+            .ok_or(ApiError::NotFound)?;
     let cols: Vec<String> = table.schema["fields"]
         .as_array()
-        .map(|f| f.iter().filter_map(|c| c["name"].as_str().map(String::from)).collect())
+        .map(|f| {
+            f.iter()
+                .filter_map(|c| c["name"].as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
 
     // The imported side: one aggregate query over the current version.
     let quote = |c: &str| format!("\"{}\"", c.replace('"', "\"\""));
-    let list = std::iter::once("COUNT(*)".to_string()).chain(cols.iter().map(|c| format!("COUNT({})", quote(c)))).collect::<Vec<_>>().join(", ");
+    let list = std::iter::once("COUNT(*)".to_string())
+        .chain(cols.iter().map(|c| format!("COUNT({})", quote(c))))
+        .collect::<Vec<_>>()
+        .join(", ");
     let sql = format!("SELECT {list} FROM {}", quote(&table.alias));
     let tables = rdl_lake::runs::project_tables(&s.db, &scope, project, &Default::default())
         .await
         .map_err(|e| ApiError::Internal(anyhow::anyhow!(e.to_string())))?;
-    let mut limits = rdl_lake::query::QueryLimits { max_rows: 1, ..s.settings.query.limits() };
+    let mut limits = rdl_lake::query::QueryLimits {
+        max_rows: 1,
+        ..s.settings.query.limits()
+    };
     limits.timeout = limits.timeout.max(std::time::Duration::from_secs(30));
     let r = lake
         .query(&tables, &sql, limits)
         .await
         .map_err(|e| ApiError::Internal(anyhow::anyhow!(e.to_string())))?;
-    let as_i64 = |v: &serde_json::Value| v.as_i64().or_else(|| v.as_str().and_then(|x| x.parse().ok())).unwrap_or(0);
-    let imported: Vec<i64> = r.rows.first().map(|row| row.iter().map(as_i64).collect()).unwrap_or_default();
+    let as_i64 = |v: &serde_json::Value| {
+        v.as_i64()
+            .or_else(|| v.as_str().and_then(|x| x.parse().ok()))
+            .unwrap_or(0)
+    };
+    let imported: Vec<i64> = r
+        .rows
+        .first()
+        .map(|row| row.iter().map(as_i64).collect())
+        .unwrap_or_default();
 
     // The source side.
     let src = source_for(&s, &scope, &cfg, imp.connection_id).await?;
-    let source = rdl_ingest::connectors::source_counts(&src, &cfg.policy, &imp.source_schema, &imp.source_table, &cols, cfg.limits.timeout)
-        .await
-        .map_err(|e| ApiError::Status(StatusCode::BAD_GATEWAY, "source_error", e.to_string()))?;
+    let source = rdl_ingest::connectors::source_counts(
+        &src,
+        &cfg.policy,
+        &imp.source_schema,
+        &imp.source_table,
+        &cols,
+        cfg.limits.timeout,
+    )
+    .await
+    .map_err(|e| ApiError::Status(StatusCode::BAD_GATEWAY, "source_error", e.to_string()))?;
 
     let columns: Vec<ColumnCheck> = cols
         .iter()
@@ -494,17 +674,29 @@ pub async fn reconcile_import(
         .map(|(i, name)| {
             let src_n = source.as_ref().and_then(|v| v.get(i + 1).copied());
             let imp_n = imported.get(i + 1).copied().unwrap_or(0);
-            ColumnCheck { name: name.clone(), source_non_null: src_n, imported_non_null: imp_n, matches: src_n.map(|n| n == imp_n) }
+            ColumnCheck {
+                name: name.clone(),
+                source_non_null: src_n,
+                imported_non_null: imp_n,
+                matches: src_n.map(|n| n == imp_n),
+            }
         })
         .collect();
     let source_rows = source.as_ref().and_then(|v| v.first().copied());
     let imported_rows = imported.first().copied().unwrap_or(0);
-    let matches = source_rows.is_none_or(|n| n == imported_rows) && columns.iter().all(|c| c.matches != Some(false));
+    let matches = source_rows.is_none_or(|n| n == imported_rows)
+        && columns.iter().all(|c| c.matches != Some(false));
     s.db.record_audit(
         &scope,
         rdl_db::AuditEvent::success("import.reconcile", "data_import", id)
             .with_metadata(serde_json::json!({ "matches": matches, "source_rows": source_rows, "imported_rows": imported_rows })),
     )
     .await?;
-    Ok(Json(Reconciliation { source_rows, imported_rows, last_run_rows: imp.last_row_count, columns, matches }))
+    Ok(Json(Reconciliation {
+        source_rows,
+        imported_rows,
+        last_run_rows: imp.last_row_count,
+        columns,
+        matches,
+    }))
 }

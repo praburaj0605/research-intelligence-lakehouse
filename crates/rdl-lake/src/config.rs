@@ -132,7 +132,9 @@ impl LakeSettings {
 pub(crate) fn storage_for(table_root: Option<&str>) -> LakeResult<OpenDalStorageFactory> {
     let scheme = table_root.and_then(|r| r.split_once("://")).map(|(s, _)| s);
     Ok(match scheme {
-        None | Some("s3" | "s3a") => OpenDalStorageFactory::S3 { customized_credential_load: None },
+        None | Some("s3" | "s3a") => OpenDalStorageFactory::S3 {
+            customized_credential_load: None,
+        },
         Some("abfss" | "abfs" | "wasbs") => OpenDalStorageFactory::Azdls,
         Some("gs") => OpenDalStorageFactory::Gcs,
         Some(other) => {
@@ -152,7 +154,10 @@ mod storage_tests {
         let kind = |r: Option<&str>| storage_for(r).map(|f| format!("{f:?}"));
         assert!(kind(None).unwrap().starts_with("S3"));
         assert!(kind(Some("s3://rdl")).unwrap().starts_with("S3"));
-        assert_eq!(kind(Some("abfss://rdl@acct.dfs.core.windows.net")).unwrap(), "Azdls");
+        assert_eq!(
+            kind(Some("abfss://rdl@acct.dfs.core.windows.net")).unwrap(),
+            "Azdls"
+        );
         assert_eq!(kind(Some("gs://rdl")).unwrap(), "Gcs");
         assert!(storage_for(Some("file:///etc")).is_err());
         assert!(storage_for(Some("hdfs://x")).is_err());

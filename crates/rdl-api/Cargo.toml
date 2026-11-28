@@ -54,6 +54,8 @@ uuid.workspace = true
 sqlx.workspace = true
 tempfile = "3.27.0"
 rdl-ai = { path = "../rdl-ai" }
+# EN-1.4: the real agent, against the API on a socket.
+rdl-agent = { path = "../rdl-agent" }
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
 
 [lints]

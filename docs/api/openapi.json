@@ -2687,6 +2687,496 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/agents": {
+      "get": {
+        "tags": [
+          "connectors"
+        ],
+        "operationId": "list_agents",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionAgent"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connectors"
+        ],
+        "operationId": "create_agent",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created (audited `agent.create`); the token is shown only now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAgent"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/agents/{agent_id}": {
+      "delete": {
+        "tags": [
+          "connectors"
+        ],
+        "operationId": "delete_agent",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted; its token stops working at once (audited `agent.delete`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Connections still go through it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/v1/sources": {
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "report_sources",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcesReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored as each matching connection's tables",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent_token": []
+          }
+        ]
+      }
+    },
+    "/agent/v1/tasks/claim": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "claim_task",
+        "responses": {
+          "200": {
+            "description": "The oldest waiting export, now this agent's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskOut"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Nothing to do"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent_token": []
+          }
+        ]
+      }
+    },
+    "/agent/v1/tasks/{task_id}/parts/{part}": {
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "put_agent_part",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "Task id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "description": "Part number, from 1",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Up to 16 MiB of the Parquet file",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Stored (a part sent again replaces the earlier one)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent_token": []
+          }
+        ]
+      }
+    },
+    "/agent/v1/tasks/{task_id}/complete": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "complete_task",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "Task id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskDone"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The parts are assembled and ingested as the import's run"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent_token": []
+          }
+        ]
+      }
+    },
+    "/agent/v1/tasks/{task_id}/fail": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "fail_task",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "Task id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskFailed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded on the import (audited `import.run` failure)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent_token": []
+          }
+        ]
+      }
+    },
     "/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan": {
       "post": {
         "tags": [
@@ -7163,6 +7653,72 @@
           }
         }
       },
+      "AgentTaskOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "schema",
+          "table",
+          "max_rows",
+          "max_bytes",
+          "timeout_secs",
+          "part_bytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "description": "The source (connection name) to read."
+          },
+          "kind": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "cursor_column": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Incremental imports: export rows whose `cursor_column` is greater than `after`, in its order."
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_rows": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "max_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "timeout_secs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "part_bytes": {
+            "type": "integer",
+            "description": "Upload the Parquet file in parts of at most this many bytes.",
+            "minimum": 0
+          }
+        }
+      },
       "AiPolicy": {
         "type": "object",
         "required": [
@@ -7682,6 +8238,47 @@
           }
         }
       },
+      "ConnectionAgent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Last time the agent called in; `None` = never."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version the agent reported."
+          }
+        }
+      },
       "ConnectionBody": {
         "type": "object",
         "required": [
@@ -7698,7 +8295,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL) or `iceberg_rest` (an Iceberg REST catalog)."
+            "description": "`postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL), `oracle` (through an agent only), `iceberg_rest`, `s3_files`, `azure_files`, `gcs_files` or `snowflake`."
           },
           "host": {
             "type": "string"
@@ -7743,6 +8340,14 @@
               "null"
             ],
             "description": "`verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed)."
+          },
+          "agent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Read through this on-premises agent (EN-1.4): leave host, database, user and\npassword empty; they are in the agent's configuration, under this connection's name."
           }
         }
       },
@@ -7948,6 +8553,25 @@
           }
         }
       },
+      "CreatedAgent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ConnectionAgent"
+          },
+          {
+            "type": "object",
+            "required": [
+              "token"
+            ],
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Shown once; only its hash is stored. Put it in the agent's configuration."
+              }
+            }
+          }
+        ]
+      },
       "CreatedScimToken": {
         "allOf": [
           {
@@ -8026,6 +8650,22 @@
           },
           "tls": {
             "type": "string"
+          },
+          "agent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Read through this on-premises agent (EN-1.4); host, database, user and\npassword then live only in the agent's configuration."
+          },
+          "agent_tables_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the agent last reported this source's tables."
           },
           "last_tested_at": {
             "type": [
@@ -9033,6 +9673,18 @@
           }
         }
       },
+      "NewAgent": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "e.g. \"Hospital data centre\"."
+          }
+        }
+      },
       "NewScimToken": {
         "type": "object",
         "required": [
@@ -9938,6 +10590,25 @@
           }
         }
       },
+      "SourceReport": {
+        "type": "object",
+        "required": [
+          "name",
+          "tables"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The connection's name in the platform."
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceTable"
+            }
+          }
+        }
+      },
       "SourceTable": {
         "type": "object",
         "required": [
@@ -9956,6 +10627,43 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SourceColumn"
+            }
+          }
+        }
+      },
+      "SourcesAccepted": {
+        "type": "object",
+        "required": [
+          "matched",
+          "unknown"
+        ],
+        "properties": {
+          "matched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sources that match one of this agent's connections."
+          },
+          "unknown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sources with no connection of that name through this agent (ignored)."
+          }
+        }
+      },
+      "SourcesReport": {
+        "type": "object",
+        "required": [
+          "sources"
+        ],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceReport"
             }
           }
         }
@@ -10332,6 +11040,53 @@
           }
         }
       },
+      "TaskDone": {
+        "type": "object",
+        "required": [
+          "parts",
+          "size",
+          "rows"
+        ],
+        "properties": {
+          "parts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Parts uploaded (0 when there are no rows).",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of the whole Parquet file.",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows exported.",
+            "minimum": 0
+          },
+          "max_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Greatest cursor value exported (incremental imports)."
+          }
+        }
+      },
+      "TaskFailed": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Why, in plain words (shown on the import; no secrets)."
+          }
+        }
+      },
       "Tenant": {
         "type": "object",
         "required": [
@@ -10700,6 +11455,10 @@
       }
     },
     "securitySchemes": {
+      "agent_token": {
+        "type": "http",
+        "scheme": "bearer"
+      },
       "bearer": {
         "type": "http",
         "scheme": "bearer",

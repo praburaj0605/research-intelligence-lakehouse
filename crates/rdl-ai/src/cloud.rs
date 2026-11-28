@@ -9,8 +9,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 /// Bedrock model ids contain `:` and inference profile ARNs `/`: one path segment.
-const SEGMENT: &percent_encoding::AsciiSet =
-    &percent_encoding::NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
+const SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
 
 pub(crate) struct Bedrock {
     http: reqwest::Client,
@@ -42,7 +45,10 @@ impl Bedrock {
         };
         Ok(Self {
             http,
-            url: format!("{endpoint}/model/{}/converse", percent_encoding::utf8_percent_encode(model, SEGMENT)),
+            url: format!(
+                "{endpoint}/model/{}/converse",
+                percent_encoding::utf8_percent_encode(model, SEGMENT)
+            ),
             region: region.to_string(),
             model: model.to_string(),
             auth,
@@ -50,12 +56,27 @@ impl Bedrock {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_credentials(http: reqwest::Client, endpoint: &str, region: &str, model: &str, key: &str, secret: &str) -> Self {
-        let cred = object_store::aws::AwsCredential { key_id: key.into(), secret_key: secret.into(), token: None };
-        let provider: AwsCredentialProvider = std::sync::Arc::new(object_store::client::StaticCredentialProvider::new(cred));
+    pub(crate) fn with_credentials(
+        http: reqwest::Client,
+        endpoint: &str,
+        region: &str,
+        model: &str,
+        key: &str,
+        secret: &str,
+    ) -> Self {
+        let cred = object_store::aws::AwsCredential {
+            key_id: key.into(),
+            secret_key: secret.into(),
+            token: None,
+        };
+        let provider: AwsCredentialProvider =
+            std::sync::Arc::new(object_store::client::StaticCredentialProvider::new(cred));
         Self {
             http,
-            url: format!("{endpoint}/model/{}/converse", percent_encoding::utf8_percent_encode(model, SEGMENT)),
+            url: format!(
+                "{endpoint}/model/{}/converse",
+                percent_encoding::utf8_percent_encode(model, SEGMENT)
+            ),
             region: region.into(),
             model: model.into(),
             auth: BedrockAuth::SigV4(provider),
@@ -86,7 +107,10 @@ impl LlmProvider for Bedrock {
                 "inferenceConfig": { "maxTokens": req.max_tokens },
             }))
             .map_err(|e| LlmError::Provider(e.to_string()))?;
-            let mut r = self.http.post(&self.url).header("content-type", "application/json");
+            let mut r = self
+                .http
+                .post(&self.url)
+                .header("content-type", "application/json");
             match &self.auth {
                 BedrockAuth::ApiKey(k) => r = r.bearer_auth(k),
                 BedrockAuth::SigV4(provider) => {
@@ -112,12 +136,20 @@ impl LlmProvider for Bedrock {
             let status = res.status();
             let v: serde_json::Value = res.json().await.map_err(http_error)?;
             if !status.is_success() {
-                let msg = v["message"].as_str().or(v["Message"].as_str()).unwrap_or("request failed");
+                let msg = v["message"]
+                    .as_str()
+                    .or(v["Message"].as_str())
+                    .unwrap_or("request failed");
                 return Err(LlmError::Provider(format!("{status}: {msg}")));
             }
             let text = v["output"]["message"]["content"]
                 .as_array()
-                .map(|c| c.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join(""))
+                .map(|c| {
+                    c.iter()
+                        .filter_map(|b| b["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join("")
+                })
                 .unwrap_or_default();
             Ok(LlmResponse {
                 text,
@@ -148,7 +180,10 @@ enum VertexAuth {
 }
 
 impl Vertex {
-    pub(crate) fn new(http: reqwest::Client, v: &crate::provider::VertexSettings) -> Result<Self, LlmError> {
+    pub(crate) fn new(
+        http: reqwest::Client,
+        v: &crate::provider::VertexSettings,
+    ) -> Result<Self, LlmError> {
         let gcs = object_store::gcp::GoogleCloudStorageBuilder::from_env()
             .with_bucket_name("rdl-credentials-only")
             .build()
@@ -158,10 +193,21 @@ impl Vertex {
         Ok(me)
     }
 
-    fn with_auth(http: reqwest::Client, v: &crate::provider::VertexSettings, auth: VertexAuth) -> Result<Self, LlmError> {
-        let ok = |s: &str| !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b));
+    fn with_auth(
+        http: reqwest::Client,
+        v: &crate::provider::VertexSettings,
+        auth: VertexAuth,
+    ) -> Result<Self, LlmError> {
+        let ok = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 128
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.@".contains(&b))
+        };
         if !ok(&v.project) || !ok(&v.location) || !ok(&v.model) {
-            return Err(LlmError::Provider("vertex: invalid project, location or model".into()));
+            return Err(LlmError::Provider(
+                "vertex: invalid project, location or model".into(),
+            ));
         }
         let host = match &v.endpoint {
             Some(e) => e.trim_end_matches('/').to_string(),
@@ -169,7 +215,11 @@ impl Vertex {
             None => format!("https://{}-aiplatform.googleapis.com", v.location),
         };
         let anthropic = v.model.starts_with("claude");
-        let (publisher, method) = if anthropic { ("anthropic", "rawPredict") } else { ("google", "generateContent") };
+        let (publisher, method) = if anthropic {
+            ("anthropic", "rawPredict")
+        } else {
+            ("google", "generateContent")
+        };
         Ok(Self {
             http,
             url: format!(
@@ -217,7 +267,14 @@ impl LlmProvider for Vertex {
                     "generationConfig": { "maxOutputTokens": req.max_tokens, "responseMimeType": "application/json" },
                 })
             };
-            let res = self.http.post(&self.url).bearer_auth(self.token().await?).json(&body).send().await.map_err(http_error)?;
+            let res = self
+                .http
+                .post(&self.url)
+                .bearer_auth(self.token().await?)
+                .json(&body)
+                .send()
+                .await
+                .map_err(http_error)?;
             let status = res.status();
             let v: serde_json::Value = res.json().await.map_err(http_error)?;
             if !status.is_success() {
@@ -225,12 +282,28 @@ impl LlmProvider for Vertex {
                 return Err(LlmError::Provider(format!("{status}: {msg}")));
             }
             let join = |parts: &serde_json::Value| {
-                parts.as_array().map(|c| c.iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("")).unwrap_or_default()
+                parts
+                    .as_array()
+                    .map(|c| {
+                        c.iter()
+                            .filter_map(|b| b["text"].as_str())
+                            .collect::<Vec<_>>()
+                            .join("")
+                    })
+                    .unwrap_or_default()
             };
             let (text, input, output) = if self.anthropic {
-                (join(&v["content"]), &v["usage"]["input_tokens"], &v["usage"]["output_tokens"])
+                (
+                    join(&v["content"]),
+                    &v["usage"]["input_tokens"],
+                    &v["usage"]["output_tokens"],
+                )
             } else {
-                (join(&v["candidates"][0]["content"]["parts"]), &v["usageMetadata"]["promptTokenCount"], &v["usageMetadata"]["candidatesTokenCount"])
+                (
+                    join(&v["candidates"][0]["content"]["parts"]),
+                    &v["usageMetadata"]["promptTokenCount"],
+                    &v["usageMetadata"]["candidatesTokenCount"],
+                )
             };
             Ok(LlmResponse {
                 text,
@@ -243,9 +316,18 @@ impl LlmProvider for Vertex {
 }
 
 /// `{endpoint}/openai/deployments/{deployment}/chat/completions?api-version=…`.
-pub(crate) fn azure_chat_url(endpoint: &str, deployment: &str, api_version: &str) -> Result<String, LlmError> {
+pub(crate) fn azure_chat_url(
+    endpoint: &str,
+    deployment: &str,
+    api_version: &str,
+) -> Result<String, LlmError> {
     let bad = |f: &str| Err(LlmError::Provider(format!("azure_openai: invalid {f}")));
-    let ok_name = |s: &str| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    let ok_name = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 64
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    };
     if !endpoint.starts_with("https://") && !endpoint.starts_with("http://127.0.0.1") {
         return bad("endpoint (https required)");
     }
@@ -282,7 +364,10 @@ impl Entra {
     }
 
     /// For another Entra-protected service (Key Vault: `https://vault.azure.net/.default`).
-    pub(crate) fn from_env_for(http: reqwest::Client, scope: &'static str) -> Result<Self, LlmError> {
+    pub(crate) fn from_env_for(
+        http: reqwest::Client,
+        scope: &'static str,
+    ) -> Result<Self, LlmError> {
         let var = |k: &str| {
             std::env::var(k).map_err(|_| {
                 LlmError::Provider(format!(
@@ -290,16 +375,32 @@ impl Entra {
                 ))
             })
         };
-        let authority = std::env::var("AZURE_AUTHORITY_HOST").unwrap_or_else(|_| "https://login.microsoftonline.com/".into());
-        let mut e = Self::new(http, &authority, &var("AZURE_TENANT_ID")?, &var("AZURE_CLIENT_ID")?, &var("AZURE_FEDERATED_TOKEN_FILE")?);
+        let authority = std::env::var("AZURE_AUTHORITY_HOST")
+            .unwrap_or_else(|_| "https://login.microsoftonline.com/".into());
+        let mut e = Self::new(
+            http,
+            &authority,
+            &var("AZURE_TENANT_ID")?,
+            &var("AZURE_CLIENT_ID")?,
+            &var("AZURE_FEDERATED_TOKEN_FILE")?,
+        );
         e.scope = scope;
         Ok(e)
     }
 
-    pub(crate) fn new(http: reqwest::Client, authority: &str, tenant: &str, client_id: &str, token_file: &str) -> Self {
+    pub(crate) fn new(
+        http: reqwest::Client,
+        authority: &str,
+        tenant: &str,
+        client_id: &str,
+        token_file: &str,
+    ) -> Self {
         Self {
             http,
-            token_url: format!("{}/{tenant}/oauth2/v2.0/token", authority.trim_end_matches('/')),
+            token_url: format!(
+                "{}/{tenant}/oauth2/v2.0/token",
+                authority.trim_end_matches('/')
+            ),
             scope: COGNITIVE_SCOPE,
             client_id: client_id.into(),
             token_file: token_file.into(),
@@ -326,7 +427,10 @@ impl Entra {
                 ("grant_type", "client_credentials"),
                 ("client_id", self.client_id.as_str()),
                 ("scope", self.scope),
-                ("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
+                (
+                    "client_assertion_type",
+                    "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+                ),
                 ("client_assertion", assertion.trim()),
             ]))
             .send()
@@ -335,12 +439,18 @@ impl Entra {
         let status = res.status();
         let v: serde_json::Value = res.json().await.map_err(http_error)?;
         let Some(token) = v["access_token"].as_str().filter(|_| status.is_success()) else {
-            let msg = v["error_description"].as_str().or(v["error"].as_str()).unwrap_or("no token");
-            return Err(LlmError::Provider(format!("Entra ID sign-in failed: {msg}")));
+            let msg = v["error_description"]
+                .as_str()
+                .or(v["error"].as_str())
+                .unwrap_or("no token");
+            return Err(LlmError::Provider(format!(
+                "Entra ID sign-in failed: {msg}"
+            )));
         };
         let lifetime = v["expires_in"].as_u64().unwrap_or(300);
         // Renew five minutes early (or halfway, for short-lived tokens).
-        let until = Instant::now() + Duration::from_secs(lifetime.saturating_sub(300).max(lifetime / 2));
+        let until =
+            Instant::now() + Duration::from_secs(lifetime.saturating_sub(300).max(lifetime / 2));
         *cached = Some((token.to_string(), until));
         Ok(token.to_string())
     }
@@ -349,7 +459,11 @@ impl Entra {
 /// `application/x-www-form-urlencoded`.
 fn form(fields: &[(&str, &str)]) -> String {
     let enc = |v: &str| percent_encoding::utf8_percent_encode(v, SEGMENT).to_string();
-    fields.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect::<Vec<_>>().join("&")
+    fields
+        .iter()
+        .map(|(k, v)| format!("{}={}", enc(k), enc(v)))
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 #[cfg(test)]
@@ -370,11 +484,20 @@ mod tests {
         let app = axum::Router::new().fallback(move |req: axum::extract::Request| {
             let (seen, reply) = (s2.clone(), reply.clone());
             async move {
-                let pq = req.uri().path_and_query().map(|p| p.to_string()).unwrap_or_default();
+                let pq = req
+                    .uri()
+                    .path_and_query()
+                    .map(|p| p.to_string())
+                    .unwrap_or_default();
                 let headers = req.headers().clone();
-                let body = axum::body::to_bytes(req.into_body(), 1 << 20).await.unwrap();
+                let body = axum::body::to_bytes(req.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
                 seen.lock().unwrap().push((pq, headers, body));
-                (axum::http::StatusCode::from_u16(status).unwrap(), axum::Json(reply))
+                (
+                    axum::http::StatusCode::from_u16(status).unwrap(),
+                    axum::Json(reply),
+                )
             }
         });
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -384,7 +507,11 @@ mod tests {
     }
 
     fn req() -> LlmRequest {
-        LlmRequest { system: "be brief".into(), user: "hello".into(), max_tokens: 64 }
+        LlmRequest {
+            system: "be brief".into(),
+            user: "hello".into(),
+            max_tokens: 64,
+        }
     }
 
     fn converse_reply() -> serde_json::Value {
@@ -398,22 +525,47 @@ mod tests {
     async fn bedrock_signs_converse_requests_with_sigv4() {
         let (url, seen) = server(converse_reply(), 200).await;
         let model = "eu.anthropic.claude-sonnet-4-5-20250929-v1:0";
-        let b = Bedrock::with_credentials(reqwest::Client::new(), &url, "eu-central-1", model, "AKIDTEST", "secret");
+        let b = Bedrock::with_credentials(
+            reqwest::Client::new(),
+            &url,
+            "eu-central-1",
+            model,
+            "AKIDTEST",
+            "secret",
+        );
         let r = b.complete(req()).await.unwrap();
-        assert_eq!((r.text.as_str(), r.input_tokens, r.output_tokens), ("{\"a\":1}", 12, 3));
+        assert_eq!(
+            (r.text.as_str(), r.input_tokens, r.output_tokens),
+            ("{\"a\":1}", 12, 3)
+        );
         assert_eq!(b.name(), format!("bedrock:{model}"));
 
         let (path, h, body) = seen.lock().unwrap()[0].clone();
         // The model id is one percent-encoded path segment.
-        assert_eq!(path, "/model/eu.anthropic.claude-sonnet-4-5-20250929-v1%3A0/converse");
+        assert_eq!(
+            path,
+            "/model/eu.anthropic.claude-sonnet-4-5-20250929-v1%3A0/converse"
+        );
         let auth = h["authorization"].to_str().unwrap();
-        assert!(auth.starts_with("AWS4-HMAC-SHA256 Credential=AKIDTEST/"), "{auth}");
-        assert!(auth.contains("/eu-central-1/bedrock/aws4_request"), "{auth}");
-        assert!(auth.contains("SignedHeaders=") && auth.contains("Signature="), "{auth}");
+        assert!(
+            auth.starts_with("AWS4-HMAC-SHA256 Credential=AKIDTEST/"),
+            "{auth}"
+        );
+        assert!(
+            auth.contains("/eu-central-1/bedrock/aws4_request"),
+            "{auth}"
+        );
+        assert!(
+            auth.contains("SignedHeaders=") && auth.contains("Signature="),
+            "{auth}"
+        );
         assert!(h.contains_key("x-amz-date"));
         // What was signed is what was sent.
         use sha2::Digest;
-        assert_eq!(h["x-amz-content-sha256"].to_str().unwrap(), hex::encode(sha2::Sha256::digest(&body)));
+        assert_eq!(
+            h["x-amz-content-sha256"].to_str().unwrap(),
+            hex::encode(sha2::Sha256::digest(&body))
+        );
         let sent: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(sent["system"][0]["text"], "be brief");
         assert_eq!(sent["messages"][0]["content"][0]["text"], "hello");
@@ -423,16 +575,40 @@ mod tests {
     #[tokio::test]
     async fn bedrock_api_keys_and_errors() {
         let (url, seen) = server(converse_reply(), 200).await;
-        let b = Bedrock::new(reqwest::Client::new(), &url, "us-east-1", "meta.llama3-70b-instruct-v1:0", Some("bedrock-key".into())).unwrap();
+        let b = Bedrock::new(
+            reqwest::Client::new(),
+            &url,
+            "us-east-1",
+            "meta.llama3-70b-instruct-v1:0",
+            Some("bedrock-key".into()),
+        )
+        .unwrap();
         b.complete(req()).await.unwrap();
         let h = seen.lock().unwrap()[0].1.clone();
         assert_eq!(h["authorization"], "Bearer bedrock-key");
-        assert!(!h.contains_key("x-amz-date"), "an API key is not SigV4-signed");
+        assert!(
+            !h.contains_key("x-amz-date"),
+            "an API key is not SigV4-signed"
+        );
 
-        let (url, _) = server(serde_json::json!({ "message": "The provided model identifier is invalid." }), 400).await;
-        let b = Bedrock::new(reqwest::Client::new(), &url, "us-east-1", "nope", Some("k".into())).unwrap();
+        let (url, _) = server(
+            serde_json::json!({ "message": "The provided model identifier is invalid." }),
+            400,
+        )
+        .await;
+        let b = Bedrock::new(
+            reqwest::Client::new(),
+            &url,
+            "us-east-1",
+            "nope",
+            Some("k".into()),
+        )
+        .unwrap();
         let e = b.complete(req()).await.unwrap_err().to_string();
-        assert!(e.contains("400") && e.contains("model identifier is invalid"), "{e}");
+        assert!(
+            e.contains("400") && e.contains("model identifier is invalid"),
+            "{e}"
+        );
     }
 
     fn chat_reply() -> serde_json::Value {
@@ -452,7 +628,10 @@ mod tests {
         let r = p.complete(req()).await.unwrap();
         assert_eq!((r.input_tokens, r.output_tokens), (5, 1));
         let (path, h, _) = seen.lock().unwrap()[0].clone();
-        assert_eq!(path, "/openai/deployments/research-gpt/chat/completions?api-version=2024-10-21");
+        assert_eq!(
+            path,
+            "/openai/deployments/research-gpt/chat/completions?api-version=2024-10-21"
+        );
         assert_eq!(h["api-key"], "az-key");
         assert!(!h.contains_key("authorization"));
     }
@@ -465,7 +644,13 @@ mod tests {
         let file = dir.path().join("token");
         std::fs::write(&file, "federated.jwt.value\n").unwrap();
         let http = reqwest::Client::new();
-        let entra = Arc::new(Entra::new(http.clone(), &format!("{idp}/"), "tenant-1", "client-1", file.to_str().unwrap()));
+        let entra = Arc::new(Entra::new(
+            http.clone(),
+            &format!("{idp}/"),
+            "tenant-1",
+            "client-1",
+            file.to_str().unwrap(),
+        ));
         let p = OpenAiCompatible {
             http,
             auth: ChatAuth::Entra(entra),
@@ -492,7 +677,9 @@ mod tests {
         }
         let chats = chat_seen.lock().unwrap();
         assert_eq!(chats.len(), 2);
-        assert!(chats.iter().all(|(_, h, _)| h["authorization"] == "Bearer entra-tok" && !h.contains_key("api-key")));
+        assert!(chats.iter().all(
+            |(_, h, _)| h["authorization"] == "Bearer entra-tok" && !h.contains_key("api-key")
+        ));
     }
 
     #[tokio::test]
@@ -501,33 +688,75 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("token");
         std::fs::write(&file, "jwt").unwrap();
-        let e = Entra::new(reqwest::Client::new(), &idp, "t", "c", file.to_str().unwrap()).token().await.unwrap_err().to_string();
-        assert!(e.contains("Entra ID sign-in failed") && e.contains("AADSTS700016"), "{e}");
+        let e = Entra::new(
+            reqwest::Client::new(),
+            &idp,
+            "t",
+            "c",
+            file.to_str().unwrap(),
+        )
+        .token()
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(
+            e.contains("Entra ID sign-in failed") && e.contains("AADSTS700016"),
+            "{e}"
+        );
     }
 
     #[test]
     fn azure_urls_are_checked() {
-        assert!(azure_chat_url("https://r.openai.azure.com/", "gpt-4o", "2024-10-21").unwrap().starts_with("https://r.openai.azure.com/openai/"));
-        assert!(azure_chat_url("http://r.openai.azure.com", "gpt-4o", "2024-10-21").is_err(), "plain http");
+        assert!(
+            azure_chat_url("https://r.openai.azure.com/", "gpt-4o", "2024-10-21")
+                .unwrap()
+                .starts_with("https://r.openai.azure.com/openai/")
+        );
+        assert!(
+            azure_chat_url("http://r.openai.azure.com", "gpt-4o", "2024-10-21").is_err(),
+            "plain http"
+        );
         for bad in ["", "a/b", "a?x=1", "a b", "../x"] {
-            assert!(azure_chat_url("https://r.openai.azure.com", bad, "2024-10-21").is_err(), "{bad:?}");
+            assert!(
+                azure_chat_url("https://r.openai.azure.com", bad, "2024-10-21").is_err(),
+                "{bad:?}"
+            );
         }
         assert!(azure_chat_url("https://r.openai.azure.com", "d", "2024-10-21&x=1").is_err());
     }
 
     fn vertex(url: &str, model: &str) -> Vertex {
-        let v = crate::provider::VertexSettings { project: "uni-research".into(), location: "europe-west4".into(), model: model.into(), endpoint: Some(url.into()) };
-        Vertex::with_auth(reqwest::Client::new(), &v, VertexAuth::Static("g-token".into())).unwrap()
+        let v = crate::provider::VertexSettings {
+            project: "uni-research".into(),
+            location: "europe-west4".into(),
+            model: model.into(),
+            endpoint: Some(url.into()),
+        };
+        Vertex::with_auth(
+            reqwest::Client::new(),
+            &v,
+            VertexAuth::Static("g-token".into()),
+        )
+        .unwrap()
     }
 
     #[tokio::test]
     async fn vertex_gemini_and_claude() {
         let gemini = serde_json::json!({ "candidates": [{ "content": { "parts": [{ "text": "{}" }] } }], "usageMetadata": { "promptTokenCount": 7, "candidatesTokenCount": 2 } });
         let (url, seen) = server(gemini, 200).await;
-        let r = vertex(&url, "gemini-2.5-pro").complete(req()).await.unwrap();
-        assert_eq!((r.text.as_str(), r.input_tokens, r.output_tokens), ("{}", 7, 2));
+        let r = vertex(&url, "gemini-2.5-pro")
+            .complete(req())
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.text.as_str(), r.input_tokens, r.output_tokens),
+            ("{}", 7, 2)
+        );
         let (path, h, body) = seen.lock().unwrap()[0].clone();
-        assert_eq!(path, "/v1/projects/uni-research/locations/europe-west4/publishers/google/models/gemini-2.5-pro:generateContent");
+        assert_eq!(
+            path,
+            "/v1/projects/uni-research/locations/europe-west4/publishers/google/models/gemini-2.5-pro:generateContent"
+        );
         assert_eq!(h["authorization"], "Bearer g-token");
         let b: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(b["systemInstruction"]["parts"][0]["text"], "be brief");
@@ -535,10 +764,16 @@ mod tests {
 
         let claude = serde_json::json!({ "content": [{ "type": "text", "text": "ok" }], "usage": { "input_tokens": 9, "output_tokens": 1 } });
         let (url, seen) = server(claude, 200).await;
-        let r = vertex(&url, "claude-sonnet-4-5@20250929").complete(req()).await.unwrap();
+        let r = vertex(&url, "claude-sonnet-4-5@20250929")
+            .complete(req())
+            .await
+            .unwrap();
         assert_eq!((r.text.as_str(), r.input_tokens), ("ok", 9));
         let (path, _, body) = seen.lock().unwrap()[0].clone();
-        assert_eq!(path, "/v1/projects/uni-research/locations/europe-west4/publishers/anthropic/models/claude-sonnet-4-5@20250929:rawPredict");
+        assert_eq!(
+            path,
+            "/v1/projects/uni-research/locations/europe-west4/publishers/anthropic/models/claude-sonnet-4-5@20250929:rawPredict"
+        );
         let b: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(b["anthropic_version"], "vertex-2023-10-16");
         assert!(b.get("model").is_none());
@@ -546,11 +781,37 @@ mod tests {
 
     #[test]
     fn vertex_names_cannot_change_the_url() {
-        let v = |project: &str, location: &str, model: &str| crate::provider::VertexSettings { project: project.into(), location: location.into(), model: model.into(), endpoint: None };
-        let mk = |s| Vertex::with_auth(reqwest::Client::new(), &s, VertexAuth::Static(String::new()));
-        assert!(mk(v("p", "global", "gemini-2.5-pro")).unwrap().url.starts_with("https://aiplatform.googleapis.com/v1/projects/p/locations/global/"));
-        assert!(mk(v("p", "us-east5", "m")).unwrap().url.starts_with("https://us-east5-aiplatform.googleapis.com/"));
-        for bad in [v("p/x", "l", "m"), v("p", "l.evil.com/x", "m"), v("p", "l", "m:streamGenerateContent?alt=sse"), v("", "l", "m")] {
+        let v = |project: &str, location: &str, model: &str| crate::provider::VertexSettings {
+            project: project.into(),
+            location: location.into(),
+            model: model.into(),
+            endpoint: None,
+        };
+        let mk = |s| {
+            Vertex::with_auth(
+                reqwest::Client::new(),
+                &s,
+                VertexAuth::Static(String::new()),
+            )
+        };
+        assert!(
+            mk(v("p", "global", "gemini-2.5-pro"))
+                .unwrap()
+                .url
+                .starts_with("https://aiplatform.googleapis.com/v1/projects/p/locations/global/")
+        );
+        assert!(
+            mk(v("p", "us-east5", "m"))
+                .unwrap()
+                .url
+                .starts_with("https://us-east5-aiplatform.googleapis.com/")
+        );
+        for bad in [
+            v("p/x", "l", "m"),
+            v("p", "l.evil.com/x", "m"),
+            v("p", "l", "m:streamGenerateContent?alt=sse"),
+            v("", "l", "m"),
+        ] {
             assert!(mk(bad).is_err());
         }
     }

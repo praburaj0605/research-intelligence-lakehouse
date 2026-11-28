@@ -154,7 +154,9 @@ async fn replace(
         Err(e) => return Err(retry("could not load the target table")(e)),
     };
     if table.project_id != project.as_uuid() {
-        return Err(JobError::permanent("the target table is in another project"));
+        return Err(JobError::permanent(
+            "the target table is in another project",
+        ));
     }
     let w = lake
         .write_file_table(&ctx.scope, project, file_id, ctx.job.id, path)

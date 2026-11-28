@@ -561,7 +561,7 @@ export const Branding = z.object({
 export type Branding = z.infer<typeof Branding>;
 
 /** Database connections and imports (EN-1.1, TD-051). Passwords are write-only. */
-export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "iceberg_rest", "s3_files", "azure_files", "gcs_files", "snowflake"]);
+export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "oracle", "iceberg_rest", "s3_files", "azure_files", "gcs_files", "snowflake"]);
 export type ConnectionKind = z.infer<typeof ConnectionKind>;
 export const TlsMode = z.enum(["verify_full", "require", "disable"]);
 export type TlsMode = z.infer<typeof TlsMode>;
@@ -578,6 +578,9 @@ export const DataConnection = z.object({
   warehouse: z.string().default(""),
   role_name: z.string().default(""),
   tls: TlsMode,
+  /** EN-1.4: read through this on-premises agent; host and credentials are in its configuration. */
+  agent_id: z.string().uuid().nullable().default(null),
+  agent_tables_at: z.string().nullable().default(null),
   last_tested_at: z.string().nullable(),
   last_test_error: z.string().nullable(),
   created_at: z.string(),
@@ -597,6 +600,7 @@ export interface ConnectionInput {
   role_name?: string;
   password?: string;
   tls: TlsMode;
+  agent_id?: string | null;
 }
 export const ConnectionTest = z.object({ ok: z.boolean(), error: z.string().nullable(), tables: z.number().int() });
 export type ConnectionTest = z.infer<typeof ConnectionTest>;
@@ -638,6 +642,19 @@ export const ScimToken = z.object({ id: z.string(), name: z.string(), created_by
 export type ScimToken = z.infer<typeof ScimToken>;
 export const CreatedScimToken = ScimToken.extend({ secret: z.string() });
 export type CreatedScimToken = z.infer<typeof CreatedScimToken>;
+
+/** EN-1.4: an on-premises agent; its token is shown once, at creation. */
+export const ConnectionAgent = z.object({
+  id: z.string(),
+  name: z.string(),
+  created_by: z.string(),
+  created_at: z.string(),
+  last_seen_at: z.string().nullable(),
+  version: z.string().nullable(),
+});
+export type ConnectionAgent = z.infer<typeof ConnectionAgent>;
+export const CreatedAgent = ConnectionAgent.extend({ token: z.string() });
+export type CreatedAgent = z.infer<typeof CreatedAgent>;
 export const PlanResult = z.object({ schema: z.string(), table: z.string(), ok: z.boolean(), error: z.string().nullable(), import_id: z.string().nullable() });
 export type PlanResult = z.infer<typeof PlanResult>;
 export const Reconciliation = z.object({

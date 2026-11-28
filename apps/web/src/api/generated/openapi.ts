@@ -549,6 +549,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_agents"];
+        put?: never;
+        post: operations["create_agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/agents/{agent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_agent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["report_sources"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/tasks/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["claim_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/tasks/{task_id}/parts/{part}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["put_agent_part"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/tasks/{task_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["complete_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/tasks/{task_id}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["fail_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/projects/{project_id}/imports/plan": {
         parameters: {
             query?: never;
@@ -1373,6 +1485,26 @@ export interface components {
             email: string;
             role: string;
         };
+        AgentTaskOut: {
+            /** Format: uuid */
+            id: string;
+            /** @description The source (connection name) to read. */
+            source: string;
+            kind: string;
+            schema: string;
+            table: string;
+            /** @description Incremental imports: export rows whose `cursor_column` is greater than `after`, in its order. */
+            cursor_column?: string | null;
+            after?: string | null;
+            /** Format: int64 */
+            max_rows: number;
+            /** Format: int64 */
+            max_bytes: number;
+            /** Format: int64 */
+            timeout_secs: number;
+            /** @description Upload the Parquet file in parts of at most this many bytes. */
+            part_bytes: number;
+        };
         AiPolicy: {
             /** @description The copilot is off until a tenant admin turns it on. */
             enabled: boolean;
@@ -1546,9 +1678,25 @@ export interface components {
             file: components["schemas"]["DatasetFile"];
             job: components["schemas"]["Job"];
         };
+        ConnectionAgent: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Last time the agent called in; `None` = never.
+             */
+            last_seen_at?: string | null;
+            /** @description The version the agent reported. */
+            version?: string | null;
+        };
         ConnectionBody: {
             name: string;
-            /** @description `postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL) or `iceberg_rest` (an Iceberg REST catalog). */
+            /** @description `postgres`, `mysql` (also MariaDB), `sqlserver` (also Azure SQL), `oracle` (through an agent only), `iceberg_rest`, `s3_files`, `azure_files`, `gcs_files` or `snowflake`. */
             kind: string;
             host: string;
             /** Format: int32 */
@@ -1568,6 +1716,12 @@ export interface components {
             password?: string | null;
             /** @description `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed). */
             tls?: string | null;
+            /**
+             * Format: uuid
+             * @description Read through this on-premises agent (EN-1.4): leave host, database, user and
+             *     password empty; they are in the agent's configuration, under this connection's name.
+             */
+            agent_id?: string | null;
         };
         ConnectionTest: {
             ok: boolean;
@@ -1641,6 +1795,10 @@ export interface components {
         CreateWorkspace: {
             name: string;
         };
+        CreatedAgent: components["schemas"]["ConnectionAgent"] & {
+            /** @description Shown once; only its hash is stored. Put it in the agent's configuration. */
+            token: string;
+        };
         CreatedScimToken: components["schemas"]["ScimToken"] & {
             /** @description Shown once; only its hash is stored. Give it to the identity provider. */
             secret: string;
@@ -1663,6 +1821,17 @@ export interface components {
             warehouse: string;
             role_name: string;
             tls: string;
+            /**
+             * Format: uuid
+             * @description Read through this on-premises agent (EN-1.4); host, database, user and
+             *     password then live only in the agent's configuration.
+             */
+            agent_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When the agent last reported this source's tables.
+             */
+            agent_tables_at?: string | null;
             /** Format: date-time */
             last_tested_at?: string | null;
             last_test_error?: string | null;
@@ -2026,6 +2195,10 @@ export interface components {
             personal_tenant_id: string;
             tenants: components["schemas"]["TenantWithRole"][];
         };
+        NewAgent: {
+            /** @description e.g. "Hospital data centre". */
+            name: string;
+        };
         NewScimToken: {
             /** @description e.g. "Entra ID provisioning". */
             name: string;
@@ -2335,10 +2508,24 @@ export interface components {
             /** @description Usable as the cursor of an incremental import (whole numbers, dates, timestamps). */
             cursor: boolean;
         };
+        SourceReport: {
+            /** @description The connection's name in the platform. */
+            name: string;
+            tables: components["schemas"]["SourceTable"][];
+        };
         SourceTable: {
             schema: string;
             name: string;
             columns: components["schemas"]["SourceColumn"][];
+        };
+        SourcesAccepted: {
+            /** @description Sources that match one of this agent's connections. */
+            matched: string[];
+            /** @description Sources with no connection of that name through this agent (ignored). */
+            unknown: string[];
+        };
+        SourcesReport: {
+            sources: components["schemas"]["SourceReport"][];
         };
         SsoMapping: {
             /** @default false */
@@ -2468,6 +2655,29 @@ export interface components {
             tags?: string[] | null;
             /** @description New SQL name: lowercase letters, digits and `_`, starting with a letter or `_`. */
             alias?: string | null;
+        };
+        TaskDone: {
+            /**
+             * Format: int32
+             * @description Parts uploaded (0 when there are no rows).
+             */
+            parts: number;
+            /**
+             * Format: int64
+             * @description Bytes of the whole Parquet file.
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description Rows exported.
+             */
+            rows: number;
+            /** @description Greatest cursor value exported (incremental imports). */
+            max_cursor?: string | null;
+        };
+        TaskFailed: {
+            /** @description Why, in plain words (shown on the import; no secrets). */
+            message: string;
         };
         Tenant: {
             /** Format: uuid */
@@ -4455,6 +4665,368 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_agents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionAgent"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAgent"];
+            };
+        };
+        responses: {
+            /** @description Created (audited `agent.create`); the token is shown only now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAgent"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Agent id */
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted; its token stops working at once (audited `agent.delete`) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Connections still go through it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    report_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcesReport"];
+            };
+        };
+        responses: {
+            /** @description Stored as each matching connection's tables */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesAccepted"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    claim_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The oldest waiting export, now this agent's */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskOut"];
+                };
+            };
+            /** @description Nothing to do */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_agent_part: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task id */
+                task_id: string;
+                /** @description Part number, from 1 */
+                part: number;
+            };
+            cookie?: never;
+        };
+        /** @description Up to 16 MiB of the Parquet file */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Stored (a part sent again replaces the earlier one) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    complete_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task id */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskDone"];
+            };
+        };
+        responses: {
+            /** @description The parts are assembled and ingested as the import's run */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fail_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task id */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskFailed"];
+            };
+        };
+        responses: {
+            /** @description Recorded on the import (audited `import.run` failure) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

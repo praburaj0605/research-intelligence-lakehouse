@@ -554,13 +554,18 @@ impl Db {
         .bind(column_names(v.schema))
         .execute(&mut *tx)
         .await?;
-        let ev = AuditEvent::success("dataset_table.replace", "dataset_table", v.table_id).with_metadata(
-            serde_json::json!({
+        let ev = AuditEvent::success("dataset_table.replace", "dataset_table", v.table_id)
+            .with_metadata(serde_json::json!({
                 "dataset_file_id": v.file_id, "version": row.version,
                 "snapshot_id": v.snapshot_id.to_string(), "rows": v.rows,
-            }),
-        );
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+            }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }

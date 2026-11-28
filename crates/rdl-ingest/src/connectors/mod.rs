@@ -7,19 +7,21 @@
 //! only SQL sent is built here from identifiers the source itself listed
 //! (quoted per dialect) — never from user input; rows and bytes are capped.
 
-pub mod job;
 pub mod files;
+pub mod job;
 pub mod safety;
 pub mod sink;
 
-mod postgres;
-mod snowflake;
 #[cfg(feature = "mysql")]
 mod mysql;
+#[cfg(feature = "oracle")]
+mod oracle;
+mod postgres;
+mod snowflake;
 #[cfg(feature = "sqlserver")]
 mod sqlserver;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sink::{Kind, Value};
 use std::net::SocketAddr;
 use std::path::Path;
@@ -83,11 +85,24 @@ pub struct Source {
     pub role_name: String,
     /// Reads Iceberg catalogs (EN-2.1); `None` where this build has none.
     pub catalogs: Option<Arc<dyn CatalogSource>>,
+    /// Read through an on-premises agent (EN-1.4, TD-064): the platform never
+    /// connects; tables are what the agent last reported.
+    pub agent: Option<AgentSource>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AgentSource {
+    pub agent_id: uuid::Uuid,
+    pub tables: Option<Vec<SourceTable>>,
 }
 
 impl Source {
     /// A stored connection with its opened password.
-    pub fn from_connection(c: &rdl_db::DataConnection, password: String, catalogs: Option<Arc<dyn CatalogSource>>) -> Self {
+    pub fn from_connection(
+        c: &rdl_db::DataConnection,
+        password: String,
+        catalogs: Option<Arc<dyn CatalogSource>>,
+    ) -> Self {
         Source {
             kind: c.kind.clone(),
             host: c.host.clone(),
@@ -101,6 +116,13 @@ impl Source {
             warehouse: c.warehouse.clone(),
             role_name: c.role_name.clone(),
             catalogs,
+            agent: c.agent_id.map(|agent_id| AgentSource {
+                agent_id,
+                tables: c
+                    .agent_tables
+                    .clone()
+                    .and_then(|v| serde_json::from_value(v).ok()),
+            }),
         }
     }
 }
@@ -111,8 +133,12 @@ type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + 
 /// EN-2.1, TD-052). Implemented in `rdl-lake`, which owns the Iceberg crates;
 /// tables are exported whole, under the same policy and limits as databases.
 pub trait CatalogSource: Send + Sync {
-    fn list_tables<'a>(&'a self, src: &'a Source, policy: &'a safety::Policy, timeout: Duration)
-    -> BoxFuture<'a, Result<Vec<SourceTable>, ConnectorError>>;
+    fn list_tables<'a>(
+        &'a self,
+        src: &'a Source,
+        policy: &'a safety::Policy,
+        timeout: Duration,
+    ) -> BoxFuture<'a, Result<Vec<SourceTable>, ConnectorError>>;
     fn export<'a>(
         &'a self,
         src: &'a Source,
@@ -147,7 +173,7 @@ pub struct Limits {
     pub timeout: Duration,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SourceColumn {
     pub name: String,
@@ -157,7 +183,7 @@ pub struct SourceColumn {
     pub cursor: bool,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SourceTable {
     pub schema: String,
@@ -189,18 +215,29 @@ pub(crate) struct Col {
 }
 
 pub(crate) fn is_cursor_kind(k: Kind) -> bool {
-    matches!(k, Kind::Int | Kind::Date | Kind::Timestamp | Kind::TimestampTz)
+    matches!(
+        k,
+        Kind::Int | Kind::Date | Kind::Timestamp | Kind::TimestampTz
+    )
 }
 
 /// Parse a stored cursor for a column of kind `k`.
 pub(crate) fn parse_cursor(k: Kind, s: &str) -> Result<Value, ConnectorError> {
-    let bad = || ConnectorError::Source(format!("the saved position {s:?} does not fit the cursor column"));
+    let bad = || {
+        ConnectorError::Source(format!(
+            "the saved position {s:?} does not fit the cursor column"
+        ))
+    };
     Ok(match k {
         Kind::Int => Value::Int(s.parse().map_err(|_| bad())?),
         Kind::Date => Value::Date(s.parse().map_err(|_| bad())?),
-        Kind::Timestamp => Value::Timestamp(chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f").map_err(|_| bad())?),
+        Kind::Timestamp => Value::Timestamp(
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f").map_err(|_| bad())?,
+        ),
         Kind::TimestampTz => Value::TimestampTz(
-            chrono::DateTime::parse_from_rfc3339(s).map_err(|_| bad())?.with_timezone(&chrono::Utc),
+            chrono::DateTime::parse_from_rfc3339(s)
+                .map_err(|_| bad())?
+                .with_timezone(&chrono::Utc),
         ),
         _ => return Err(bad()),
     })
@@ -255,7 +292,10 @@ pub(crate) fn quote(name: &str, open: char, close: char) -> String {
 }
 
 /// The table's columns, or NotFound; the cursor column (if any) must be one of them.
-pub(crate) fn pick<'a>(cols: &'a [Col], cursor: Option<&Cursor>) -> Result<Option<&'a Col>, ConnectorError> {
+pub(crate) fn pick<'a>(
+    cols: &'a [Col],
+    cursor: Option<&Cursor>,
+) -> Result<Option<&'a Col>, ConnectorError> {
     if cols.is_empty() {
         return Err(ConnectorError::NotFound(
             "The table was not found, or this connection's user cannot read it.".into(),
@@ -264,10 +304,9 @@ pub(crate) fn pick<'a>(cols: &'a [Col], cursor: Option<&Cursor>) -> Result<Optio
     match cursor {
         None => Ok(None),
         Some(c) => {
-            let col = cols
-                .iter()
-                .find(|x| x.name == c.column)
-                .ok_or_else(|| ConnectorError::NotFound(format!("The table has no column {}.", c.column)))?;
+            let col = cols.iter().find(|x| x.name == c.column).ok_or_else(|| {
+                ConnectorError::NotFound(format!("The table has no column {}.", c.column))
+            })?;
             if !is_cursor_kind(col.kind) {
                 return Err(ConnectorError::Unsupported(format!(
                     "{} cannot be the cursor of an incremental import: use a whole-number, date or timestamp column.",
@@ -287,28 +326,54 @@ pub(crate) struct Target {
     pub addr: SocketAddr,
 }
 
-pub(crate) async fn target(src: &Source, policy: &safety::Policy) -> Result<Target, ConnectorError> {
+pub(crate) async fn target(
+    src: &Source,
+    policy: &safety::Policy,
+) -> Result<Target, ConnectorError> {
     let addrs = policy
         .check(&src.host, src.port, src.tls == Tls::Disable)
         .await
         .map_err(ConnectorError::NotAllowed)?;
     let addr = addrs[0];
-    let host = if src.tls == Tls::VerifyFull { src.host.clone() } else { addr.ip().to_string() };
+    let host = if src.tls == Tls::VerifyFull {
+        src.host.clone()
+    } else {
+        addr.ip().to_string()
+    };
     Ok(Target { host, addr })
 }
 
 /// Tables (and views) the connection's user can read, with their columns.
-pub async fn list_tables(src: &Source, policy: &safety::Policy, timeout: Duration) -> Result<Vec<SourceTable>, ConnectorError> {
+pub async fn list_tables(
+    src: &Source,
+    policy: &safety::Policy,
+    timeout: Duration,
+) -> Result<Vec<SourceTable>, ConnectorError> {
+    if let Some(a) = &src.agent {
+        return a.tables.clone().ok_or_else(|| {
+            ConnectorError::Connect(
+                "The on-premises agent has not reported this source's tables yet. Check that it is running \
+                 and that its configuration has a source with this connection's name."
+                    .into(),
+            )
+        });
+    }
     if rdl_db::connections::FILE_KINDS.contains(&src.kind.as_str()) {
-        return tokio::time::timeout(timeout + Duration::from_secs(15), files::list_tables(src, policy))
-            .await
-            .map_err(|_| ConnectorError::Connect("The storage did not answer in time.".into()))?;
+        return tokio::time::timeout(
+            timeout + Duration::from_secs(15),
+            files::list_tables(src, policy),
+        )
+        .await
+        .map_err(|_| ConnectorError::Connect("The storage did not answer in time.".into()))?;
     }
     if src.kind == "iceberg_rest" {
         let c = catalogs(src)?;
-        return tokio::time::timeout(timeout + Duration::from_secs(15), c.list_tables(src, policy, timeout))
-            .await
-            .map_err(|_| ConnectorError::Connect("The catalog did not answer in time.".into()))?;
+        return tokio::time::timeout(
+            timeout + Duration::from_secs(15),
+            c.list_tables(src, policy, timeout),
+        )
+        .await
+        .map_err(|_| ConnectorError::Connect("The catalog did not answer in time.".into()))?;
     }
     let t = target(src, policy).await?;
     let work = async {
@@ -319,7 +384,11 @@ pub async fn list_tables(src: &Source, policy: &safety::Policy, timeout: Duratio
             "mysql" => mysql::list_tables(src, &t, timeout).await,
             #[cfg(feature = "sqlserver")]
             "sqlserver" => sqlserver::list_tables(src, &t, timeout).await,
-            other => Err(ConnectorError::Unsupported(format!("{other} connections are not available in this build."))),
+            #[cfg(feature = "oracle")]
+            "oracle" => oracle::list_tables(src, &t, timeout).await,
+            other => Err(ConnectorError::Unsupported(format!(
+                "{other} connections are not available in this build."
+            ))),
         }
     };
     tokio::time::timeout(timeout + Duration::from_secs(15), work)
@@ -337,22 +406,41 @@ pub async fn export(
     limits: Limits,
     out: &Path,
 ) -> Result<Exported, ConnectorError> {
+    if src.agent.is_some() {
+        return Err(ConnectorError::Unsupported(
+            "This source is read by its on-premises agent.".into(),
+        ));
+    }
     if rdl_db::connections::FILE_KINDS.contains(&src.kind.as_str()) {
         if cursor.is_some() {
-            return Err(ConnectorError::Unsupported("Files are imported whole; choose \"the whole table\".".into()));
+            return Err(ConnectorError::Unsupported(
+                "Files are imported whole; choose \"the whole table\".".into(),
+            ));
         }
-        return tokio::time::timeout(limits.timeout, files::export(src, policy, schema, table, limits, out))
-            .await
-            .map_err(|_| ConnectorError::Source("The import took longer than this deployment allows.".into()))?;
+        return tokio::time::timeout(
+            limits.timeout,
+            files::export(src, policy, schema, table, limits, out),
+        )
+        .await
+        .map_err(|_| {
+            ConnectorError::Source("The import took longer than this deployment allows.".into())
+        })?;
     }
     if src.kind == "iceberg_rest" {
         if cursor.is_some() {
-            return Err(ConnectorError::Unsupported("Iceberg tables are imported whole; choose \"the whole table\".".into()));
+            return Err(ConnectorError::Unsupported(
+                "Iceberg tables are imported whole; choose \"the whole table\".".into(),
+            ));
         }
         let c = catalogs(src)?;
-        return tokio::time::timeout(limits.timeout, c.export(src, policy, schema, table, limits, out))
-            .await
-            .map_err(|_| ConnectorError::Source("The import took longer than this deployment allows.".into()))?;
+        return tokio::time::timeout(
+            limits.timeout,
+            c.export(src, policy, schema, table, limits, out),
+        )
+        .await
+        .map_err(|_| {
+            ConnectorError::Source("The import took longer than this deployment allows.".into())
+        })?;
     }
     let t = target(src, policy).await?;
     match src.kind.as_str() {
@@ -362,14 +450,18 @@ pub async fn export(
         "mysql" => mysql::export(src, &t, schema, table, cursor, limits, out).await,
         #[cfg(feature = "sqlserver")]
         "sqlserver" => sqlserver::export(src, &t, schema, table, cursor, limits, out).await,
-        other => Err(ConnectorError::Unsupported(format!("{other} connections are not available in this build."))),
+        #[cfg(feature = "oracle")]
+        "oracle" => oracle::export(src, &t, schema, table, cursor, limits, out).await,
+        other => Err(ConnectorError::Unsupported(format!(
+            "{other} connections are not available in this build."
+        ))),
     }
 }
 
 fn catalogs(src: &Source) -> Result<&Arc<dyn CatalogSource>, ConnectorError> {
-    src.catalogs
-        .as_ref()
-        .ok_or_else(|| ConnectorError::Unsupported("Iceberg catalogs are not available in this build.".into()))
+    src.catalogs.as_ref().ok_or_else(|| {
+        ConnectorError::Unsupported("Iceberg catalogs are not available in this build.".into())
+    })
 }
 
 /// EN-2.5 reconciliation: the source's row count and non-null count per
@@ -383,7 +475,11 @@ pub async fn source_counts(
     cols: &[String],
     timeout: Duration,
 ) -> Result<Option<Vec<i64>>, ConnectorError> {
-    if src.kind == "iceberg_rest" || rdl_db::connections::FILE_KINDS.contains(&src.kind.as_str()) {
+    // Agents report tables, not counts (TD-064).
+    if src.agent.is_some()
+        || src.kind == "iceberg_rest"
+        || rdl_db::connections::FILE_KINDS.contains(&src.kind.as_str())
+    {
         return Ok(None);
     }
     let t = target(src, policy).await?;
@@ -395,20 +491,57 @@ pub async fn source_counts(
             "mysql" => mysql::counts(src, &t, schema, table, cols, timeout).await,
             #[cfg(feature = "sqlserver")]
             "sqlserver" => sqlserver::counts(src, &t, schema, table, cols).await,
-            other => Err(ConnectorError::Unsupported(format!("{other} connections are not available in this build."))),
+            #[cfg(feature = "oracle")]
+            "oracle" => oracle::counts(src, &t, schema, table, cols, timeout).await,
+            other => Err(ConnectorError::Unsupported(format!(
+                "{other} connections are not available in this build."
+            ))),
         }
     };
     tokio::time::timeout(timeout, work)
         .await
-        .map_err(|_| ConnectorError::Source("Counting took longer than this deployment allows.".into()))?
+        .map_err(|_| {
+            ConnectorError::Source("Counting took longer than this deployment allows.".into())
+        })?
         .map(Some)
 }
 
 /// EN-2.5 dry run: read the first rows of a table without importing it.
-pub async fn probe(src: &Source, policy: &safety::Policy, schema: &str, table: &str, timeout: Duration) -> Result<(), ConnectorError> {
+pub async fn probe(
+    src: &Source,
+    policy: &safety::Policy,
+    schema: &str,
+    table: &str,
+    timeout: Duration,
+) -> Result<(), ConnectorError> {
+    if src.agent.is_some() {
+        // The platform cannot read through an agent; check the reported list instead.
+        let tables = list_tables(src, policy, timeout).await?;
+        return if tables.iter().any(|t| t.schema == schema && t.name == table) {
+            Ok(())
+        } else {
+            Err(ConnectorError::NotFound(
+                "The agent has not reported this table.".into(),
+            ))
+        };
+    }
     let dir = tempfile::tempdir().map_err(|e| ConnectorError::Io(e.to_string()))?;
-    let limits = Limits { max_rows: 100, max_bytes: 16 << 20, timeout };
-    match export(src, policy, schema, table, None, limits, &dir.path().join("probe.parquet")).await {
+    let limits = Limits {
+        max_rows: 100,
+        max_bytes: 16 << 20,
+        timeout,
+    };
+    match export(
+        src,
+        policy,
+        schema,
+        table,
+        None,
+        limits,
+        &dir.path().join("probe.parquet"),
+    )
+    .await
+    {
         Ok(_) => Ok(()),
         // More rows than the probe reads: it is readable.
         Err(ConnectorError::TooLarge(m)) if m.contains("rows") => Ok(()),
@@ -417,14 +550,25 @@ pub async fn probe(src: &Source, policy: &safety::Policy, schema: &str, table: &
 }
 
 /// Group (schema, table, column, type) rows into tables, using `kind` to mark cursors.
-pub(crate) fn group(rows: Vec<(String, String, String, String)>, kind: impl Fn(&str) -> Kind) -> Vec<SourceTable> {
+pub(crate) fn group(
+    rows: Vec<(String, String, String, String)>,
+    kind: impl Fn(&str) -> Kind,
+) -> Vec<SourceTable> {
     let mut out: Vec<SourceTable> = Vec::new();
     for (schema, name, column, ty) in rows {
         let cursor = is_cursor_kind(kind(&ty));
-        let col = SourceColumn { name: column, source_type: ty, cursor };
+        let col = SourceColumn {
+            name: column,
+            source_type: ty,
+            cursor,
+        };
         match out.last_mut() {
             Some(t) if t.schema == schema && t.name == name => t.columns.push(col),
-            _ => out.push(SourceTable { schema, name, columns: vec![col] }),
+            _ => out.push(SourceTable {
+                schema,
+                name,
+                columns: vec![col],
+            }),
         }
     }
     out
@@ -437,7 +581,10 @@ mod tests {
     #[test]
     fn quoting_cannot_be_escaped() {
         assert_eq!(quote("students", '"', '"'), "\"students\"");
-        assert_eq!(quote("a\"; DROP TABLE x; --", '"', '"'), "\"a\"\"; DROP TABLE x; --\"");
+        assert_eq!(
+            quote("a\"; DROP TABLE x; --", '"', '"'),
+            "\"a\"\"; DROP TABLE x; --\""
+        );
         assert_eq!(quote("we`ird", '`', '`'), "`we``ird`");
         assert_eq!(quote("x]; DROP", '[', ']'), "[x]]; DROP]");
     }
@@ -466,20 +613,51 @@ mod tests {
     #[test]
     fn cursor_column_must_exist_and_be_ordered() {
         let cols = vec![
-            Col { name: "id".into(), source_type: "bigint".into(), kind: Kind::Int },
-            Col { name: "note".into(), source_type: "text".into(), kind: Kind::Text },
+            Col {
+                name: "id".into(),
+                source_type: "bigint".into(),
+                kind: Kind::Int,
+            },
+            Col {
+                name: "note".into(),
+                source_type: "text".into(),
+                kind: Kind::Text,
+            },
         ];
         assert!(pick(&cols, None).unwrap().is_none());
-        let c = |n: &str| Cursor { column: n.into(), after: None };
+        let c = |n: &str| Cursor {
+            column: n.into(),
+            after: None,
+        };
         assert_eq!(pick(&cols, Some(&c("id"))).unwrap().unwrap().name, "id");
-        assert!(matches!(pick(&cols, Some(&c("note"))), Err(ConnectorError::Unsupported(_))));
-        assert!(matches!(pick(&cols, Some(&c("nope"))), Err(ConnectorError::NotFound(_))));
+        assert!(matches!(
+            pick(&cols, Some(&c("note"))),
+            Err(ConnectorError::Unsupported(_))
+        ));
+        assert!(matches!(
+            pick(&cols, Some(&c("nope"))),
+            Err(ConnectorError::NotFound(_))
+        ));
         assert!(matches!(pick(&[], None), Err(ConnectorError::NotFound(_))));
     }
 
     #[test]
     fn source_debug_hides_the_password() {
-        let s = Source { kind: "postgres".into(), host: "h".into(), port: 1, database: "d".into(), username: "u".into(), password: "hunter2".into(), tls: Tls::Require, path: String::new(), oauth_scope: String::new(), warehouse: String::new(), role_name: String::new(), catalogs: None };
+        let s = Source {
+            kind: "postgres".into(),
+            host: "h".into(),
+            port: 1,
+            database: "d".into(),
+            username: "u".into(),
+            password: "hunter2".into(),
+            tls: Tls::Require,
+            path: String::new(),
+            oauth_scope: String::new(),
+            warehouse: String::new(),
+            role_name: String::new(),
+            catalogs: None,
+            agent: None,
+        };
         assert!(!format!("{s:?}").contains("hunter2"));
     }
 }

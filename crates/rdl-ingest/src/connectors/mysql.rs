@@ -1,7 +1,10 @@
 //! MySQL and MariaDB source (sqlx). Read-only session, UTC, statement timeout.
 
 use super::sink::{Column, Kind, Sink, Value};
-use super::{Col, ConnectorError, Cursor, Exported, Limits, MaxCursor, Source, SourceTable, Target, Tls, group, parse_cursor, pick, quote};
+use super::{
+    Col, ConnectorError, Cursor, Exported, Limits, MaxCursor, Source, SourceTable, Target, Tls,
+    group, parse_cursor, pick, quote,
+};
 use futures::TryStreamExt;
 use sqlx::mysql::{MySqlConnectOptions, MySqlSslMode};
 use sqlx::{AssertSqlSafe, Connection, Executor, MySqlConnection, Row};
@@ -40,7 +43,11 @@ fn select_expr(c: &Col) -> String {
     }
 }
 
-async fn connect(src: &Source, t: &Target, timeout: Duration) -> Result<MySqlConnection, ConnectorError> {
+async fn connect(
+    src: &Source,
+    t: &Target,
+    timeout: Duration,
+) -> Result<MySqlConnection, ConnectorError> {
     let opts = MySqlConnectOptions::new()
         .host(&t.host)
         .port(t.addr.port())
@@ -54,21 +61,39 @@ async fn connect(src: &Source, t: &Target, timeout: Duration) -> Result<MySqlCon
             Tls::Require => MySqlSslMode::Required,
             Tls::Disable => MySqlSslMode::Disabled,
         });
-    let mut conn = tokio::time::timeout(Duration::from_secs(15), MySqlConnection::connect_with(&opts))
-        .await
-        .map_err(|_| ConnectorError::Connect("The database did not answer in time.".into()))?
-        .map_err(|e| ConnectorError::Connect(format!("Could not connect: {e}")))?;
+    let mut conn = tokio::time::timeout(
+        Duration::from_secs(15),
+        MySqlConnection::connect_with(&opts),
+    )
+    .await
+    .map_err(|_| ConnectorError::Connect("The database did not answer in time.".into()))?
+    .map_err(|e| ConnectorError::Connect(format!("Could not connect: {e}")))?;
     conn.execute("SET SESSION TRANSACTION READ ONLY")
         .await
-        .map_err(|e| ConnectorError::Connect(format!("Could not set up a read-only session: {e}")))?;
+        .map_err(|e| {
+            ConnectorError::Connect(format!("Could not set up a read-only session: {e}"))
+        })?;
     // MySQL and MariaDB name the statement timeout differently; set whichever exists.
     let ms = timeout.as_millis().min(u32::MAX as u128);
-    let _ = conn.execute(AssertSqlSafe(format!("SET SESSION max_execution_time = {ms}"))).await;
-    let _ = conn.execute(AssertSqlSafe(format!("SET SESSION max_statement_time = {}", ms / 1000))).await;
+    let _ = conn
+        .execute(AssertSqlSafe(format!(
+            "SET SESSION max_execution_time = {ms}"
+        )))
+        .await;
+    let _ = conn
+        .execute(AssertSqlSafe(format!(
+            "SET SESSION max_statement_time = {}",
+            ms / 1000
+        )))
+        .await;
     Ok(conn)
 }
 
-pub(super) async fn list_tables(src: &Source, t: &Target, timeout: Duration) -> Result<Vec<SourceTable>, ConnectorError> {
+pub(super) async fn list_tables(
+    src: &Source,
+    t: &Target,
+    timeout: Duration,
+) -> Result<Vec<SourceTable>, ConnectorError> {
     let mut conn = connect(src, t, timeout).await?;
     let rows: Vec<(String, String, String, String)> = sqlx::query_as(
         "SELECT CAST(table_schema AS CHAR), CAST(table_name AS CHAR), CAST(column_name AS CHAR),
@@ -85,7 +110,10 @@ pub(super) async fn list_tables(src: &Source, t: &Target, timeout: Duration) -> 
     let mut tables = group(rows, kind);
     for tb in &mut tables {
         for c in &mut tb.columns {
-            c.source_type = c.source_type.split_once('|').map_or(c.source_type.clone(), |(_, full)| full.to_string());
+            c.source_type = c
+                .source_type
+                .split_once('|')
+                .map_or(c.source_type.clone(), |(_, full)| full.to_string());
         }
     }
     Ok(tables)
@@ -125,12 +153,20 @@ pub(super) async fn export(
             let q = quote(&c.name, '`', '`');
             format!("SELECT {list} FROM {from} WHERE {q} > ? ORDER BY {q}")
         }
-        (None, Some(c)) => format!("SELECT {list} FROM {from} ORDER BY {}", quote(&c.name, '`', '`')),
+        (None, Some(c)) => format!(
+            "SELECT {list} FROM {from} ORDER BY {}",
+            quote(&c.name, '`', '`')
+        ),
         (None, None) => format!("SELECT {list} FROM {from}"),
     };
     let mut sink = Sink::create(
         out,
-        cols.iter().map(|c| Column { name: c.name.clone(), kind: c.kind }).collect(),
+        cols.iter()
+            .map(|c| Column {
+                name: c.name.clone(),
+                kind: c.kind,
+            })
+            .collect(),
         limits.max_rows,
         limits.max_bytes,
     )?;
@@ -155,13 +191,29 @@ pub(super) async fn export(
         {
             let mut vals = Vec::with_capacity(cols.len());
             for (i, c) in cols.iter().enumerate() {
-                let get = |e: sqlx::Error| ConnectorError::Source(format!("column {}: {e}", c.name));
+                let get =
+                    |e: sqlx::Error| ConnectorError::Source(format!("column {}: {e}", c.name));
                 vals.push(match c.kind {
-                    Kind::Int => r.try_get::<Option<i64>, _>(i).map_err(get)?.map_or(Value::Null, Value::Int),
-                    Kind::Float => r.try_get::<Option<f64>, _>(i).map_err(get)?.map_or(Value::Null, Value::Float),
-                    Kind::Bool => r.try_get::<Option<bool>, _>(i).map_err(get)?.map_or(Value::Null, Value::Bool),
-                    Kind::Text => r.try_get::<Option<String>, _>(i).map_err(get)?.map_or(Value::Null, Value::Text),
-                    Kind::Date => r.try_get::<Option<chrono::NaiveDate>, _>(i).map_err(get)?.map_or(Value::Null, Value::Date),
+                    Kind::Int => r
+                        .try_get::<Option<i64>, _>(i)
+                        .map_err(get)?
+                        .map_or(Value::Null, Value::Int),
+                    Kind::Float => r
+                        .try_get::<Option<f64>, _>(i)
+                        .map_err(get)?
+                        .map_or(Value::Null, Value::Float),
+                    Kind::Bool => r
+                        .try_get::<Option<bool>, _>(i)
+                        .map_err(get)?
+                        .map_or(Value::Null, Value::Bool),
+                    Kind::Text => r
+                        .try_get::<Option<String>, _>(i)
+                        .map_err(get)?
+                        .map_or(Value::Null, Value::Text),
+                    Kind::Date => r
+                        .try_get::<Option<chrono::NaiveDate>, _>(i)
+                        .map_err(get)?
+                        .map_or(Value::Null, Value::Date),
                     Kind::Timestamp => r
                         .try_get::<Option<chrono::NaiveDateTime>, _>(i)
                         .map_err(get)?
@@ -170,7 +222,10 @@ pub(super) async fn export(
                         .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>(i)
                         .map_err(get)?
                         .map_or(Value::Null, Value::TimestampTz),
-                    Kind::Bytes => r.try_get::<Option<Vec<u8>>, _>(i).map_err(get)?.map_or(Value::Null, Value::Bytes),
+                    Kind::Bytes => r
+                        .try_get::<Option<Vec<u8>>, _>(i)
+                        .map_err(get)?
+                        .map_or(Value::Null, Value::Bytes),
                 });
             }
             if let Some(i) = cursor_idx {
@@ -181,22 +236,44 @@ pub(super) async fn export(
     }
     let _ = conn.close().await;
     let rows = sink.finish()?;
-    Ok(Exported { rows, max_cursor: max.into_string() })
+    Ok(Exported {
+        rows,
+        max_cursor: max.into_string(),
+    })
 }
 
 /// EN-2.5: `COUNT(*)` and `COUNT(column)` for each column, in one query.
-pub(super) async fn counts(src: &Source, t: &Target, schema: &str, table: &str, cols: &[String], timeout: Duration) -> Result<Vec<i64>, ConnectorError> {
+pub(super) async fn counts(
+    src: &Source,
+    t: &Target,
+    schema: &str,
+    table: &str,
+    cols: &[String],
+    timeout: Duration,
+) -> Result<Vec<i64>, ConnectorError> {
     let mut conn = connect(src, t, timeout).await?;
     let list = std::iter::once("COUNT(*)".to_string())
-        .chain(cols.iter().map(|c| format!("COUNT({})", quote(c, '`', '`'))))
+        .chain(
+            cols.iter()
+                .map(|c| format!("COUNT({})", quote(c, '`', '`'))),
+        )
         .collect::<Vec<_>>()
         .join(", ");
-    let sql = format!("SELECT {list} FROM {}.{}", quote(schema, '`', '`'), quote(table, '`', '`'));
+    let sql = format!(
+        "SELECT {list} FROM {}.{}",
+        quote(schema, '`', '`'),
+        quote(table, '`', '`')
+    );
     let row = sqlx::query(AssertSqlSafe(sql))
         .fetch_one(&mut conn)
         .await
         .map_err(|e| ConnectorError::Source(format!("Could not count rows: {e}")))?;
-    (0..=cols.len()).map(|i| row.try_get::<i64, _>(i).map_err(|e| ConnectorError::Source(e.to_string()))).collect()
+    (0..=cols.len())
+        .map(|i| {
+            row.try_get::<i64, _>(i)
+                .map_err(|e| ConnectorError::Source(e.to_string()))
+        })
+        .collect()
 }
 
 #[cfg(test)]

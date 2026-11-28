@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/rdl-core", "crates/rdl-db", "crates/rdl-jobs", "crates/rdl-storage", "crates/rdl-ingest", "crates/rdl-lake", "crates/rdl-ai",
-    "crates/rdl-stats", "crates/rdl-reports", "crates/rdl-api"]
+    "crates/rdl-stats", "crates/rdl-reports", "crates/rdl-api", "crates/rdl-agent"]
 
 [workspace.package]
 version = "0.1.0"

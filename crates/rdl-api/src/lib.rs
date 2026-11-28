@@ -1,9 +1,11 @@
 //! Research Intelligence Lakehouse API (modular monolith entry point).
 
 pub mod activity;
+pub mod agents;
 pub mod ai;
 pub mod auth;
 pub mod config;
+pub mod connectors;
 pub mod design;
 pub mod error;
 pub mod project_members;
@@ -11,10 +13,9 @@ pub mod query;
 pub mod ratelimit;
 pub mod reports;
 mod routes;
+pub mod scim;
 pub mod settings;
 pub mod stats;
-pub mod connectors;
-pub mod scim;
 pub mod suggestions;
 pub mod tenant_members;
 pub mod uploads;
@@ -107,12 +108,17 @@ pub fn app(state: AppState) -> Router {
         .merge(tenant_members::router())
         .merge(connectors::router())
         .merge(scim::router())
+        .merge(agents::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,
     ));
+    let agent_large = agents::large_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
+        agents::LARGE_BODY_BYTES,
+    ));
     let limiter = state.rate_limiter.clone();
     api.merge(parts)
+        .merge(agent_large)
         .with_state(state)
         .layer(axum::middleware::from_fn_with_state(
             limiter,

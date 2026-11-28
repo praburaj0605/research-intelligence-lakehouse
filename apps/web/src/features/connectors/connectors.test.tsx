@@ -119,8 +119,49 @@ describe("Snowflake (EN-2.3)", () => {
   });
 });
 
+describe("On-premises agents (EN-1.4)", () => {
+  it("creates an agent, shows its token once, and connects Oracle through it without credentials", async () => {
+    const api = fakeApi();
+    open(api, "/settings");
+    // Oracle needs an agent: until there is one, the connection cannot be added.
+    const form = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(form).getByLabelText("Source type"), "oracle");
+    expect(within(form).getByText(/read through an on-premises agent/)).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Add connection" })).toBeDisabled();
+
+    const agentForm = screen.getByRole("form", { name: "New agent" });
+    await userEvent.type(within(agentForm).getByLabelText("Agent name"), "Data centre");
+    await userEvent.click(within(agentForm).getByRole("button", { name: "Create agent" }));
+    expect(await screen.findByText("rdl_agent_TOKEN-shown-once")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "On-premises agents" })).getByText(/last called in never/)).toBeInTheDocument();
+
+    // With an agent, Oracle goes through it; host, login and password are not asked for.
+    await userEvent.selectOptions(within(form).getByLabelText("Source type"), "postgres");
+    await userEvent.selectOptions(within(form).getByLabelText("Source type"), "oracle");
+    expect(within(form).getByLabelText("Where the database is")).toHaveDisplayValue("Inside our network, through Data centre");
+    expect(within(form).queryByLabelText("Host")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText("Password")).not.toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText("Name"), "Clinical DW");
+    expect(within(form).getByText(/in a source named exactly like this connection: “Clinical DW”/)).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Add connection" }));
+    await waitFor(() => expect(api.connections[0]).toMatchObject({ kind: "oracle", agent_id: api.agents[0]?.id, host: "", username: "", password: "" }));
+    expect(await screen.findByText(/Through Data centre · tables reported not yet/)).toBeInTheDocument();
+
+    // A database the platform can reach can still be added directly.
+    const next = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(next).getByLabelText("Source type"), "postgres");
+    expect(within(next).getByLabelText("Where the database is")).toHaveDisplayValue("Reachable from this platform");
+    expect(within(next).getByLabelText("Host")).toBeInTheDocument();
+
+    // The agent cannot be deleted while a connection goes through it.
+    await userEvent.click(screen.getByRole("button", { name: "Delete Data centre" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm: delete Data centre" }));
+    expect(await screen.findByText(/1 connection\(s\) go through this agent/)).toBeInTheDocument();
+  });
+});
+
 describe("Migration assistant (EN-2.5)", () => {
-  const conn = { id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres" as const, host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", warehouse: "", role_name: "", tls: "verify_full" as const, password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" };
+  const conn = { id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres" as const, host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", warehouse: "", role_name: "", tls: "verify_full" as const, password: "x", agent_id: null, agent_tables_at: null, last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" };
 
   it("checks several tables first, then imports them", async () => {
     const api = fakeApi();
@@ -186,7 +227,7 @@ describe("File connections (EN-2.2)", () => {
 describe("Importing a table into a project", () => {
   it("imports a table, schedules it, re-imports and stops after confirming", async () => {
     const api = fakeApi();
-    api.connections.push({ id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres", host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", warehouse: "", role_name: "", tls: "verify_full", password: "x", last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" });
+    api.connections.push({ id: "00000000-0000-4000-8000-000000002000", name: "Registry", kind: "postgres", host: "db.uni.example", port: 5432, database_name: "reg", username: "r", path: "", oauth_scope: "", warehouse: "", role_name: "", tls: "verify_full", password: "x", agent_id: null, agent_tables_at: null, last_tested_at: null, last_test_error: null, created_at: "", updated_at: "" });
     const p = await api.createProject(T1, W1, { title: "Cohort" });
     open(api, `/projects/${p.id}`);
     const form = await screen.findByRole("form", { name: "Import a table" });

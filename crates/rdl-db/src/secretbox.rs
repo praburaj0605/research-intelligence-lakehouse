@@ -24,7 +24,9 @@ impl SecretBox {
             .decode(key.trim())
             .map_err(|_| "the connector secret key is not base64".to_string())?;
         if bytes.len() != 32 {
-            return Err("the connector secret key must be 32 bytes (base64 of 32 random bytes)".into());
+            return Err(
+                "the connector secret key must be 32 bytes (base64 of 32 random bytes)".into(),
+            );
         }
         let key: [u8; 32] = bytes.try_into().map_err(|_| "key length".to_string())?;
         Ok(Self(Aes256Gcm::new(&Key::<Aes256Gcm>::from(key))))
@@ -44,18 +46,32 @@ impl SecretBox {
         let aad = Self::aad(tenant, connection);
         let ct = self
             .0
-            .encrypt(&Nonce::from(nonce), Payload { msg: secret.as_bytes(), aad: &aad })
+            .encrypt(
+                &Nonce::from(nonce),
+                Payload {
+                    msg: secret.as_bytes(),
+                    aad: &aad,
+                },
+            )
             .expect("AES-GCM encryption cannot fail for small inputs");
         (ct, nonce.to_vec())
     }
 
-    pub fn open(&self, tenant: Uuid, connection: Uuid, ct: &[u8], nonce: &[u8]) -> Result<String, String> {
+    pub fn open(
+        &self,
+        tenant: Uuid,
+        connection: Uuid,
+        ct: &[u8],
+        nonce: &[u8],
+    ) -> Result<String, String> {
         let nonce: [u8; 12] = nonce.try_into().map_err(|_| "bad nonce".to_string())?;
         let aad = Self::aad(tenant, connection);
         let pt = self
             .0
             .decrypt(&Nonce::from(nonce), Payload { msg: ct, aad: &aad })
-            .map_err(|_| "the stored password could not be decrypted (wrong key or tampered row)".to_string())?;
+            .map_err(|_| {
+                "the stored password could not be decrypted (wrong key or tampered row)".to_string()
+            })?;
         String::from_utf8(pt).map_err(|_| "the stored password is not text".into())
     }
 }
@@ -72,7 +88,8 @@ mod tests {
     use super::*;
 
     fn key() -> SecretBox {
-        SecretBox::from_base64(&base64::engine::general_purpose::STANDARD.encode([7u8; 32])).unwrap()
+        SecretBox::from_base64(&base64::engine::general_purpose::STANDARD.encode([7u8; 32]))
+            .unwrap()
     }
 
     #[test]
@@ -82,12 +99,17 @@ mod tests {
         let (ct, n) = b.seal(t, c, "s3cret!");
         assert_eq!(b.open(t, c, &ct, &n).unwrap(), "s3cret!");
         assert!(!String::from_utf8_lossy(&ct).contains("s3cret"));
-        assert!(b.open(t, other, &ct, &n).is_err(), "bound to the connection");
+        assert!(
+            b.open(t, other, &ct, &n).is_err(),
+            "bound to the connection"
+        );
         assert!(b.open(other, c, &ct, &n).is_err(), "bound to the tenant");
         let mut bad = ct.clone();
         bad[0] ^= 1;
         assert!(b.open(t, c, &bad, &n).is_err(), "tamper detected");
-        let wrong = SecretBox::from_base64(&base64::engine::general_purpose::STANDARD.encode([8u8; 32])).unwrap();
+        let wrong =
+            SecretBox::from_base64(&base64::engine::general_purpose::STANDARD.encode([8u8; 32]))
+                .unwrap();
         assert!(wrong.open(t, c, &ct, &n).is_err(), "wrong key");
         let (ct2, n2) = b.seal(t, c, "s3cret!");
         assert_ne!((ct, n), (ct2, n2), "fresh nonce every time");

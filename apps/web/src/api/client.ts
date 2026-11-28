@@ -15,6 +15,8 @@ import {
   PlanResult,
   ScimToken,
   CreatedScimToken,
+  ConnectionAgent,
+  CreatedAgent,
   Reconciliation,
   ProviderTest,
   AiRun,
@@ -108,6 +110,9 @@ export interface ApiClient {
   listScimTokens(tenantId: string): Promise<ScimToken[]>;
   createScimToken(tenantId: string, name: string): Promise<CreatedScimToken>;
   deleteScimToken(tenantId: string, id: string): Promise<void>;
+  listAgents(tenantId: string): Promise<ConnectionAgent[]>;
+  createAgent(tenantId: string, name: string): Promise<CreatedAgent>;
+  deleteAgent(tenantId: string, id: string): Promise<void>;
   listImports(tenantId: string, projectId: string): Promise<DataImport[]>;
   createImport(tenantId: string, projectId: string, i: NewImport): Promise<DataImport>;
   runImport(tenantId: string, importId: string): Promise<void>;
@@ -331,6 +336,11 @@ export function createApiClient(
     planImports: (t, p, plan) => request(z.array(PlanResult), `/v1/tenants/${t}/projects/${p}/imports/plan`, { method: "POST", body: JSON.stringify(plan) }),
     reconcileImport: (t, id) => request(Reconciliation, `/v1/tenants/${t}/imports/${id}/reconcile`),
     listScimTokens: (t) => request(z.array(ScimToken), `/v1/tenants/${t}/scim/tokens`),
+    listAgents: (t) => request(z.array(ConnectionAgent), `/v1/tenants/${t}/agents`),
+    createAgent: (t, name) => request(CreatedAgent, `/v1/tenants/${t}/agents`, { method: "POST", body: JSON.stringify({ name }) }),
+    deleteAgent: async (t, id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/agents/${id}`, { method: "DELETE" });
+    },
     createScimToken: (t, name) => request(CreatedScimToken, `/v1/tenants/${t}/scim/tokens`, { method: "POST", body: JSON.stringify({ name }) }),
     deleteScimToken: async (t, id) => {
       await request(z.unknown(), `/v1/tenants/${t}/scim/tokens/${id}`, { method: "DELETE" });

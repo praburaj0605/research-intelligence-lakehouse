@@ -1,5 +1,16 @@
 # Test Results
 
+## Session 6, 2026-11-28: on-premises agent (TD-064)
+| Check | How | Result |
+|---|---|---|
+| End to end | real API on a socket, real agent, PostgreSQL source the platform itself may not reach: tables reported, incremental import, next run from the agent's cursor, lineage names the agent | pass |
+| Failures | source error reported on the import ("On-premises agent: …"); queued task expires after a day and fails its import | pass |
+| Rules | admins only; token shown once, never listed; password refused on an agent connection; Oracle only through an agent; agent not deleted while used; wrong token and user token refused | pass |
+| Agent | https only (except localhost), path prefix kept, inline password refused, password variable or file required, unknown kind refused | pass |
+| Oracle | type mapping, select expressions, connect strings per TLS mode (no Oracle server here, KI-045) | pass |
+| Web | Oracle blocked until an agent exists; token shown once; agent connection asks only name and type; delete refused while used | pass |
+| Faults caught | cursor not passed to the agent; failure not recorded; password accepted; expiry window; credential fields shown; Oracle submit not blocked | each fails its test |
+
 ## Session 6, 2026-11-28: Snowflake (TD-063)
 | Check | How | Result |
 |---|---|---|

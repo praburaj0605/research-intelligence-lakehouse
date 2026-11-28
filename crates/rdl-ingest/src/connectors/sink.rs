@@ -4,8 +4,8 @@
 
 use super::ConnectorError;
 use arrow::array::{
-    ArrayRef, BinaryBuilder, BooleanBuilder, Date32Builder, Float64Builder, Int64Builder, StringBuilder,
-    TimestampMicrosecondBuilder,
+    ArrayRef, BinaryBuilder, BooleanBuilder, Date32Builder, Float64Builder, Int64Builder,
+    StringBuilder, TimestampMicrosecondBuilder,
 };
 use arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
 use arrow::record_batch::RecordBatch;
@@ -76,13 +76,16 @@ impl Builder {
             Kind::Text => Self::Text(StringBuilder::new()),
             Kind::Date => Self::Date(Date32Builder::new()),
             Kind::Timestamp => Self::Ts(TimestampMicrosecondBuilder::new()),
-            Kind::TimestampTz => Self::TsTz(TimestampMicrosecondBuilder::new().with_timezone("+00:00")),
+            Kind::TimestampTz => {
+                Self::TsTz(TimestampMicrosecondBuilder::new().with_timezone("+00:00"))
+            }
             Kind::Bytes => Self::Bytes(BinaryBuilder::new()),
         }
     }
 
     fn push(&mut self, v: Value, col: &str) -> Result<(), ConnectorError> {
-        let mismatch = |v: &Value| ConnectorError::Source(format!("column {col}: unexpected value {v:?}"));
+        let mismatch =
+            |v: &Value| ConnectorError::Source(format!("column {col}: unexpected value {v:?}"));
         match (self, v) {
             (Self::Bool(b), Value::Null) => b.append_null(),
             (Self::Int(b), Value::Null) => b.append_null(),
@@ -154,21 +157,42 @@ pub struct Sink {
 }
 
 impl Sink {
-    pub fn create(path: &Path, columns: Vec<Column>, max_rows: u64, max_bytes: u64) -> Result<Self, ConnectorError> {
+    pub fn create(
+        path: &Path,
+        columns: Vec<Column>,
+        max_rows: u64,
+        max_bytes: u64,
+    ) -> Result<Self, ConnectorError> {
         if columns.is_empty() {
             return Err(ConnectorError::Source("the table has no columns".into()));
         }
         let schema: SchemaRef = Arc::new(Schema::new(
-            columns.iter().map(|c| Field::new(&c.name, data_type(c.kind), true)).collect::<Vec<_>>(),
+            columns
+                .iter()
+                .map(|c| Field::new(&c.name, data_type(c.kind), true))
+                .collect::<Vec<_>>(),
         ));
         let props = WriterProperties::builder()
             .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).map_err(io)?))
             .set_created_by(format!("rdl-connectors {}", env!("CARGO_PKG_VERSION")))
             .build();
-        let writer = ArrowWriter::try_new(BufWriter::new(File::create(path).map_err(io)?), schema.clone(), Some(props))
-            .map_err(io)?;
+        let writer = ArrowWriter::try_new(
+            BufWriter::new(File::create(path).map_err(io)?),
+            schema.clone(),
+            Some(props),
+        )
+        .map_err(io)?;
         let builders = columns.iter().map(|c| Builder::new(c.kind)).collect();
-        Ok(Self { columns, schema, builders, writer, pending: 0, rows: 0, max_rows, max_bytes })
+        Ok(Self {
+            columns,
+            schema,
+            builders,
+            writer,
+            pending: 0,
+            rows: 0,
+            max_rows,
+            max_bytes,
+        })
     }
 
     pub fn columns(&self) -> &[Column] {
@@ -234,19 +258,41 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("t.parquet");
         let cols = vec![
-            Column { name: "id".into(), kind: Kind::Int },
-            Column { name: "score".into(), kind: Kind::Float },
-            Column { name: "name".into(), kind: Kind::Text },
-            Column { name: "born".into(), kind: Kind::Date },
-            Column { name: "seen".into(), kind: Kind::TimestampTz },
-            Column { name: "ok".into(), kind: Kind::Bool },
+            Column {
+                name: "id".into(),
+                kind: Kind::Int,
+            },
+            Column {
+                name: "score".into(),
+                kind: Kind::Float,
+            },
+            Column {
+                name: "name".into(),
+                kind: Kind::Text,
+            },
+            Column {
+                name: "born".into(),
+                kind: Kind::Date,
+            },
+            Column {
+                name: "seen".into(),
+                kind: Kind::TimestampTz,
+            },
+            Column {
+                name: "ok".into(),
+                kind: Kind::Bool,
+            },
         ];
         let mut s = Sink::create(&path, cols, 20_000, 1 << 30).unwrap();
         let day = NaiveDate::from_ymd_opt(2001, 2, 3).unwrap();
         for i in 0..10_000 {
             s.push_row(vec![
                 Value::Int(i),
-                if i % 7 == 0 { Value::Null } else { Value::Int(i * 2) },
+                if i % 7 == 0 {
+                    Value::Null
+                } else {
+                    Value::Int(i * 2)
+                },
                 Value::Text(format!("n{i}")),
                 Value::Date(day),
                 Value::TimestampTz(day.and_hms_opt(4, 5, 6).unwrap().and_utc()),
@@ -258,20 +304,52 @@ mod tests {
         let r = ParquetRecordBatchReaderBuilder::try_new(File::open(&path).unwrap()).unwrap();
         let schema = r.schema().clone();
         assert_eq!(schema.field(0).data_type(), &DataType::Int64);
-        assert_eq!(schema.field(4).data_type(), &DataType::Timestamp(TimeUnit::Microsecond, Some("+00:00".into())));
+        assert_eq!(
+            schema.field(4).data_type(),
+            &DataType::Timestamp(TimeUnit::Microsecond, Some("+00:00".into()))
+        );
         let batches: Vec<_> = r.build().unwrap().map(Result::unwrap).collect();
-        assert_eq!(batches.iter().map(RecordBatch::num_rows).sum::<usize>(), 10_000);
-        let score = batches[0].column(1).as_primitive::<arrow::datatypes::Float64Type>();
+        assert_eq!(
+            batches.iter().map(RecordBatch::num_rows).sum::<usize>(),
+            10_000
+        );
+        let score = batches[0]
+            .column(1)
+            .as_primitive::<arrow::datatypes::Float64Type>();
         assert!(score.is_null(0));
         assert_eq!(score.value(1), 2.0);
 
-        let mut s = Sink::create(&dir.path().join("u.parquet"), vec![Column { name: "x".into(), kind: Kind::Int }], 3, 1 << 30).unwrap();
+        let mut s = Sink::create(
+            &dir.path().join("u.parquet"),
+            vec![Column {
+                name: "x".into(),
+                kind: Kind::Int,
+            }],
+            3,
+            1 << 30,
+        )
+        .unwrap();
         for i in 0..3 {
             s.push_row(vec![Value::Int(i)]).unwrap();
         }
-        assert!(matches!(s.push_row(vec![Value::Int(9)]), Err(ConnectorError::TooLarge(_))));
+        assert!(matches!(
+            s.push_row(vec![Value::Int(9)]),
+            Err(ConnectorError::TooLarge(_))
+        ));
 
-        let mut s = Sink::create(&dir.path().join("v.parquet"), vec![Column { name: "x".into(), kind: Kind::Int }], 10, 1 << 30).unwrap();
-        assert!(matches!(s.push_row(vec![Value::Text("a".into())]), Err(ConnectorError::Source(_))));
+        let mut s = Sink::create(
+            &dir.path().join("v.parquet"),
+            vec![Column {
+                name: "x".into(),
+                kind: Kind::Int,
+            }],
+            10,
+            1 << 30,
+        )
+        .unwrap();
+        assert!(matches!(
+            s.push_row(vec![Value::Text("a".into())]),
+            Err(ConnectorError::Source(_))
+        ));
     }
 }

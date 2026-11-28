@@ -269,9 +269,15 @@ async fn an_external_rest_catalog_table_is_copied_in() {
     let lake = lake(&e).await;
     let (s, project, file) = (scope(), ProjectId::new(), Uuid::now_v7());
     let dir = tempfile::tempdir().unwrap();
-    lake.write_file_table(&s, project, file, Uuid::now_v7(), &bronze(dir.path(), "external"))
-        .await
-        .unwrap();
+    lake.write_file_table(
+        &s,
+        project,
+        file,
+        Uuid::now_v7(),
+        &bronze(dir.path(), "external"),
+    )
+    .await
+    .unwrap();
 
     let url = reqwest::Url::parse(&e.uri).unwrap();
     let src = Source {
@@ -281,35 +287,67 @@ async fn an_external_rest_catalog_table_is_copied_in() {
         database: e.warehouse.clone(),
         username: String::new(),
         password: "unused-in-ci".into(),
-        tls: if url.scheme() == "http" { Tls::Disable } else { Tls::VerifyFull },
+        tls: if url.scheme() == "http" {
+            Tls::Disable
+        } else {
+            Tls::VerifyFull
+        },
         path: url.path().trim_end_matches('/').into(),
         oauth_scope: String::new(),
         warehouse: String::new(),
         role_name: String::new(),
         catalogs: None,
+        agent: None,
     };
-    let ci = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
+    let ci = [
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+    ];
     let policy = Policy {
         allowed_networks: ci.iter().map(|n| Network::parse(n).unwrap()).collect(),
         allow_plaintext: true,
         ..Policy::default()
     };
     let ns = namespace_for(s.tenant_id, project).inner().join(".");
-    let tables = rdl_lake::external::IcebergRest.list_tables(&src, &policy, std::time::Duration::from_secs(30)).await.unwrap();
-    assert!(tables.iter().any(|t| t.schema == ns && t.name == table_name_for(file)), "listed: {tables:?}");
+    let tables = rdl_lake::external::IcebergRest
+        .list_tables(&src, &policy, std::time::Duration::from_secs(30))
+        .await
+        .unwrap();
+    assert!(
+        tables
+            .iter()
+            .any(|t| t.schema == ns && t.name == table_name_for(file)),
+        "listed: {tables:?}"
+    );
 
     let out = dir.path().join("copy.parquet");
-    let limits = Limits { max_rows: 100, max_bytes: 1 << 20, timeout: std::time::Duration::from_secs(60) };
-    let got = rdl_lake::external::IcebergRest.export(&src, &policy, &ns, &table_name_for(file), limits, &out).await.unwrap();
+    let limits = Limits {
+        max_rows: 100,
+        max_bytes: 1 << 20,
+        timeout: std::time::Duration::from_secs(60),
+    };
+    let got = rdl_lake::external::IcebergRest
+        .export(&src, &policy, &ns, &table_name_for(file), limits, &out)
+        .await
+        .unwrap();
     assert_eq!(got.rows, 3);
-    let rows: usize = parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(std::fs::File::open(&out).unwrap())
-        .unwrap()
-        .build()
-        .unwrap()
-        .map(|b| b.unwrap().num_rows())
-        .sum();
+    let rows: usize = parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(
+        std::fs::File::open(&out).unwrap(),
+    )
+    .unwrap()
+    .build()
+    .unwrap()
+    .map(|b| b.unwrap().num_rows())
+    .sum();
     assert_eq!(rows, 3);
 
     // The same catalog, but the policy allows no private networks: refused.
-    assert!(rdl_lake::external::IcebergRest.list_tables(&src, &Policy::default(), std::time::Duration::from_secs(10)).await.is_err());
+    assert!(
+        rdl_lake::external::IcebergRest
+            .list_tables(&src, &Policy::default(), std::time::Duration::from_secs(10))
+            .await
+            .is_err()
+    );
 }

@@ -32,12 +32,27 @@ const PATCH: &str = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/v1/tenants/{tenant_id}/scim/tokens", get(list_tokens).post(create_token))
-        .route("/v1/tenants/{tenant_id}/scim/tokens/{token_id}", delete(delete_token))
-        .route("/scim/v2/ServiceProviderConfig", get(service_provider_config))
+        .route(
+            "/v1/tenants/{tenant_id}/scim/tokens",
+            get(list_tokens).post(create_token),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/scim/tokens/{token_id}",
+            delete(delete_token),
+        )
+        .route(
+            "/scim/v2/ServiceProviderConfig",
+            get(service_provider_config),
+        )
         .route("/scim/v2/ResourceTypes", get(resource_types))
         .route("/scim/v2/Users", get(list_users).post(create_user))
-        .route("/scim/v2/Users/{id}", get(get_user).put(replace_user).patch(patch_user).delete(delete_user))
+        .route(
+            "/scim/v2/Users/{id}",
+            get(get_user)
+                .put(replace_user)
+                .patch(patch_user)
+                .delete(delete_user),
+        )
 }
 
 // ---- Tokens (admins, normal API) ----
@@ -59,7 +74,11 @@ pub struct CreatedScimToken {
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/scim/tokens", tag = "tenants",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, body = Vec<ScimToken>), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
-pub async fn list_tokens(State(s): State<AppState>, u: AuthUser, Path(tenant_id): Path<Uuid>) -> ApiResult<Json<Vec<ScimToken>>> {
+pub async fn list_tokens(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<ScimToken>>> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     Ok(Json(s.db.list_scim_tokens(&scope).await?))
 }
@@ -77,15 +96,25 @@ pub async fn create_token(
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     use base64::Engine as _;
     let raw: [u8; 32] = rdl_db::secretbox::random_bytes();
-    let secret = format!("rdl_scim_{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw));
+    let secret = format!(
+        "rdl_scim_{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
+    );
     let token = s.db.create_scim_token(&scope, &b.name, &secret).await?;
-    Ok((StatusCode::CREATED, Json(CreatedScimToken { token, secret })))
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedScimToken { token, secret }),
+    ))
 }
 
 #[utoipa::path(delete, path = "/v1/tenants/{tenant_id}/scim/tokens/{token_id}", tag = "tenants",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("token_id" = Uuid, Path, description = "Token id")),
     responses((status = 204, description = "Revoked at once (audited `scim_token.delete`)"), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
-pub async fn delete_token(State(s): State<AppState>, u: AuthUser, Path((tenant_id, id)): Path<(Uuid, Uuid)>) -> ApiResult<StatusCode> {
+pub async fn delete_token(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     s.db.delete_scim_token(&scope, id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -98,7 +127,8 @@ struct ScimError(StatusCode, Option<&'static str>, String);
 
 impl IntoResponse for ScimError {
     fn into_response(self) -> Response {
-        let mut body = json!({ "schemas": [ERROR], "status": self.0.as_u16().to_string(), "detail": self.2 });
+        let mut body =
+            json!({ "schemas": [ERROR], "status": self.0.as_u16().to_string(), "detail": self.2 });
         if let Some(t) = self.1 {
             body["scimType"] = json!(t);
         }
@@ -109,12 +139,18 @@ impl IntoResponse for ScimError {
 impl From<DbError> for ScimError {
     fn from(e: DbError) -> Self {
         match e {
-            DbError::NotFound => ScimError(StatusCode::NOT_FOUND, None, "Resource not found.".into()),
+            DbError::NotFound => {
+                ScimError(StatusCode::NOT_FOUND, None, "Resource not found.".into())
+            }
             DbError::Conflict(m) => ScimError(StatusCode::CONFLICT, Some("uniqueness"), m),
             DbError::Invalid(m) => ScimError(StatusCode::BAD_REQUEST, Some("invalidValue"), m),
             other => {
                 tracing::error!(error = %other, "scim request failed");
-                ScimError(StatusCode::INTERNAL_SERVER_ERROR, None, "Internal error.".into())
+                ScimError(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    None,
+                    "Internal error.".into(),
+                )
             }
         }
     }
@@ -123,11 +159,20 @@ impl From<DbError> for ScimError {
 type ScimResult<T> = Result<T, ScimError>;
 
 fn scim(status: StatusCode, body: Value) -> Response {
-    (status, [(header::CONTENT_TYPE, "application/scim+json")], body.to_string()).into_response()
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/scim+json")],
+        body.to_string(),
+    )
+        .into_response()
 }
 
 fn unauthorized() -> ScimError {
-    ScimError(StatusCode::UNAUTHORIZED, None, "A valid provisioning token is required.".into())
+    ScimError(
+        StatusCode::UNAUTHORIZED,
+        None,
+        "A valid provisioning token is required.".into(),
+    )
 }
 
 /// The organisation a token belongs to, acting as its creator while they are still an admin.
@@ -138,8 +183,14 @@ async fn scim_scope(s: &AppState, headers: &HeaderMap) -> ScimResult<TenantScope
         .and_then(|v| v.strip_prefix("Bearer "))
         .filter(|t| t.starts_with("rdl_scim_") && t.len() < 200)
         .ok_or_else(unauthorized)?;
-    let (tenant, _token_id, creator) = s.db.scim_token_owner(token).await?.ok_or_else(unauthorized)?;
-    let scope = s.db.resolve_scope(UserId(creator), TenantId(tenant)).await?.ok_or_else(unauthorized)?;
+    let (tenant, _token_id, creator) =
+        s.db.scim_token_owner(token)
+            .await?
+            .ok_or_else(unauthorized)?;
+    let scope =
+        s.db.resolve_scope(UserId(creator), TenantId(tenant))
+            .await?
+            .ok_or_else(unauthorized)?;
     rdl_core::authorize(scope.role, Action::TenantManageMembers).map_err(|_| unauthorized())?;
     Ok(scope)
 }
@@ -168,47 +219,83 @@ fn user_json(u: &ScimUser) -> Value {
 }
 
 fn parse_body(body: &Bytes) -> ScimResult<Value> {
-    serde_json::from_slice(body).map_err(|_| ScimError(StatusCode::BAD_REQUEST, Some("invalidSyntax"), "The body is not JSON.".into()))
+    serde_json::from_slice(body).map_err(|_| {
+        ScimError(
+            StatusCode::BAD_REQUEST,
+            Some("invalidSyntax"),
+            "The body is not JSON.".into(),
+        )
+    })
 }
 
 /// `true`, `false`, or Entra's `"True"` / `"False"`.
 fn as_bool(v: &Value) -> Option<bool> {
-    v.as_bool().or_else(|| v.as_str().and_then(|s| s.to_ascii_lowercase().parse().ok()))
+    v.as_bool()
+        .or_else(|| v.as_str().and_then(|s| s.to_ascii_lowercase().parse().ok()))
 }
 
 /// The user fields of a SCIM User body.
 fn input(v: &Value) -> ScimResult<(String, Option<String>, Option<String>, bool)> {
     let user_name = v["userName"]
         .as_str()
-        .or_else(|| v["emails"].as_array().and_then(|e| e.first()).and_then(|e| e["value"].as_str()))
-        .ok_or_else(|| ScimError(StatusCode::BAD_REQUEST, Some("invalidValue"), "userName is required.".into()))?;
+        .or_else(|| {
+            v["emails"]
+                .as_array()
+                .and_then(|e| e.first())
+                .and_then(|e| e["value"].as_str())
+        })
+        .ok_or_else(|| {
+            ScimError(
+                StatusCode::BAD_REQUEST,
+                Some("invalidValue"),
+                "userName is required.".into(),
+            )
+        })?;
     let display = v["displayName"].as_str().map(String::from).or_else(|| {
         let n = &v["name"];
-        let parts: Vec<&str> = [n["givenName"].as_str(), n["familyName"].as_str()].into_iter().flatten().collect();
+        let parts: Vec<&str> = [n["givenName"].as_str(), n["familyName"].as_str()]
+            .into_iter()
+            .flatten()
+            .collect();
         (!parts.is_empty()).then(|| parts.join(" "))
     });
-    let active = if v["active"].is_null() { true } else { as_bool(&v["active"]).unwrap_or(true) };
-    Ok((user_name.to_string(), v["externalId"].as_str().map(String::from), display, active))
+    let active = if v["active"].is_null() {
+        true
+    } else {
+        as_bool(&v["active"]).unwrap_or(true)
+    };
+    Ok((
+        user_name.to_string(),
+        v["externalId"].as_str().map(String::from),
+        display,
+        active,
+    ))
 }
 
 async fn service_provider_config() -> Response {
-    scim(StatusCode::OK, json!({
-        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
-        "patch": { "supported": true },
-        "bulk": { "supported": false, "maxOperations": 0, "maxPayloadSize": 0 },
-        "filter": { "supported": true, "maxResults": 200 },
-        "changePassword": { "supported": false },
-        "sort": { "supported": false },
-        "etag": { "supported": false },
-        "authenticationSchemes": [{ "type": "oauthbearertoken", "name": "Bearer token", "description": "A provisioning token from Workspace settings." }],
-    }))
+    scim(
+        StatusCode::OK,
+        json!({
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
+            "patch": { "supported": true },
+            "bulk": { "supported": false, "maxOperations": 0, "maxPayloadSize": 0 },
+            "filter": { "supported": true, "maxResults": 200 },
+            "changePassword": { "supported": false },
+            "sort": { "supported": false },
+            "etag": { "supported": false },
+            "authenticationSchemes": [{ "type": "oauthbearertoken", "name": "Bearer token", "description": "A provisioning token from Workspace settings." }],
+        }),
+    )
 }
 
 async fn resource_types() -> Response {
-    scim(StatusCode::OK, json!({
-        "schemas": [LIST], "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
-        "Resources": [{ "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"], "id": "User", "name": "User", "endpoint": "/Users", "schema": USER }],
-    }))
+    scim(
+        StatusCode::OK,
+        json!({
+            "schemas": [LIST], "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
+            "Resources": [{ "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"], "id": "User", "name": "User", "endpoint": "/Users", "schema": USER }],
+        }),
+    )
 }
 
 #[derive(Deserialize)]
@@ -221,75 +308,158 @@ pub struct ListQuery {
 
 /// `userName eq "a@b"` (attribute name case-insensitive). Other filters are refused.
 fn user_name_filter(f: &str) -> ScimResult<String> {
-    let bad = || ScimError(StatusCode::BAD_REQUEST, Some("invalidFilter"), "Only filters like userName eq \"name@example.org\" are supported.".into());
+    let bad = || {
+        ScimError(
+            StatusCode::BAD_REQUEST,
+            Some("invalidFilter"),
+            "Only filters like userName eq \"name@example.org\" are supported.".into(),
+        )
+    };
     let mut it = f.trim().splitn(3, ' ');
-    let (attr, op, value) = (it.next().ok_or_else(bad)?, it.next().ok_or_else(bad)?, it.next().ok_or_else(bad)?);
+    let (attr, op, value) = (
+        it.next().ok_or_else(bad)?,
+        it.next().ok_or_else(bad)?,
+        it.next().ok_or_else(bad)?,
+    );
     if !attr.eq_ignore_ascii_case("userName") || !op.eq_ignore_ascii_case("eq") {
         return Err(bad());
     }
-    let v = value.trim().strip_prefix('"').and_then(|v| v.strip_suffix('"')).ok_or_else(bad)?;
+    let v = value
+        .trim()
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .ok_or_else(bad)?;
     Ok(v.replace("\\\"", "\""))
 }
 
-async fn list_users(State(s): State<AppState>, headers: HeaderMap, Query(q): Query<ListQuery>) -> ScimResult<Response> {
+async fn list_users(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ListQuery>,
+) -> ScimResult<Response> {
     let scope = scim_scope(&s, &headers).await?;
     let name = q.filter.as_deref().map(user_name_filter).transpose()?;
     let start = q.start_index.unwrap_or(1).max(1);
     let count = q.count.unwrap_or(100).clamp(0, 200);
-    let (total, users) = s.db.list_scim_users(&scope, name.as_deref(), start - 1, count).await?;
-    Ok(scim(StatusCode::OK, json!({
-        "schemas": [LIST], "totalResults": total, "startIndex": start, "itemsPerPage": users.len(),
-        "Resources": users.iter().map(user_json).collect::<Vec<_>>(),
-    })))
+    let (total, users) =
+        s.db.list_scim_users(&scope, name.as_deref(), start - 1, count)
+            .await?;
+    Ok(scim(
+        StatusCode::OK,
+        json!({
+            "schemas": [LIST], "totalResults": total, "startIndex": start, "itemsPerPage": users.len(),
+            "Resources": users.iter().map(user_json).collect::<Vec<_>>(),
+        }),
+    ))
 }
 
-async fn create_user(State(s): State<AppState>, headers: HeaderMap, body: Bytes) -> ScimResult<Response> {
+async fn create_user(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ScimResult<Response> {
     let scope = scim_scope(&s, &headers).await?;
     let (user_name, external_id, display, active) = input(&parse_body(&body)?)?;
-    let u = s
-        .db
-        .put_scim_user(&scope, None, &ScimUserInput { user_name: &user_name, external_id: external_id.as_deref(), display_name: display.as_deref(), active })
+    let u =
+        s.db.put_scim_user(
+            &scope,
+            None,
+            &ScimUserInput {
+                user_name: &user_name,
+                external_id: external_id.as_deref(),
+                display_name: display.as_deref(),
+                active,
+            },
+        )
         .await?;
     Ok(scim(StatusCode::CREATED, user_json(&u)))
 }
 
-async fn get_user(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>) -> ScimResult<Response> {
+async fn get_user(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> ScimResult<Response> {
     let scope = scim_scope(&s, &headers).await?;
-    Ok(scim(StatusCode::OK, user_json(&s.db.get_scim_user(&scope, id).await?)))
+    Ok(scim(
+        StatusCode::OK,
+        user_json(&s.db.get_scim_user(&scope, id).await?),
+    ))
 }
 
-async fn replace_user(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>, body: Bytes) -> ScimResult<Response> {
+async fn replace_user(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    body: Bytes,
+) -> ScimResult<Response> {
     let scope = scim_scope(&s, &headers).await?;
     let (user_name, external_id, display, active) = input(&parse_body(&body)?)?;
-    let u = s
-        .db
-        .put_scim_user(&scope, Some(id), &ScimUserInput { user_name: &user_name, external_id: external_id.as_deref(), display_name: display.as_deref(), active })
+    let u =
+        s.db.put_scim_user(
+            &scope,
+            Some(id),
+            &ScimUserInput {
+                user_name: &user_name,
+                external_id: external_id.as_deref(),
+                display_name: display.as_deref(),
+                active,
+            },
+        )
         .await?;
     Ok(scim(StatusCode::OK, user_json(&u)))
 }
 
 /// PatchOp with `replace`/`add` of `active`, `userName`, `displayName`,
 /// `externalId`, either by `path` or as a value object (Entra sends both forms).
-async fn patch_user(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>, body: Bytes) -> ScimResult<Response> {
+async fn patch_user(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    body: Bytes,
+) -> ScimResult<Response> {
     let scope = scim_scope(&s, &headers).await?;
     let v = parse_body(&body)?;
-    if !v["schemas"].as_array().is_some_and(|a| a.iter().any(|x| x == PATCH)) {
-        return Err(ScimError(StatusCode::BAD_REQUEST, Some("invalidSyntax"), "A PatchOp body is required.".into()));
+    if !v["schemas"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|x| x == PATCH))
+    {
+        return Err(ScimError(
+            StatusCode::BAD_REQUEST,
+            Some("invalidSyntax"),
+            "A PatchOp body is required.".into(),
+        ));
     }
     let cur = s.db.get_scim_user(&scope, id).await?;
-    let (mut user_name, mut external_id, mut display, mut active) = (cur.user_name, cur.external_id, cur.display_name, cur.active);
+    let (mut user_name, mut external_id, mut display, mut active) =
+        (cur.user_name, cur.external_id, cur.display_name, cur.active);
     for op in v["Operations"].as_array().into_iter().flatten() {
         let kind = op["op"].as_str().unwrap_or("").to_ascii_lowercase();
         if kind != "replace" && kind != "add" {
-            return Err(ScimError(StatusCode::BAD_REQUEST, Some("invalidSyntax"), format!("Unsupported operation {kind}.")));
+            return Err(ScimError(
+                StatusCode::BAD_REQUEST,
+                Some("invalidSyntax"),
+                format!("Unsupported operation {kind}."),
+            ));
         }
         let changes: Vec<(String, Value)> = match op["path"].as_str() {
             Some(p) => vec![(p.to_string(), op["value"].clone())],
-            None => op["value"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default(),
+            None => op["value"]
+                .as_object()
+                .map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                .unwrap_or_default(),
         };
         for (path, value) in changes {
             match path.to_ascii_lowercase().as_str() {
-                "active" => active = as_bool(&value).ok_or_else(|| ScimError(StatusCode::BAD_REQUEST, Some("invalidValue"), "active must be true or false.".into()))?,
+                "active" => {
+                    active = as_bool(&value).ok_or_else(|| {
+                        ScimError(
+                            StatusCode::BAD_REQUEST,
+                            Some("invalidValue"),
+                            "active must be true or false.".into(),
+                        )
+                    })?
+                }
                 "username" => user_name = value.as_str().unwrap_or(&user_name).to_string(),
                 "displayname" => display = value.as_str().map(String::from),
                 "externalid" => external_id = value.as_str().map(String::from),
@@ -298,14 +468,26 @@ async fn patch_user(State(s): State<AppState>, headers: HeaderMap, Path(id): Pat
             }
         }
     }
-    let u = s
-        .db
-        .put_scim_user(&scope, Some(id), &ScimUserInput { user_name: &user_name, external_id: external_id.as_deref(), display_name: display.as_deref(), active })
+    let u =
+        s.db.put_scim_user(
+            &scope,
+            Some(id),
+            &ScimUserInput {
+                user_name: &user_name,
+                external_id: external_id.as_deref(),
+                display_name: display.as_deref(),
+                active,
+            },
+        )
         .await?;
     Ok(scim(StatusCode::OK, user_json(&u)))
 }
 
-async fn delete_user(State(s): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>) -> ScimResult<StatusCode> {
+async fn delete_user(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> ScimResult<StatusCode> {
     let scope = scim_scope(&s, &headers).await?;
     s.db.delete_scim_user(&scope, id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -317,11 +499,34 @@ mod tests {
 
     #[test]
     fn filters() {
-        assert_eq!(user_name_filter("userName eq \"ana@uni.edu\"").ok().as_deref(), Some("ana@uni.edu"));
-        assert_eq!(user_name_filter("USERNAME EQ \"a b@x.org\"").ok().as_deref(), Some("a b@x.org"));
-        for bad in ["userName co \"a\"", "emails eq \"a\"", "userName eq a", "userName", ""] {
+        assert_eq!(
+            user_name_filter("userName eq \"ana@uni.edu\"")
+                .ok()
+                .as_deref(),
+            Some("ana@uni.edu")
+        );
+        assert_eq!(
+            user_name_filter("USERNAME EQ \"a b@x.org\"")
+                .ok()
+                .as_deref(),
+            Some("a b@x.org")
+        );
+        for bad in [
+            "userName co \"a\"",
+            "emails eq \"a\"",
+            "userName eq a",
+            "userName",
+            "",
+        ] {
             assert!(user_name_filter(bad).is_err(), "{bad}");
         }
-        assert_eq!((as_bool(&json!("False")), as_bool(&json!(true)), as_bool(&json!("x"))), (Some(false), Some(true), None));
+        assert_eq!(
+            (
+                as_bool(&json!("False")),
+                as_bool(&json!(true)),
+                as_bool(&json!("x"))
+            ),
+            (Some(false), Some(true), None)
+        );
     }
 }

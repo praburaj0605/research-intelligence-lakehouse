@@ -1,0 +1,31 @@
+[package]
+name = "rdl-agent"
+description = "On-premises connector agent (EN-1.4): reads databases inside an institution's network and sends exports out to the platform."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rdl-agent"
+path = "src/main.rs"
+
+[dependencies]
+# The same connectors the platform uses (read-only sessions, typed Parquet, limits).
+rdl-ingest = { path = "../rdl-ingest" }
+anyhow.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3.27.0"
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[features]
+default = []
+# Oracle Database; needs Oracle Instant Client on the agent's host at run time.
+oracle = ["rdl-ingest/oracle"]
+
+[lints]
+workspace = true

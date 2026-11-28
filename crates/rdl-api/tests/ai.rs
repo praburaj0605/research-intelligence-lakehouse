@@ -300,11 +300,32 @@ async fn ask_plan_approve_answer_through_the_api() {
         StatusCode::NOT_FOUND
     );
     // EN-4.4: usage per provider and model, for admins.
-    let (st, usage) = call(&s, "GET", &format!("/v1/tenants/{tid}/ai/usage?days=7"), Some(&tok), None).await;
+    let (st, usage) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/ai/usage?days=7"),
+        Some(&tok),
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK, "{usage}");
-    let total = |k: &str| usage.as_array().unwrap().iter().map(|r| r[k].as_i64().unwrap()).sum::<i64>();
+    let total = |k: &str| {
+        usage
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r[k].as_i64().unwrap())
+            .sum::<i64>()
+    };
     assert!(total("runs") >= 1 && total("calls") >= 2, "{usage}");
-    assert!(usage.as_array().unwrap().iter().any(|r| r["model"].is_string()), "model calls carry the model: {usage}");
+    assert!(
+        usage
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["model"].is_string()),
+        "model calls carry the model: {usage}"
+    );
 
     // Without a provider the API says so.
     let no_ai = AppState::new(
@@ -343,43 +364,128 @@ async fn admins_test_a_provider() {
     let mut settings = (*s.settings).clone();
     settings.ai_providers.insert(
         "inhouse".into(),
-        rdl_ai::AiSettings::OpenaiCompatible { base_url: url, model: "llama".into(), api_key: Some("never-shown".into()), timeout_secs: 5 },
+        rdl_ai::AiSettings::OpenaiCompatible {
+            base_url: url,
+            model: "llama".into(),
+            api_key: Some("never-shown".into()),
+            timeout_secs: 5,
+        },
     );
     settings.ai_providers.insert(
         "down".into(),
-        rdl_ai::AiSettings::OpenaiCompatible { base_url: "http://127.0.0.1:9".into(), model: "x".into(), api_key: None, timeout_secs: 2 },
+        rdl_ai::AiSettings::OpenaiCompatible {
+            base_url: "http://127.0.0.1:9".into(),
+            model: "x".into(),
+            api_key: None,
+            timeout_secs: 2,
+        },
     );
     let s = AppState::new(t.db.clone(), settings).unwrap();
     let (tok, tid, _) = project(&s, "ai-test").await;
     let test = format!("/v1/tenants/{tid}/ai/providers/test");
 
-    let (st, r) = call(&s, "POST", &test, Some(&tok), Some(json!({"provider": "inhouse"}))).await;
+    let (st, r) = call(
+        &s,
+        "POST",
+        &test,
+        Some(&tok),
+        Some(json!({"provider": "inhouse"})),
+    )
+    .await;
     assert_eq!(st, StatusCode::OK, "{r}");
-    assert_eq!((r["ok"].as_bool(), r["label"].as_str(), r["model"].as_str()), (Some(true), Some("openai-compatible:llama"), Some("llama-served")));
+    assert_eq!(
+        (r["ok"].as_bool(), r["label"].as_str(), r["model"].as_str()),
+        (
+            Some(true),
+            Some("openai-compatible:llama"),
+            Some("llama-served")
+        )
+    );
     assert!(!r.to_string().contains("never-shown"));
 
-    let (_, r) = call(&s, "POST", &test, Some(&tok), Some(json!({"provider": "down"}))).await;
+    let (_, r) = call(
+        &s,
+        "POST",
+        &test,
+        Some(&tok),
+        Some(json!({"provider": "down"})),
+    )
+    .await;
     assert_eq!(r["ok"], false);
     assert!(r["error"].as_str().unwrap().contains("AI provider"), "{r}");
     let (_, r) = call(&s, "POST", &test, Some(&tok), Some(json!({}))).await;
-    assert_eq!((r["ok"].as_bool(), r["error"].as_str()), (Some(false), Some("the AI provider is not configured")));
-    assert_eq!(call(&s, "POST", &test, Some(&tok), Some(json!({"provider": "nowhere"}))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        (r["ok"].as_bool(), r["error"].as_str()),
+        (Some(false), Some("the AI provider is not configured"))
+    );
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &test,
+            Some(&tok),
+            Some(json!({"provider": "nowhere"}))
+        )
+        .await
+        .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 
     // Only admins: a researcher in an organisation is refused.
-    let (_, org) = call(&s, "POST", "/v1/tenants", Some(&tok), Some(json!({"name": "Uni"}))).await;
+    let (_, org) = call(
+        &s,
+        "POST",
+        "/v1/tenants",
+        Some(&tok),
+        Some(json!({"name": "Uni"})),
+    )
+    .await;
     let oid = org["id"].as_str().unwrap();
     let member = token("ai-member");
     call(&s, "GET", "/v1/me", Some(&member), None).await;
-    call(&s, "POST", &format!("/v1/tenants/{oid}/members"), Some(&tok), Some(json!({"email": "ai-member@example.org", "role": "researcher"}))).await;
+    call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{oid}/members"),
+        Some(&tok),
+        Some(json!({"email": "ai-member@example.org", "role": "researcher"})),
+    )
+    .await;
     let (_, me) = call(&s, "GET", "/v1/me", Some(&member), None).await;
     assert!(me.to_string().contains(oid), "the researcher joined: {me}");
-    assert_eq!(call(&s, "POST", &format!("/v1/tenants/{oid}/ai/providers/test"), Some(&member), Some(json!({}))).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(call(&s, "GET", &format!("/v1/tenants/{oid}/ai/usage"), Some(&member), None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{oid}/ai/providers/test"),
+            Some(&member),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{oid}/ai/usage"),
+            Some(&member),
+            None
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
 
     // Each test is audited.
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE action = 'ai.provider_test'")
-        .fetch_one(t.admin.pool())
-        .await
-        .unwrap();
-    assert_eq!(n, 3, "three tests ran; the unknown provider was refused before calling anything");
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE action = 'ai.provider_test'")
+            .fetch_one(t.admin.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        n, 3,
+        "three tests ran; the unknown provider was refused before calling anything"
+    );
 }

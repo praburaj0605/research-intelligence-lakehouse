@@ -24,7 +24,11 @@ impl Branding {
         let default_theme = match self.default_theme.as_deref().map(str::trim) {
             None | Some("") => None,
             Some(t) if THEMES.contains(&t) => Some(t.to_string()),
-            Some(_) => return Err("default_theme must be ledger, console, atlas, blueprint or monolith".into()),
+            Some(_) => {
+                return Err(
+                    "default_theme must be ledger, console, atlas, blueprint or monolith".into(),
+                );
+            }
         };
         let brand_color = match &self.brand_color {
             None => None,
@@ -39,21 +43,28 @@ impl Branding {
                 Some(c)
             }
         };
-        Ok(Branding { brand_color, default_theme })
+        Ok(Branding {
+            brand_color,
+            default_theme,
+        })
     }
 }
 
 impl Db {
     pub async fn branding(&self, scope: &TenantScope) -> DbResult<Branding> {
         let mut tx = self.tenant_tx(scope).await?;
-        let row: Option<(Option<String>, Option<String>)> =
-            sqlx::query_as("SELECT brand_color, default_theme FROM tenant_branding WHERE tenant_id = $1")
-                .bind(scope.tenant_id.as_uuid())
-                .fetch_optional(&mut *tx)
-                .await?;
+        let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT brand_color, default_theme FROM tenant_branding WHERE tenant_id = $1",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .fetch_optional(&mut *tx)
+        .await?;
         tx.commit().await?;
         let (brand_color, default_theme) = row.unwrap_or_default();
-        Ok(Branding { brand_color, default_theme })
+        Ok(Branding {
+            brand_color,
+            default_theme,
+        })
     }
 
     /// Set or clear the brand (caller authorized as workspace admin). Audited.

@@ -1,4 +1,6 @@
 //! PostgreSQL source (sqlx). Read-only session with a statement timeout.
+//! Amazon Redshift speaks the same protocol (EN-2.4, TD-065): the same reader,
+//! with a read-only transaction and its own types written as text.
 
 use super::sink::{Column, Kind, Sink, Value};
 use super::{
@@ -25,8 +27,16 @@ fn kind(data_type: &str) -> Kind {
     }
 }
 
-fn select_expr(c: &Col) -> String {
+fn select_expr(c: &Col, redshift: bool) -> String {
     let q = quote(&c.name, '"', '"');
+    if redshift && c.kind == Kind::Text {
+        match c.source_type.as_str() {
+            "super" => return format!("JSON_SERIALIZE({q})"),
+            "geometry" | "geography" => return format!("ST_AsEWKT({q})"),
+            "varbyte" | "binary varying" => return format!("TO_HEX({q})"),
+            _ => {}
+        }
+    }
     match c.kind {
         Kind::Int => format!("{q}::int8"),
         Kind::Float => format!("{q}::float8"),
@@ -58,11 +68,17 @@ async fn connect(
         .map_err(|_| ConnectorError::Connect("The database did not answer in time.".into()))?
         .map_err(|e| ConnectorError::Connect(format!("Could not connect: {e}")))?;
     let ms = timeout.as_millis().min(i32::MAX as u128);
-    conn.execute(AssertSqlSafe(format!(
-        "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY; SET statement_timeout = {ms}"
-    )))
-    .await
-    .map_err(|e| ConnectorError::Connect(format!("Could not set up a read-only session: {e}")))?;
+    let setup = if src.kind == "redshift" {
+        // Redshift: one read-only transaction for the session's queries.
+        format!("BEGIN READ ONLY; SET statement_timeout TO {ms}")
+    } else {
+        format!(
+            "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY; SET statement_timeout = {ms}"
+        )
+    };
+    conn.execute(AssertSqlSafe(setup)).await.map_err(|e| {
+        ConnectorError::Connect(format!("Could not set up a read-only session: {e}"))
+    })?;
     Ok(conn)
 }
 
@@ -75,7 +91,8 @@ pub(super) async fn list_tables(
     let rows: Vec<(String, String, String, String)> = sqlx::query_as(concat!(
         "SELECT table_schema::text, table_name::text, column_name::text, data_type::text
            FROM information_schema.columns
-          WHERE table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE 'pg\\_toast%'",
+          WHERE table_schema NOT IN ('pg_catalog', 'information_schema', 'pg_internal', 'pg_automv', 'catalog_history')
+            AND table_schema NOT LIKE 'pg\\_toast%'",
         " ORDER BY 1, 2, ordinal_position LIMIT 50000"
     ))
     .fetch_all(&mut conn)
@@ -112,7 +129,11 @@ pub(super) async fn export(
     })
     .collect();
     let cursor_col = pick(&cols, cursor)?;
-    let list = cols.iter().map(select_expr).collect::<Vec<_>>().join(", ");
+    let list = cols
+        .iter()
+        .map(|c| select_expr(c, src.kind == "redshift"))
+        .collect::<Vec<_>>()
+        .join(", ");
     let from = format!("{}.{}", quote(schema, '"', '"'), quote(table, '"', '"'));
     let after = match (cursor_col, cursor.and_then(|c| c.after.as_deref())) {
         (Some(c), Some(a)) => Some((c, parse_cursor(c.kind, a)?)),
@@ -243,4 +264,33 @@ pub(super) async fn counts(
                 .map_err(|e| ConnectorError::Source(e.to_string()))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redshift_types_are_written_as_text() {
+        let col = |name: &str, ty: &str| Col {
+            name: name.into(),
+            source_type: ty.into(),
+            kind: kind(ty),
+        };
+        assert_eq!(
+            select_expr(&col("doc", "super"), true),
+            "JSON_SERIALIZE(\"doc\")"
+        );
+        assert_eq!(
+            select_expr(&col("site", "geometry"), true),
+            "ST_AsEWKT(\"site\")"
+        );
+        assert_eq!(select_expr(&col("raw", "varbyte"), true), "TO_HEX(\"raw\")");
+        assert_eq!(
+            select_expr(&col("doc", "super"), false),
+            "\"doc\"::text",
+            "PostgreSQL is unchanged"
+        );
+        assert_eq!(select_expr(&col("n", "integer"), true), "\"n\"::int8");
+    }
 }

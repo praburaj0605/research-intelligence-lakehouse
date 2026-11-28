@@ -47,7 +47,10 @@ pub fn router() -> Router<AppState> {
 pub fn large_router() -> Router<AppState> {
     Router::new()
         .route("/agent/v1/sources", put(report_sources))
-        .route("/agent/v1/tasks/{task_id}/parts/{part}", put(put_agent_part))
+        .route(
+            "/agent/v1/tasks/{task_id}/parts/{part}",
+            put(put_agent_part),
+        )
         .layer(axum::extract::DefaultBodyLimit::disable())
 }
 

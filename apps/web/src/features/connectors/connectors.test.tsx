@@ -119,6 +119,35 @@ describe("Snowflake (EN-2.3)", () => {
   });
 });
 
+describe("Databricks and BigQuery (EN-2.4)", () => {
+  it("asks Databricks for a SQL warehouse and BigQuery only for a project and key", async () => {
+    const api = fakeApi();
+    open(api, "/settings");
+    const form = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(form).getByLabelText("Source type"), "databricks");
+    expect(within(form).queryByLabelText("Role")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText("Encryption")).not.toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText("Name"), "Lakehouse");
+    await userEvent.type(within(form).getByLabelText("Workspace host"), "adb-1.azuredatabricks.net");
+    await userEvent.type(within(form).getByLabelText("Catalog"), "main");
+    await userEvent.type(within(form).getByLabelText("SQL warehouse ID"), "abc123");
+    await userEvent.type(within(form).getByLabelText("Access token or client secret"), "dapi-1");
+    await userEvent.click(within(form).getByRole("button", { name: "Add connection" }));
+    await waitFor(() => expect(api.connections[0]).toMatchObject({ kind: "databricks", port: 443, warehouse: "abc123", role_name: "", username: "" }));
+    expect(await screen.findByText("adb-1.azuredatabricks.net · main")).toBeInTheDocument();
+
+    const next = await screen.findByRole("form", { name: "Add a connection" });
+    await userEvent.selectOptions(within(next).getByLabelText("Source type"), "bigquery");
+    expect(within(next).queryByLabelText("Host")).not.toBeInTheDocument();
+    expect(within(next).queryByLabelText("SQL warehouse ID")).not.toBeInTheDocument();
+    await userEvent.type(within(next).getByLabelText("Name"), "Warehouse BQ");
+    await userEvent.type(within(next).getByLabelText("Project ID"), "uni-research");
+    await userEvent.type(within(next).getByLabelText("Service account key (JSON)"), "key-json");
+    await userEvent.click(within(next).getByRole("button", { name: "Add connection" }));
+    await waitFor(() => expect(api.connections[1]).toMatchObject({ kind: "bigquery", host: "bigquery.googleapis.com", warehouse: "" }));
+  });
+});
+
 describe("On-premises agents (EN-1.4)", () => {
   it("creates an agent, shows its token once, and connects Oracle through it without credentials", async () => {
     const api = fakeApi();

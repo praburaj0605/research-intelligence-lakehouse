@@ -1817,7 +1817,10 @@ export interface components {
             path: string;
             /** @description OAuth2 scope requested from an Iceberg REST catalog; empty = default. */
             oauth_scope: string;
-            /** @description Snowflake only: the warehouse that runs the queries, and the role (empty = the user's default). */
+            /**
+             * @description Snowflake: the warehouse that runs the queries, and the role (empty = the user's
+             *     default). Databricks: the SQL warehouse id (no role).
+             */
             warehouse: string;
             role_name: string;
             tls: string;

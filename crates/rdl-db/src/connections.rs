@@ -12,17 +12,23 @@ use rdl_core::{ProjectId, TenantScope};
 use serde::Serialize;
 use uuid::Uuid;
 
-pub const CONNECTION_KINDS: [&str; 9] = [
+pub const CONNECTION_KINDS: [&str; 12] = [
     "postgres",
     "mysql",
     "sqlserver",
     "oracle",
+    "redshift",
     "iceberg_rest",
     "s3_files",
     "azure_files",
     "gcs_files",
     "snowflake",
+    "databricks",
+    "bigquery",
 ];
+/// Read through an HTTPS SQL API with a warehouse (TD-063, TD-065): Snowflake's
+/// warehouse, or a Databricks SQL warehouse id.
+pub const WAREHOUSE_KINDS: [&str; 2] = ["snowflake", "databricks"];
 /// Databases an on-premises agent can read (EN-1.4, TD-064). Oracle only this way.
 pub const AGENT_KINDS: [&str; 4] = ["postgres", "mysql", "sqlserver", "oracle"];
 /// Parquet / Delta Lake folders in object storage (EN-2.2, TD-057).
@@ -49,7 +55,8 @@ pub struct DataConnection {
     pub path: String,
     /// OAuth2 scope requested from an Iceberg REST catalog; empty = default.
     pub oauth_scope: String,
-    /// Snowflake only: the warehouse that runs the queries, and the role (empty = the user's default).
+    /// Snowflake: the warehouse that runs the queries, and the role (empty = the user's
+    /// default). Databricks: the SQL warehouse id (no role).
     pub warehouse: String,
     pub role_name: String,
     pub tls: String,
@@ -144,7 +151,11 @@ impl ConnectionInput<'_> {
         }
         let iceberg = self.kind == ICEBERG_REST;
         let files = FILE_KINDS.contains(&self.kind);
-        let no_user = iceberg || self.kind == "gcs_files";
+        // Databricks: a client id only for OAuth with a service principal (else a token).
+        let no_user = iceberg || matches!(self.kind, "gcs_files" | "databricks" | "bigquery");
+        if self.kind == "bigquery" && self.host != "bigquery.googleapis.com" {
+            return bad("host");
+        }
         if (!no_user && self.username.trim().is_empty()) || self.username.chars().count() > 128 {
             return bad("username");
         }
@@ -165,10 +176,11 @@ impl ConnectionInput<'_> {
             return bad("oauth_scope");
         }
         let snowflake = self.kind == "snowflake";
+        let warehouse = WAREHOUSE_KINDS.contains(&self.kind);
         let ident_ok =
             |s: &str| s.chars().count() <= 255 && !s.chars().any(|c| c.is_control() || c == '"');
-        if (snowflake && self.warehouse.trim().is_empty())
-            || (!snowflake && !self.warehouse.is_empty())
+        if (warehouse && self.warehouse.trim().is_empty())
+            || (!warehouse && !self.warehouse.is_empty())
             || !ident_ok(self.warehouse)
         {
             return bad("warehouse");

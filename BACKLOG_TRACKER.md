@@ -128,7 +128,7 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-2.1 | Register existing Iceberg tables from S3-compatible storage or another Iceberg REST catalog (Snowflake Open Catalog/Polaris, Unity Catalog, Glue); zero-copy or copy-in | P1 | L | DONE-V | — | TD-052: REST catalogs over S3-compatible storage, copy-in; zero-copy not built (governance, TD-052); Glue needs SigV4 (not in iceberg-rust 0.11) |
 | EN-2.2 | Import Parquet and Delta Lake folders from object storage | P2 | M | DONE-V | EN-2.1 | TD-057: S3, Azure, GCS; Delta without deletion vectors / column mapping; cloud run pending (KI-043) |
 | EN-2.3 | Snowflake connector: map databases and schemas to projects, import tables | P2 | L | DONE-V | EN-1.5 | TD-063: SQL API, key pair or access token; real account pending (KI-044) |
-| EN-2.4 | Databricks, BigQuery and Redshift importers | P3 | L | TODO | EN-2.2 | |
+| EN-2.4 | Databricks, BigQuery and Redshift importers | P3 | L | DONE-V | EN-2.2 | TD-065: Redshift (PostgreSQL protocol), Databricks SQL API, BigQuery REST; real accounts pending (KI-046) |
 | EN-2.5 | Migration assistant: plan, dry run, reconciliation report (row counts and checksums) | P2 | M | DONE-V | EN-2.1 | TD-058: per-column non-null counts instead of row checksums (types are converted on import) |
 
 ### I-3 · Cloud portability

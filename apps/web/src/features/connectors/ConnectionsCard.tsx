@@ -155,7 +155,11 @@ export function ConnectionsCard() {
       : f.tlsOnly
         ? { tls: "verify_full" as const }
         : {};
-    const extra = f.warehouse ? {} : { warehouse: "", role_name: "" };
+    const extra = f.warehouse
+      ? f.role
+        ? {}
+        : { role_name: "" }
+      : { warehouse: "", role_name: "" };
     save.mutate({
       ...form,
       ...fixed,
@@ -199,7 +203,9 @@ export function ConnectionsCard() {
                     ? `${c.host}:${c.port}${c.path} · warehouse ${c.database_name}`
                     : isFiles(c.kind)
                       ? `${c.host} · ${c.database_name}${c.path}`
-                      : `${c.username}@${c.host}:${c.port}/${c.database_name} · ${TLS_LABEL[c.tls]}`}
+                      : FIELDS[c.kind].warehouse || c.kind === "bigquery"
+                        ? `${c.host} · ${c.database_name}`
+                        : `${c.username}@${c.host}:${c.port}/${c.database_name} · ${TLS_LABEL[c.tls]}`}
               </div>
               {tests[c.id] && <p role="status">{tests[c.id]}</p>}
               <div className="brand-row">
@@ -352,7 +358,7 @@ export function ConnectionsCard() {
                 required={!f.usernameOptional}
                 autoComplete="off"
                 hint={
-                  catalog
+                  catalog || form.kind === "databricks"
                     ? "For OAuth2 client credentials. Leave blank if the secret below is an access token."
                     : undefined
                 }
@@ -361,18 +367,20 @@ export function ConnectionsCard() {
             {f.warehouse && (
               <>
                 <TextField
-                  label="Warehouse"
+                  label={f.warehouse.label}
                   value={form.warehouse ?? ""}
                   onChange={(e) => set({ warehouse: e.target.value })}
                   required
-                  hint="Runs the import queries; an extra-small one is enough."
+                  hint={f.warehouse.hint}
                 />
-                <TextField
-                  label="Role"
-                  value={form.role_name ?? ""}
-                  onChange={(e) => set({ role_name: e.target.value })}
-                  hint="Optional: a role that can only read. Blank uses the user's default role."
-                />
+                {f.role && (
+                  <TextField
+                    label="Role"
+                    value={form.role_name ?? ""}
+                    onChange={(e) => set({ role_name: e.target.value })}
+                    hint="Optional: a role that can only read. Blank uses the user's default role."
+                  />
+                )}
               </>
             )}
             {catalog && (

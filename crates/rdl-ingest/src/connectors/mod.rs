@@ -12,6 +12,8 @@ pub mod job;
 pub mod safety;
 pub mod sink;
 
+mod bigquery;
+mod databricks;
 #[cfg(feature = "mysql")]
 mod mysql;
 #[cfg(feature = "oracle")]
@@ -343,6 +345,38 @@ pub(crate) async fn target(
     Ok(Target { host, addr })
 }
 
+/// An `application/x-www-form-urlencoded` body (OAuth token requests).
+pub(crate) fn form_body(pairs: &[(&str, &str)]) -> String {
+    let e = |s: &str| {
+        percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
+    };
+    pairs
+        .iter()
+        .map(|(k, v)| format!("{}={}", e(k), e(v)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// An HTTPS client that connects only to the checked address (by host name,
+/// so the certificate is verified unless `tls = require`) and follows no
+/// redirects: for sources read through an HTTPS API (TD-063, TD-065).
+pub(crate) fn https_client(
+    host: &str,
+    t: &Target,
+    tls: Tls,
+    timeout: Duration,
+) -> Result<reqwest::Client, ConnectorError> {
+    reqwest::Client::builder()
+        .resolve(host, t.addr)
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .danger_accept_invalid_certs(tls == Tls::Require)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(timeout)
+        .build()
+        .map_err(|e| ConnectorError::Connect(e.to_string()))
+}
+
 /// Tables (and views) the connection's user can read, with their columns.
 pub async fn list_tables(
     src: &Source,
@@ -378,7 +412,9 @@ pub async fn list_tables(
     let t = target(src, policy).await?;
     let work = async {
         match src.kind.as_str() {
-            "postgres" => postgres::list_tables(src, &t, timeout).await,
+            "postgres" | "redshift" => postgres::list_tables(src, &t, timeout).await,
+            "databricks" => databricks::list_tables(src, &t, timeout).await,
+            "bigquery" => bigquery::list_tables(src, &t, policy, timeout).await,
             "snowflake" => snowflake::list_tables(src, &t, timeout).await,
             #[cfg(feature = "mysql")]
             "mysql" => mysql::list_tables(src, &t, timeout).await,
@@ -444,7 +480,13 @@ pub async fn export(
     }
     let t = target(src, policy).await?;
     match src.kind.as_str() {
-        "postgres" => postgres::export(src, &t, schema, table, cursor, limits, out).await,
+        "postgres" | "redshift" => {
+            postgres::export(src, &t, schema, table, cursor, limits, out).await
+        }
+        "databricks" => {
+            databricks::export(src, &t, policy, schema, table, cursor, limits, out).await
+        }
+        "bigquery" => bigquery::export(src, &t, policy, schema, table, cursor, limits, out).await,
         "snowflake" => snowflake::export(src, &t, schema, table, cursor, limits, out).await,
         #[cfg(feature = "mysql")]
         "mysql" => mysql::export(src, &t, schema, table, cursor, limits, out).await,
@@ -485,7 +527,11 @@ pub async fn source_counts(
     let t = target(src, policy).await?;
     let work = async {
         match src.kind.as_str() {
-            "postgres" => postgres::counts(src, &t, schema, table, cols, timeout).await,
+            "postgres" | "redshift" => {
+                postgres::counts(src, &t, schema, table, cols, timeout).await
+            }
+            "databricks" => databricks::counts(src, &t, schema, table, cols, timeout).await,
+            "bigquery" => bigquery::counts(src, &t, policy, schema, table, cols, timeout).await,
             "snowflake" => snowflake::counts(src, &t, schema, table, cols, timeout).await,
             #[cfg(feature = "mysql")]
             "mysql" => mysql::counts(src, &t, schema, table, cols, timeout).await,

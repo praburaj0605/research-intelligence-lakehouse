@@ -24,7 +24,7 @@ Foundation/CI/contracts → identity + tenancy + policy → object storage + upl
 | ✅ 13 | DG-8 → skill registry + orchestrator, Epic 7 | M4 | DG-8 |
 | ✅ 14 | DG-2 → Epic 8 statistics workers + charts | M5 | DG-2 |
 | ✅ 15 | Epic 9 reproducibility + reports | M5–M6 | |
-| ▶ 16 | **Phase I – Enhancements** (BACKLOG_TRACKER.md), P1 first: EN-1.5 → EN-1.1 → EN-1.2 database import; EN-2.1 Iceberg registration; EN-3.1/3.2 Azure and GCS storage → EN-3.4 reference deployments; EN-4.1 Bedrock, EN-4.3 Azure OpenAI; EN-5.1 IdP guides, EN-5.2 per-organisation IdP → EN-5.3 SAML. Then P2, then P3 | PI | |
+| ▶ 16 | **Phase I – Enhancements** (BACKLOG_TRACKER.md), P1 first: EN-1.5 → EN-1.1 → EN-1.2 database import; EN-2.1 Iceberg registration; EN-3.1/3.2 Azure and GCS storage → EN-3.4 reference deployments; EN-4.1 Bedrock, EN-4.3 Azure OpenAI; EN-5.1 IdP guides, EN-5.2 per-organisation IdP → EN-5.3 SAML. Then P2, then P3. **All items done except EN-3.4 (blocked on cloud accounts and CI, KI-034).** | PI | |
 | 17 | Pilot hardening, DG-7 threat model + pentest (needs pilot users and an external pentest) | M7 | DG-7 |
 | ✅ 18 | Epic 10 institutional: US-3.5, 10.1, 10.3 (export archive left), 10.4, 10.5 and deployment packaging (US-1.2/1.5) done | M8 | |
 

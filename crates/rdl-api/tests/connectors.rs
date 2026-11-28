@@ -237,6 +237,26 @@ async fn admins_connect_researchers_import_and_refresh_safely() {
         "{r}"
     );
 
+    // EN-2.4: Redshift speaks the PostgreSQL protocol; the test server stands in for it.
+    let mut rs = body("127.0.0.1");
+    rs["name"] = json!("Redshift stand-in");
+    rs["kind"] = json!("redshift");
+    let (st, rc) = call(&e.s, "POST", &conns, Some(&admin), Some(rs)).await;
+    assert_eq!(st, StatusCode::CREATED, "{rc}");
+    let (_, r) = call(
+        &e.s,
+        "POST",
+        &format!("{conns}/{}/test", rc["id"].as_str().unwrap()),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (r["ok"].clone(), r["tables"].clone()),
+        (json!(true), json!(2)),
+        "{r}"
+    );
+
     // A working connection lists only what its user may read.
     let (_, r) = call(
         &e.s,
@@ -786,6 +806,53 @@ async fn iceberg_catalog_connections_have_their_own_rules() {
         call(&e.s, "POST", &conns, Some(&admin), Some(pg_with_wh))
             .await
             .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    // EN-2.4: Databricks needs a SQL warehouse id, the user (a client id) is optional;
+    // BigQuery has no user and is reached only at its Google host.
+    let dbx = json!({"name": "Lakehouse", "kind": "databricks", "host": "adb-1.azuredatabricks.net", "port": 443,
+        "database_name": "main", "username": "", "password": "dapi-1", "warehouse": "abc123"});
+    assert_eq!(
+        call(&e.s, "POST", &conns, Some(&admin), Some(dbx.clone()))
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    let mut no_wh = dbx;
+    no_wh["name"] = json!("Lakehouse 2");
+    no_wh["warehouse"] = json!("");
+    assert_eq!(
+        call(&e.s, "POST", &conns, Some(&admin), Some(no_wh))
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let bq = |host: &str| {
+        json!({"name": format!("BQ {host}"), "kind": "bigquery", "host": host, "port": 443,
+        "database_name": "uni-research", "username": "", "password": "{\"type\":\"service_account\"}"})
+    };
+    assert_eq!(
+        call(
+            &e.s,
+            "POST",
+            &conns,
+            Some(&admin),
+            Some(bq("bigquery.googleapis.com"))
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(
+            &e.s,
+            "POST",
+            &conns,
+            Some(&admin),
+            Some(bq("evil.example.org"))
+        )
+        .await
+        .0,
         StatusCode::UNPROCESSABLE_ENTITY
     );
     let (st, s3) = call(&e.s, "POST", &conns, Some(&admin), Some(json!({"name": "S3 lake", "kind": "s3_files", "host": "s3.eu-west-1.amazonaws.com",

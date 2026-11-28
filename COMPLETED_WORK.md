@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### Phase I: Databricks, BigQuery and Redshift (TD-065; EN-2.4)
+- `redshift`, `databricks` and `bigquery` connections with the same imports, schedules, increments and reconciliation; BigQuery queries capped by bytes billed. Guide in `docs/connectors/README.md`.
 ### Phase I: on-premises connector agent (TD-064; EN-1.4)
 - `rdl-agent` reads databases behind a firewall and only calls out; credentials stay in its configuration. Agents and "through an agent" connections on Workspace settings. Oracle through the agent. Guide in `docs/connectors/agent.md`.
 ### Phase I: Snowflake connector (TD-063; EN-2.3)

@@ -74,8 +74,9 @@ function checkConnection(c: ConnectionInput) {
   const catalog = c.kind === "iceberg_rest";
   const files = c.kind.endsWith("_files");
   if ((!catalog && !files && c.path) || (!catalog && c.oauth_scope)) throw new ApiError(422, "invalid", "invalid input: path");
-  if (!catalog && c.kind !== "gcs_files" && !c.username) throw new ApiError(422, "invalid", "invalid input: username");
-  if ((c.kind === "snowflake") !== Boolean(c.warehouse)) throw new ApiError(422, "invalid", "invalid input: warehouse");
+  if (!catalog && !["gcs_files", "databricks", "bigquery"].includes(c.kind) && !c.username) throw new ApiError(422, "invalid", "invalid input: username");
+  if (["snowflake", "databricks"].includes(c.kind) !== Boolean(c.warehouse)) throw new ApiError(422, "invalid", "invalid input: warehouse");
+  if (c.kind === "bigquery" && c.host !== "bigquery.googleapis.com") throw new ApiError(422, "invalid", "invalid input: host");
 }
 
 export function fakeApi(

@@ -1,5 +1,15 @@
 # Test Results
 
+## Session 6, 2026-11-28: Databricks, BigQuery, Redshift (TD-065)
+| Check | How | Result |
+|---|---|---|
+| Databricks | stand-in API: polling, inline chunks for listing, external links for the export (no token to storage, headers kept), cursor parameter, `row_limit`, Parquet types | pass |
+| BigQuery | stand-in API: datasets by location, one `INFORMATION_SCHEMA` query per location, `tables.get`, job not complete then two pages, cursor parameter, bytes-billed cap, Parquet types; bad key and foreign `token_uri` refused before any request | pass |
+| Redshift | PostgreSQL test server as a stand-in: connection test lists the reader's two tables; SUPER, GEOMETRY and VARBYTE expressions | pass |
+| API | Databricks needs a SQL warehouse; BigQuery only at its Google host | pass |
+| Web | Databricks asks for workspace host, catalog, SQL warehouse ID, no role; BigQuery for project and key only | pass |
+| Faults caught | Databricks chunks not followed; BigQuery pages not followed; Redshift not dispatched; Role shown for Databricks | each fails its test |
+
 ## Session 6, 2026-11-28: on-premises agent (TD-064)
 | Check | How | Result |
 |---|---|---|

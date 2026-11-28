@@ -8643,7 +8643,7 @@
           },
           "warehouse": {
             "type": "string",
-            "description": "Snowflake only: the warehouse that runs the queries, and the role (empty = the user's default)."
+            "description": "Snowflake: the warehouse that runs the queries, and the role (empty = the user's\ndefault). Databricks: the SQL warehouse id (no role)."
           },
           "role_name": {
             "type": "string"

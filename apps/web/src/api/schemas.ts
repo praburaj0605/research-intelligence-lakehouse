@@ -92,7 +92,11 @@ export const DatasetFile = z.object({
 export type DatasetFile = z.infer<typeof DatasetFile>;
 
 export const UploadSessionResponse = z.object({
-  session: z.object({ id: z.string().uuid(), file_name: z.string(), declared_size: z.number() }),
+  session: z.object({
+    id: z.string().uuid(),
+    file_name: z.string(),
+    declared_size: z.number(),
+  }),
   recommended_part_size: z.number(),
   max_part_size: z.number(),
   max_parts: z.number(),
@@ -113,23 +117,57 @@ export const ColumnProfile = z.object({
   distinct_is_lower_bound: z.boolean(),
   likely_identifier: z.boolean(),
   numeric: z
-    .object({ min: z.number(), max: z.number(), mean: z.number(), stddev: z.number(), median: z.number() })
+    .object({
+      min: z.number(),
+      max: z.number(),
+      mean: z.number(),
+      stddev: z.number(),
+      median: z.number(),
+    })
     .optional(),
-  text: z.object({ min_length: z.number(), max_length: z.number(), blank: z.number() }).optional(),
-  boolean: z.object({ true_count: z.number(), false_count: z.number() }).optional(),
+  text: z
+    .object({
+      min_length: z.number(),
+      max_length: z.number(),
+      blank: z.number(),
+    })
+    .optional(),
+  boolean: z
+    .object({ true_count: z.number(), false_count: z.number() })
+    .optional(),
   temporal: z.object({ min: z.string(), max: z.string() }).optional(),
-  top_values: z.array(z.object({ value: z.string(), count: z.number() })).optional(),
+  top_values: z
+    .array(z.object({ value: z.string(), count: z.number() }))
+    .optional(),
   /** What the column probably means (US-5.3); absent in profiles made before it. */
   semantic: z
-    .object({ role: z.string(), unit: z.string().optional(), confidence: z.number(), evidence: z.array(z.string()) })
+    .object({
+      role: z.string(),
+      unit: z.string().optional(),
+      confidence: z.number(),
+      evidence: z.array(z.string()),
+    })
     .optional(),
 });
 export type ColumnProfile = z.infer<typeof ColumnProfile>;
 
-export const MEANING_ROLES = ["identifier", "date", "measure", "category", "flag", "contact", "text", "other"] as const;
+export const MEANING_ROLES = [
+  "identifier",
+  "date",
+  "measure",
+  "category",
+  "flag",
+  "contact",
+  "text",
+  "other",
+] as const;
 export type MeaningRole = (typeof MEANING_ROLES)[number];
 
-const SuggestionSide = z.object({ table_id: z.string().uuid(), table: z.string(), column: z.string() });
+const SuggestionSide = z.object({
+  table_id: z.string().uuid(),
+  table: z.string(),
+  column: z.string(),
+});
 /** A suggestion about the project's data, reviewed by a researcher (US-5.4, 5.5). */
 export const Suggestion = z.object({
   id: z.string().uuid(),
@@ -146,7 +184,9 @@ export const Suggestion = z.object({
     // join
     left: SuggestionSide.optional(),
     right: SuggestionSide.optional(),
-    cardinality: z.enum(["one_to_one", "many_to_one", "many_to_many"]).optional(),
+    cardinality: z
+      .enum(["one_to_one", "many_to_one", "many_to_many"])
+      .optional(),
     left_coverage: z.number().optional(),
     right_coverage: z.number().optional(),
   }),
@@ -154,7 +194,11 @@ export const Suggestion = z.object({
   evidence: z.array(z.string()),
   status: z.enum(["proposed", "accepted", "rejected"]),
   decision: z
-    .object({ role: z.string().optional(), unit: z.string().nullable().optional(), note: z.string().optional() })
+    .object({
+      role: z.string().optional(),
+      unit: z.string().nullable().optional(),
+      note: z.string().optional(),
+    })
     .nullable(),
   decided_by: z.string().uuid().nullable(),
   decided_at: z.string().nullable(),
@@ -197,7 +241,9 @@ export const DatasetTable = z.object({
   column_count: z.number(),
   created_at: z.string(),
   updated_at: z.string(),
-  sensitivity: z.enum(["public", "internal", "confidential", "sensitive", "restricted"]).catch("internal"),
+  sensitivity: z
+    .enum(["public", "internal", "confidential", "sensitive", "restricted"])
+    .catch("internal"),
   sensitive_columns: z.array(z.string()).catch([]),
   classified_by: z.string().uuid().nullable().catch(null),
   classified_at: z.string().nullable().catch(null),
@@ -276,9 +322,18 @@ export const AiPolicy = z.object({
 });
 export type AiPolicy = z.infer<typeof AiPolicy>;
 
-export const AiProviderOption = z.object({ name: z.string().nullable(), label: z.string() });
+export const AiProviderOption = z.object({
+  name: z.string().nullable(),
+  label: z.string(),
+});
 export type AiProviderOption = z.infer<typeof AiProviderOption>;
-export const ProviderTest = z.object({ ok: z.boolean(), label: z.string().nullable(), model: z.string().nullable(), latency_ms: z.number(), error: z.string().nullable() });
+export const ProviderTest = z.object({
+  ok: z.boolean(),
+  label: z.string().nullable(),
+  model: z.string().nullable(),
+  latency_ms: z.number(),
+  error: z.string().nullable(),
+});
 export type ProviderTest = z.infer<typeof ProviderTest>;
 export const AiUsage = z.object({
   provider: z.string().nullable(),
@@ -303,7 +358,11 @@ export const AiPlan = z.object({
   limitations: texts,
   /** One statistical analysis to run after approval (TD-035). */
   analysis: z
-    .object({ type: z.string(), table: z.string(), params: z.record(z.string(), z.unknown()).catch({}) })
+    .object({
+      type: z.string(),
+      table: z.string(),
+      params: z.record(z.string(), z.unknown()).catch({}),
+    })
     .nullable()
     .catch(null),
 });
@@ -348,7 +407,15 @@ export const AiRun = z.object({
   project_id: z.string().uuid(),
   actor_id: z.string().uuid(),
   question: z.string(),
-  status: z.enum(["planning", "awaiting_approval", "executing", "succeeded", "failed", "rejected", "cancelled"]),
+  status: z.enum([
+    "planning",
+    "awaiting_approval",
+    "executing",
+    "succeeded",
+    "failed",
+    "rejected",
+    "cancelled",
+  ]),
   category: z.string().nullable(),
   plan: AiPlan.nullable(),
   sql_text: z.string().nullable(),
@@ -391,21 +458,52 @@ export type StatsAssumption = z.infer<typeof StatsAssumption>;
 export const StatsTable = z.object({
   name: z.string(),
   columns: z.array(z.string()),
-  rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
+  rows: z.array(
+    z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  ),
 });
 export type StatsTable = z.infer<typeof StatsTable>;
 
 /** Engine figures: drawn by kind; unknown kinds are skipped. */
 export const StatsFigure = z.union([
-  z.object({ kind: z.literal("histogram"), title: z.string(), data: z.object({ edges: z.array(num), counts: z.array(z.number()) }) }),
-  z.object({ kind: z.literal("bar"), title: z.string(), data: z.object({ labels: z.array(z.string()), counts: z.array(z.number()) }) }),
   z.object({
-    kind: z.literal("scatter"), title: z.string(), x: z.string(), y: z.string(),
-    data: z.object({ x: z.array(num), y: z.array(num), sampled: z.boolean().catch(false) }),
+    kind: z.literal("histogram"),
+    title: z.string(),
+    data: z.object({ edges: z.array(num), counts: z.array(z.number()) }),
   }),
   z.object({
-    kind: z.literal("box"), title: z.string(),
-    data: z.array(z.object({ label: z.union([z.string(), z.number(), z.boolean(), z.null()]), n: z.number(), q1: num, median: num, q3: num, whisker_low: num, whisker_high: num })),
+    kind: z.literal("bar"),
+    title: z.string(),
+    data: z.object({
+      labels: z.array(z.string()),
+      counts: z.array(z.number()),
+    }),
+  }),
+  z.object({
+    kind: z.literal("scatter"),
+    title: z.string(),
+    x: z.string(),
+    y: z.string(),
+    data: z.object({
+      x: z.array(num),
+      y: z.array(num),
+      sampled: z.boolean().catch(false),
+    }),
+  }),
+  z.object({
+    kind: z.literal("box"),
+    title: z.string(),
+    data: z.array(
+      z.object({
+        label: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+        n: z.number(),
+        q1: num,
+        median: num,
+        q3: num,
+        whisker_low: num,
+        whisker_high: num,
+      }),
+    ),
   }),
   z.object({ kind: z.string() }).passthrough(),
 ]);
@@ -415,12 +513,44 @@ export const StatsResult = z.object({
   analysis: z.string(),
   method: z.string(),
   n: z.number(),
-  statistic: z.object({ name: z.string(), value: num, df: z.union([z.number(), z.array(z.number()), z.null()]).catch(null) }).nullable().catch(null),
+  statistic: z
+    .object({
+      name: z.string(),
+      value: num,
+      df: z.union([z.number(), z.array(z.number()), z.null()]).catch(null),
+    })
+    .nullable()
+    .catch(null),
   p_value: num,
-  effect_size: z.object({ name: z.string(), value: num, ci: z.array(num).nullable().catch(null), interpretation: z.string().nullable().catch(null) }).nullable().catch(null),
-  ci: z.object({ name: z.string(), estimate: num, level: z.number(), low: num, high: num }).optional().catch(undefined),
+  effect_size: z
+    .object({
+      name: z.string(),
+      value: num,
+      ci: z.array(num).nullable().catch(null),
+      interpretation: z.string().nullable().catch(null),
+    })
+    .nullable()
+    .catch(null),
+  ci: z
+    .object({
+      name: z.string(),
+      estimate: num,
+      level: z.number(),
+      low: num,
+      high: num,
+    })
+    .optional()
+    .catch(undefined),
   assumptions: z.array(StatsAssumption).catch([]),
-  alternatives: z.array(z.object({ method: z.string(), statistic: z.object({ name: z.string(), value: num }), p_value: num })).catch([]),
+  alternatives: z
+    .array(
+      z.object({
+        method: z.string(),
+        statistic: z.object({ name: z.string(), value: num }),
+        p_value: num,
+      }),
+    )
+    .catch([]),
   warnings: z.array(z.string()).catch([]),
   tables: z.array(StatsTable).catch([]),
   figures: z.array(StatsFigure).catch([]),
@@ -432,7 +562,14 @@ export const StatsRun = z.object({
   id: z.string().uuid(),
   project_id: z.string().uuid(),
   actor_id: z.string().uuid(),
-  analysis: z.enum(["describe", "correlation", "ttest", "chisquare", "anova", "regression"]),
+  analysis: z.enum([
+    "describe",
+    "correlation",
+    "ttest",
+    "chisquare",
+    "anova",
+    "regression",
+  ]),
   params: z.record(z.string(), z.unknown()),
   table_alias: z.string(),
   sql_text: z.string(),
@@ -458,9 +595,21 @@ export type StatsAnalysis = StatsRun["analysis"];
 
 export const ReportBlock = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), heading: z.string(), body: z.string() }),
-  z.object({ type: z.literal("stats_run"), id: z.string().uuid(), note: z.string() }),
-  z.object({ type: z.literal("query_run"), id: z.string().uuid(), note: z.string() }),
-  z.object({ type: z.literal("copilot"), id: z.string().uuid(), note: z.string() }),
+  z.object({
+    type: z.literal("stats_run"),
+    id: z.string().uuid(),
+    note: z.string(),
+  }),
+  z.object({
+    type: z.literal("query_run"),
+    id: z.string().uuid(),
+    note: z.string(),
+  }),
+  z.object({
+    type: z.literal("copilot"),
+    id: z.string().uuid(),
+    note: z.string(),
+  }),
 ]);
 export type ReportBlock = z.infer<typeof ReportBlock>;
 
@@ -480,7 +629,12 @@ export const Report = z.object({
 export type Report = z.infer<typeof Report>;
 export type ReportExport = "report.md" | "report.html" | "bundle.zip";
 
-export const ProjectRole = z.enum(["project_owner", "researcher", "collaborator", "read_only"]);
+export const ProjectRole = z.enum([
+  "project_owner",
+  "researcher",
+  "collaborator",
+  "read_only",
+]);
 export type ProjectRole = z.infer<typeof ProjectRole>;
 export const ProjectMember = z.object({
   user_id: z.string().uuid(),
@@ -501,7 +655,13 @@ export type ProjectAccessView = z.infer<typeof ProjectAccessView>;
 
 export const ClassificationView = z.object({
   table: DatasetTable,
-  suggested_sensitivity: z.enum(["public", "internal", "confidential", "sensitive", "restricted"]),
+  suggested_sensitivity: z.enum([
+    "public",
+    "internal",
+    "confidential",
+    "sensitive",
+    "restricted",
+  ]),
   suggested_sensitive_columns: z.array(z.string()),
   columns: z.array(z.string()),
   can_classify: z.boolean(),
@@ -519,14 +679,27 @@ export const TenantQuotas = z.object({
 });
 export type TenantQuotas = z.infer<typeof TenantQuotas>;
 
-export const SsoRole = z.enum(["tenant_admin", "workspace_owner", "project_owner", "researcher", "data_steward", "collaborator", "auditor", "read_only"]);
+export const SsoRole = z.enum([
+  "tenant_admin",
+  "workspace_owner",
+  "project_owner",
+  "researcher",
+  "data_steward",
+  "collaborator",
+  "auditor",
+  "read_only",
+]);
 export type SsoRole = z.infer<typeof SsoRole>;
 
 /** Organisation roles (TD-050); the same set an SSO mapping may grant (never platform_admin). */
 export const TenantRole = SsoRole;
 export type TenantRole = SsoRole;
 
-export const CreatedTenant = z.object({ id: z.string().uuid(), kind: z.enum(["personal", "organization"]), name: z.string() });
+export const CreatedTenant = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(["personal", "organization"]),
+  name: z.string(),
+});
 export type CreatedTenant = z.infer<typeof CreatedTenant>;
 
 export const TenantMembers = z.object({
@@ -540,7 +713,14 @@ export const TenantMembers = z.object({
       joined_at: z.string(),
     }),
   ),
-  invitations: z.array(z.object({ email: z.string(), role: TenantRole, invited_at: z.string(), expires_at: z.string() })),
+  invitations: z.array(
+    z.object({
+      email: z.string(),
+      role: TenantRole,
+      invited_at: z.string(),
+      expires_at: z.string(),
+    }),
+  ),
 });
 export type TenantMembers = z.infer<typeof TenantMembers>;
 export const SsoMapping = z.object({
@@ -555,13 +735,32 @@ export type SsoMapping = z.infer<typeof SsoMapping>;
 
 /** The workspace brand colour (TD-048); null is the product default. */
 export const Branding = z.object({
-  brand_color: z.string().regex(/^#[0-9a-f]{6}$/).nullable(),
-  default_theme: z.enum(["ledger", "console", "atlas", "blueprint", "monolith"]).nullable().optional(),
+  brand_color: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/)
+    .nullable(),
+  default_theme: z
+    .enum(["ledger", "console", "atlas", "blueprint", "monolith"])
+    .nullable()
+    .optional(),
 });
 export type Branding = z.infer<typeof Branding>;
 
 /** Database connections and imports (EN-1.1, TD-051). Passwords are write-only. */
-export const ConnectionKind = z.enum(["postgres", "mysql", "sqlserver", "oracle", "iceberg_rest", "s3_files", "azure_files", "gcs_files", "snowflake"]);
+export const ConnectionKind = z.enum([
+  "postgres",
+  "mysql",
+  "sqlserver",
+  "oracle",
+  "redshift",
+  "iceberg_rest",
+  "s3_files",
+  "azure_files",
+  "gcs_files",
+  "snowflake",
+  "databricks",
+  "bigquery",
+]);
 export type ConnectionKind = z.infer<typeof ConnectionKind>;
 export const TlsMode = z.enum(["verify_full", "require", "disable"]);
 export type TlsMode = z.infer<typeof TlsMode>;
@@ -602,12 +801,22 @@ export interface ConnectionInput {
   tls: TlsMode;
   agent_id?: string | null;
 }
-export const ConnectionTest = z.object({ ok: z.boolean(), error: z.string().nullable(), tables: z.number().int() });
+export const ConnectionTest = z.object({
+  ok: z.boolean(),
+  error: z.string().nullable(),
+  tables: z.number().int(),
+});
 export type ConnectionTest = z.infer<typeof ConnectionTest>;
 export const SourceTable = z.object({
   schema: z.string(),
   name: z.string(),
-  columns: z.array(z.object({ name: z.string(), source_type: z.string(), cursor: z.boolean() })),
+  columns: z.array(
+    z.object({
+      name: z.string(),
+      source_type: z.string(),
+      cursor: z.boolean(),
+    }),
+  ),
 });
 export type SourceTable = z.infer<typeof SourceTable>;
 export const DataImport = z.object({
@@ -638,7 +847,13 @@ export interface NewImport {
   cursor_column?: string;
   refresh_hours?: number | null;
 }
-export const ScimToken = z.object({ id: z.string(), name: z.string(), created_by: z.string(), created_at: z.string(), last_used_at: z.string().nullable() });
+export const ScimToken = z.object({
+  id: z.string(),
+  name: z.string(),
+  created_by: z.string(),
+  created_at: z.string(),
+  last_used_at: z.string().nullable(),
+});
 export type ScimToken = z.infer<typeof ScimToken>;
 export const CreatedScimToken = ScimToken.extend({ secret: z.string() });
 export type CreatedScimToken = z.infer<typeof CreatedScimToken>;
@@ -655,19 +870,39 @@ export const ConnectionAgent = z.object({
 export type ConnectionAgent = z.infer<typeof ConnectionAgent>;
 export const CreatedAgent = ConnectionAgent.extend({ token: z.string() });
 export type CreatedAgent = z.infer<typeof CreatedAgent>;
-export const PlanResult = z.object({ schema: z.string(), table: z.string(), ok: z.boolean(), error: z.string().nullable(), import_id: z.string().nullable() });
+export const PlanResult = z.object({
+  schema: z.string(),
+  table: z.string(),
+  ok: z.boolean(),
+  error: z.string().nullable(),
+  import_id: z.string().nullable(),
+});
 export type PlanResult = z.infer<typeof PlanResult>;
 export const Reconciliation = z.object({
   source_rows: z.number().nullable(),
   imported_rows: z.number(),
   last_run_rows: z.number().nullable(),
-  columns: z.array(z.object({ name: z.string(), source_non_null: z.number().nullable(), imported_non_null: z.number(), matches: z.boolean().nullable() })),
+  columns: z.array(
+    z.object({
+      name: z.string(),
+      source_non_null: z.number().nullable(),
+      imported_non_null: z.number(),
+      matches: z.boolean().nullable(),
+    }),
+  ),
   matches: z.boolean(),
 });
 export type Reconciliation = z.infer<typeof Reconciliation>;
-export const ImportStarted = z.object({ import: DataImport, job_id: z.string().uuid() });
+export const ImportStarted = z.object({
+  import: DataImport,
+  job_id: z.string().uuid(),
+});
 
-export const Features = z.object({ lakehouse: z.boolean(), copilot: z.boolean(), statistics: z.boolean() });
+export const Features = z.object({
+  lakehouse: z.boolean(),
+  copilot: z.boolean(),
+  statistics: z.boolean(),
+});
 export type Features = z.infer<typeof Features>;
 
 /** A project export archive (US-10.3). */
@@ -685,7 +920,12 @@ export const ProjectExport = z.object({
 export type ProjectExport = z.infer<typeof ProjectExport>;
 
 /** A project's research design (US-3.2). */
-export const DesignKind = z.enum(["hypothesis", "variable", "note", "milestone"]);
+export const DesignKind = z.enum([
+  "hypothesis",
+  "variable",
+  "note",
+  "milestone",
+]);
 export type DesignKind = z.infer<typeof DesignKind>;
 export const DesignItem = z.object({
   id: z.string().uuid(),
@@ -701,11 +941,25 @@ export const DesignItem = z.object({
   updated_at: z.string(),
 });
 export type DesignItem = z.infer<typeof DesignItem>;
-export type DesignInput = { kind: DesignKind; title: string; body?: string; details?: Record<string, unknown>; position?: number };
+export type DesignInput = {
+  kind: DesignKind;
+  title: string;
+  body?: string;
+  details?: Record<string, unknown>;
+  position?: number;
+};
 
 /** What was done in a project (US-3.4). */
 export const ActivityEvent = z.object({
-  kind: z.enum(["upload", "query", "analysis", "copilot", "report", "design", "export"]),
+  kind: z.enum([
+    "upload",
+    "query",
+    "analysis",
+    "copilot",
+    "report",
+    "design",
+    "export",
+  ]),
   id: z.string().uuid(),
   title: z.string(),
   status: z.string().nullable(),
@@ -714,6 +968,8 @@ export const ActivityEvent = z.object({
   at: z.string(),
 });
 export type ActivityEvent = z.infer<typeof ActivityEvent>;
-export const ActivityPage = z.object({ events: z.array(ActivityEvent), next_before: z.string().nullable() });
+export const ActivityPage = z.object({
+  events: z.array(ActivityEvent),
+  next_before: z.string().nullable(),
+});
 export type ActivityPage = z.infer<typeof ActivityPage>;
-

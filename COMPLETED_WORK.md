@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 6, 2026-11-28
+### CSP console warning (2026-11-29)
+- Zod probed `new Function` on first use, which our `script-src 'self'` policy reports as a violation (harmless: zod catches it and parses without code generation). `src/zod-config.ts` sets `jitless` before any schema runs; a test proves no `Function` call is made. An inline-script report seen in Firefox ("sandbox eval code") comes from a browser extension: the app has no inline scripts.
 ### Threat model v2 and readiness review
 - `docs/security/threat-model.md` covers Phase I: boundaries B9–B12, adversaries A8–A9, threats T27–T40, residual risks and pentest priorities 8–9. PRODUCTION_READINESS brought up to date. KI-039 (a) fixed: plain-http catalog storage endpoints are pinned to the checked address.
 ### Phase I: Databricks, BigQuery and Redshift (TD-065; EN-2.4)

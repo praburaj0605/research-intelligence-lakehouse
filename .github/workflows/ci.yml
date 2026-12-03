@@ -85,6 +85,9 @@ jobs:
           # The lock must match requirements.in.
           /tmp/statsenv/bin/pip install -q pip-tools
           cp requirements.lock /tmp/lock.before
+          # Start from the committed pins: only a change to requirements.in may
+          # change the result, not a new upstream release (no --upgrade).
+          cp requirements.lock /tmp/lock.after
           /tmp/statsenv/bin/pip-compile -q --generate-hashes --allow-unsafe --strip-extras --no-header -o /tmp/lock.after requirements.in
           diff <(grep -v '^#' /tmp/lock.before) <(grep -v '^#' /tmp/lock.after) || { echo "::error::requirements.lock is out of date with requirements.in"; exit 1; }
       - run: cargo test --workspace --locked

@@ -361,6 +361,14 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-069: Small items: design renames, encrypted Snowflake keys, database spans
+_2026-12-04_
+- **Research design (US-3.2).** Hypotheses, variables, notes and milestones can be renamed in place ("Rename …", Save name / Cancel). Their details are kept. The same write rules apply as for every change to the design (TD-041).
+- **Encrypted Snowflake keys (KI-044).** A connection can be given an encrypted PKCS#8 key (`BEGIN ENCRYPTED PRIVATE KEY`, as `openssl pkcs8 -topk8 -v2 aes-256-cbc` writes) with `key_passphrase`. The API decrypts it once, and the key is then sealed like every connection secret (TD-051). The passphrase is never stored. A wrong passphrase is a 422. A passphrase for another kind of connection is refused. This needs no new crate: `pkcs8`'s encryption feature uses crates already in the build.
+- **Database spans (US-1.4).** sqlx reports each finished statement as an event. A `DbSpans` tracing layer turns it into an OpenTelemetry client span under the current request or job span, started as long ago as the statement took (`db.system.name`, `db.query.summary`, `db.query.text` with `$n` placeholders, rows). Values are never recorded, and nor are statements outside any span (migrations, pool housekeeping). The layer has its own filter, so statements are not printed as logs.
+- **Tested.** `design.test.tsx` (rename keeps details; cancel changes nothing), `key_pair_tokens` (OpenSSL-style encrypted key decrypted and usable, wrong passphrase, plain key refused), `connectors.rs` (create with an encrypted key; wrong passphrase 422; passphrase on Postgres 422; nothing echoed), `telemetry_db.rs` (spans in the caller's trace, under the request, parameterised). Fault caught: without the "inside a span" check, setup statements became traces of their own.
+Accepted.
+
 ## TD-068: Dataset search by meaning (embeddings)
 _2026-12-04_
 - **What.** When the tenant has the AI copilot on and its provider has an embedding model, dataset search also ranks tables by how close their description is in meaning to the search: "pupils" finds an enrolment table with a `learner_id` column. Word matches (TD-026, TD-044) and meaning matches are blended by reciprocal rank fusion. Hits carry `similarity` (cosine), and the search page marks them "Close in meaning". `GET /v1/features` reports `meaning_search`.

@@ -78,6 +78,34 @@ fn account(host: &str) -> String {
     host.split('.').next().unwrap_or(host).to_ascii_uppercase()
 }
 
+/// An encrypted PKCS#8 key (`BEGIN ENCRYPTED PRIVATE KEY`, as `openssl pkcs8
+/// -topk8 -v2 aes-256-cbc` writes) decrypted with its passphrase, as an
+/// unencrypted PKCS#8 PEM. The passphrase is used once and never stored; the
+/// key is then sealed like every connection secret (KI-044).
+pub fn decrypt_private_key(pem: &str, passphrase: &str) -> Result<String, ConnectorError> {
+    use pkcs8::der::Decode as _;
+    use pkcs8::der::pem::PemLabel as _;
+    use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey};
+    let bad = || {
+        ConnectorError::Connect(
+            "The private key could not be decrypted: check the passphrase.".into(),
+        )
+    };
+    let (label, der) = pkcs8::der::pem::decode_vec(pem.trim().as_bytes()).map_err(|_| bad())?;
+    if label != pkcs8::EncryptedPrivateKeyInfo::PEM_LABEL {
+        return Err(ConnectorError::Connect(
+            "Expected an encrypted PKCS#8 key (BEGIN ENCRYPTED PRIVATE KEY).".into(),
+        ));
+    }
+    let info = pkcs8::EncryptedPrivateKeyInfo::from_der(&der).map_err(|_| bad())?;
+    let doc = info.decrypt(passphrase).map_err(|_| bad())?;
+    let key = rsa::RsaPrivateKey::from_pkcs8_der(doc.as_bytes()).map_err(|_| bad())?;
+    Ok(key
+        .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
+        .map_err(src_err)?
+        .to_string())
+}
+
 /// `Authorization` value and token type for the connection's secret.
 fn auth(src: &Source) -> Result<(String, &'static str), ConnectorError> {
     if !src.password.trim_start().starts_with("-----BEGIN") {
@@ -88,7 +116,7 @@ fn auth(src: &Source) -> Result<(String, &'static str), ConnectorError> {
     use sha2::Digest;
     let key = rsa::RsaPrivateKey::from_pkcs8_pem(src.password.trim()).map_err(|_| {
         ConnectorError::Connect(
-            "The private key must be an unencrypted PKCS#8 PEM key (BEGIN PRIVATE KEY).".into(),
+            "The private key must be a PKCS#8 PEM key (BEGIN PRIVATE KEY); give the passphrase of an encrypted one.".into(),
         )
     })?;
     let der = key.to_public_key().to_public_key_der().map_err(src_err)?;
@@ -589,6 +617,43 @@ mod tests {
             ..src
         };
         assert!(auth(&bad).is_err());
+
+        // KI-044: an encrypted key is decrypted with its passphrase, once.
+        let encrypted = key
+            .to_pkcs8_encrypted_pem(
+                &mut rsa::rand_core::OsRng,
+                "correct horse",
+                rsa::pkcs8::LineEnding::LF,
+            )
+            .unwrap()
+            .to_string();
+        assert!(encrypted.starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----"));
+        let plain = decrypt_private_key(&encrypted, "correct horse").unwrap();
+        assert!(plain.starts_with("-----BEGIN PRIVATE KEY-----"));
+        let (jwt2, _) = auth(&Source {
+            password: plain,
+            ..pat.clone()
+        })
+        .unwrap();
+        assert_eq!(jwt2.split('.').nth(1).map(|_| ()), Some(()));
+        let e = decrypt_private_key(&encrypted, "wrong")
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("passphrase"), "{e}");
+        assert!(
+            decrypt_private_key(&pat.password, "x").is_err(),
+            "not a PEM"
+        );
+        let plain_pem = key
+            .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
+            .unwrap()
+            .to_string();
+        assert!(
+            decrypt_private_key(&plain_pem, "x")
+                .unwrap_err()
+                .to_string()
+                .contains("encrypted PKCS#8")
+        );
     }
 
     /// A stand-in for the SQL API: metadata, a SELECT that is still running

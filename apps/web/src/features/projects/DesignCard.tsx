@@ -37,9 +37,9 @@ const ROLE_LABEL: Record<string, string> = {
 const ROLES = Object.keys(ROLE_LABEL);
 const statusTone = (s: string) => (s === "supported" ? "success" : s === "refuted" ? "danger" : "neutral");
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-const input = (d: DesignItem, details: Record<string, unknown>): DesignInput => ({
+const input = (d: DesignItem, details: Record<string, unknown>, title = d.title): DesignInput => ({
   kind: d.kind,
-  title: d.title,
+  title,
   body: d.body,
   details,
   position: d.position,
@@ -78,10 +78,21 @@ export function DesignCard({ projectId, readOnly }: { projectId: string; readOnl
     },
   });
   const update = useMutation({
-    mutationFn: ({ d, details }: { d: DesignItem; details: Record<string, unknown> }) =>
-      api.updateDesignItem(tenantId, d.id, input(d, details)),
-    onSuccess: refresh,
+    mutationFn: ({ d, details, title }: { d: DesignItem; details: Record<string, unknown>; title?: string }) =>
+      api.updateDesignItem(tenantId, d.id, input(d, details, title)),
+    onSuccess: () => {
+      setRenaming(null);
+      void refresh();
+    },
   });
+  // Renaming one item in place: its id and the title being typed.
+  const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  function onRename(e: FormEvent, d: DesignItem) {
+    e.preventDefault();
+    const t = renaming?.title.trim() ?? "";
+    if (t && t !== d.title) update.mutate({ d, details: d.details, title: t });
+    else setRenaming(null);
+  }
   const remove = useMutation({ mutationFn: (id: string) => api.deleteDesignItem(tenantId, id), onSuccess: refresh });
   const error = [add.error, update.error, remove.error].find(Boolean);
   const set = (k: string) => (e: { target: { value: string } }) => setExtra({ ...extra, [k]: e.target.value });
@@ -108,7 +119,26 @@ export function DesignCard({ projectId, readOnly }: { projectId: string; readOnl
               <ul className="card-list" aria-label={KIND_LABEL[k]}>
                 {list.map((d) => (
                   <li key={d.id}>
-                    <strong>{d.title}</strong>
+                    {renaming?.id === d.id ? (
+                      <form className="form" onSubmit={(e) => onRename(e, d)} aria-label={`Rename ${d.title}`}>
+                        <TextField
+                          label={`New name for ${d.title}`}
+                          value={renaming.title}
+                          onChange={(e) => setRenaming({ id: d.id, title: e.target.value })}
+                          maxLength={300}
+                          required
+                          autoFocus
+                        />
+                        <div>
+                          <Button type="submit" variant="primary" disabled={update.isPending || !renaming.title.trim()}>
+                            Save name
+                          </Button>{" "}
+                          <Button onClick={() => setRenaming(null)}>Cancel</Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <strong>{d.title}</strong>
+                    )}
                     {k === "hypothesis" && (
                       <>
                         {" "}
@@ -153,6 +183,11 @@ export function DesignCard({ projectId, readOnly }: { projectId: string; readOnl
                             {d.details.done === true ? `Reopen ${d.title}` : `Mark ${d.title} done`}
                           </Button>
                         )}{" "}
+                        {renaming?.id !== d.id && (
+                          <>
+                            <Button onClick={() => setRenaming({ id: d.id, title: d.title })}>Rename {d.title}</Button>{" "}
+                          </>
+                        )}
                         <Button onClick={() => remove.mutate(d.id)} disabled={remove.isPending}>
                           Delete {d.title}
                         </Button>

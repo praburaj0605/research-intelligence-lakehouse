@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 7, 2026-12-04: small items (TD-069)
+| Check | How | Result |
+|---|---|---|
+| Design rename | `design.test.tsx`: rename keeps status and details; cancel changes nothing; field focused | pass |
+| Encrypted Snowflake key | unit: OpenSSL-style key decrypted and used for a JWT; wrong passphrase, plain key refused. API: created with key and passphrase, wrong passphrase 422, passphrase on Postgres 422, nothing echoed | pass |
+| Database spans | `telemetry_db.rs`: client spans in the caller's trace under the request, `postgresql`, `$1` placeholders, no bound value | pass |
+| Fault caught | statements outside any span exported as their own traces | the test fails |
+
 ## Session 7, 2026-12-04: dataset search by meaning (TD-068)
 | Check | How | Result |
 |---|---|---|

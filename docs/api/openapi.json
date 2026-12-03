@@ -8730,6 +8730,13 @@
             ],
             "description": "Required when creating; omit when updating to keep the stored one. Never returned."
           },
+          "key_passphrase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Snowflake only: the passphrase of an encrypted key (`BEGIN ENCRYPTED PRIVATE KEY`).\nThe key is decrypted here and sealed like any secret; the passphrase is not kept (KI-044)."
+          },
           "tls": {
             "type": [
               "string",

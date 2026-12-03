@@ -20,6 +20,7 @@ mod mysql;
 mod oracle;
 mod postgres;
 mod snowflake;
+pub use snowflake::decrypt_private_key;
 #[cfg(feature = "sqlserver")]
 mod sqlserver;
 

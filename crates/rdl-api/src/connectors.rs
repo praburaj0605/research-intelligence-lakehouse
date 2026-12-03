@@ -96,6 +96,10 @@ pub struct ConnectionBody {
     role_name: String,
     /// Required when creating; omit when updating to keep the stored one. Never returned.
     password: Option<String>,
+    /// Snowflake only: the passphrase of an encrypted key (`BEGIN ENCRYPTED PRIVATE KEY`).
+    /// The key is decrypted here and sealed like any secret; the passphrase is not kept (KI-044).
+    #[serde(default)]
+    key_passphrase: Option<String>,
     /// `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed).
     tls: Option<String>,
     /// Read through this on-premises agent (EN-1.4): leave host, database, user and
@@ -105,6 +109,25 @@ pub struct ConnectionBody {
 }
 
 impl ConnectionBody {
+    /// Replace an encrypted Snowflake key by the decrypted one (KI-044).
+    fn decrypt_key(&mut self) -> ApiResult<()> {
+        let Some(passphrase) = self.key_passphrase.take() else {
+            return Ok(());
+        };
+        if self.kind != "snowflake" {
+            return Err(ApiError::Invalid(
+                "key_passphrase is only for Snowflake key pairs".into(),
+            ));
+        }
+        let pem = self.password.as_deref().ok_or_else(|| {
+            ApiError::Invalid("give the encrypted private key as the password".into())
+        })?;
+        let key = rdl_ingest::connectors::decrypt_private_key(pem, &passphrase)
+            .map_err(|e| ApiError::Invalid(e.to_string()))?;
+        self.password = Some(key);
+        Ok(())
+    }
+
     fn input(&self) -> ConnectionInput<'_> {
         ConnectionInput {
             name: &self.name,
@@ -145,10 +168,11 @@ pub async fn create_connection(
     State(s): State<AppState>,
     u: AuthUser,
     Path(tenant_id): Path<Uuid>,
-    Json(b): Json<ConnectionBody>,
+    Json(mut b): Json<ConnectionBody>,
 ) -> ApiResult<(StatusCode, Json<DataConnection>)> {
     let cfg = enabled(&s)?;
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    b.decrypt_key()?;
     let c =
         s.db.create_connection(&scope, &cfg.keys, &b.input())
             .await?;
@@ -163,10 +187,11 @@ pub async fn update_connection(
     State(s): State<AppState>,
     u: AuthUser,
     Path((tenant_id, id)): Path<(Uuid, Uuid)>,
-    Json(b): Json<ConnectionBody>,
+    Json(mut b): Json<ConnectionBody>,
 ) -> ApiResult<Json<DataConnection>> {
     let cfg = enabled(&s)?;
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    b.decrypt_key()?;
     Ok(Json(
         s.db.update_connection(&scope, &cfg.keys, id, &b.input())
             .await?,

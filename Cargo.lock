@@ -5588,6 +5588,7 @@ dependencies = [
  "oracle",
  "parquet 60.2.0",
  "percent-encoding",
+ "pkcs8 0.10.2",
  "rdl-core",
  "rdl-db",
  "rdl-jobs",

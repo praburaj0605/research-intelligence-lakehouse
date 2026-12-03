@@ -1778,6 +1778,11 @@ export interface components {
             role_name?: string;
             /** @description Required when creating; omit when updating to keep the stored one. Never returned. */
             password?: string | null;
+            /**
+             * @description Snowflake only: the passphrase of an encrypted key (`BEGIN ENCRYPTED PRIVATE KEY`).
+             *     The key is decrypted here and sealed like any secret; the passphrase is not kept (KI-044).
+             */
+            key_passphrase?: string | null;
             /** @description `verify_full` (default), `require` (self-signed certificates) or `disable` (if allowed). */
             tls?: string | null;
             /**

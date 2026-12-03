@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 7, 2026-12-04
+### Small items (TD-069)
+- Research design items can be renamed in place. Snowflake connections accept encrypted private keys with their passphrase (KI-044). Database statements show up as spans in request traces, without values.
 ### Dataset search by meaning (US-5.6, TD-068)
 - With AI turned on and an embedding model configured (OpenAI-compatible, Azure OpenAI, Bedrock or Vertex), "Find datasets" also finds tables that are about the search, not only those that share its words. Only table metadata is sent, never values, restricted tables or sensitive columns. If the provider fails, search matches words as before.
 ### Report PDF and sharing (TD-067)

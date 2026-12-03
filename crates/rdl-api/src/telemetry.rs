@@ -18,6 +18,8 @@ use std::time::Instant;
 use tracing::Span;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::Layer;
+use tracing_subscriber::filter::Targets;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -47,11 +49,116 @@ fn resource() -> Resource {
         .build()
 }
 
+fn env_filter() -> EnvFilter {
+    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=info"))
+}
+
+/// Database statements as client spans (US-1.4). sqlx reports each statement
+/// when it finishes (a `sqlx::query` event with a summary, the SQL and the
+/// time taken); this layer records it as a span under the current one,
+/// started that long ago, and ignores statements outside any span. The SQL carries placeholders (`$1`), never values.
+pub struct DbSpans<T> {
+    tracer: T,
+}
+
+impl<T> DbSpans<T> {
+    pub fn new(tracer: T) -> Self {
+        Self { tracer }
+    }
+
+    /// The events this layer needs (sqlx logs statements at debug).
+    pub fn filter() -> Targets {
+        Targets::new().with_target("sqlx::query", tracing::Level::DEBUG)
+    }
+}
+
+#[derive(Default)]
+struct Statement {
+    summary: String,
+    sql: String,
+    elapsed: f64,
+    rows: Option<u64>,
+}
+
+impl tracing::field::Visit for Statement {
+    fn record_str(&mut self, f: &tracing::field::Field, v: &str) {
+        match f.name() {
+            "summary" => self.summary = v.to_string(),
+            "db.statement" => self.sql = v.to_string(),
+            _ => {}
+        }
+    }
+    fn record_f64(&mut self, f: &tracing::field::Field, v: f64) {
+        if f.name() == "elapsed_secs" {
+            self.elapsed = v;
+        }
+    }
+    fn record_u64(&mut self, f: &tracing::field::Field, v: u64) {
+        if f.name() == "rows_returned" || f.name() == "rows_affected" {
+            self.rows = Some(self.rows.unwrap_or(0) + v);
+        }
+    }
+    fn record_debug(&mut self, f: &tracing::field::Field, v: &dyn std::fmt::Debug) {
+        if f.name() == "summary" && self.summary.is_empty() {
+            self.summary = format!("{v:?}").trim_matches('"').to_string();
+        }
+    }
+}
+
+impl<S, T> Layer<S> for DbSpans<T>
+where
+    S: tracing::Subscriber,
+    T: opentelemetry::trace::Tracer + Send + Sync + 'static,
+    T::Span: Send + Sync + 'static,
+{
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        use opentelemetry::trace::{Span as _, SpanKind};
+        if event.metadata().target() != "sqlx::query" {
+            return;
+        }
+        // Only within a traced request or job: a statement outside one
+        // (migrations, pool housekeeping) would be a trace of its own.
+        let parent = Span::current().context();
+        if !opentelemetry::trace::TraceContextExt::has_active_span(&parent) {
+            return;
+        }
+        let mut st = Statement::default();
+        event.record(&mut st);
+        let end = std::time::SystemTime::now();
+        let start = end
+            .checked_sub(std::time::Duration::from_secs_f64(st.elapsed.max(0.0)))
+            .unwrap_or(end);
+        let name: String = st.summary.trim_end_matches(" …").chars().take(80).collect();
+        let mut attrs = vec![
+            KeyValue::new("db.system.name", "postgresql"),
+            KeyValue::new("db.query.summary", name.clone()),
+            KeyValue::new(
+                "db.query.text",
+                st.sql.chars().take(2000).collect::<String>(),
+            ),
+        ];
+        if let Some(n) = st.rows {
+            attrs.push(KeyValue::new("db.response.returned_rows", n as i64));
+        }
+        let mut span = self
+            .tracer
+            .span_builder(if name.is_empty() {
+                "db".to_string()
+            } else {
+                name
+            })
+            .with_kind(SpanKind::Client)
+            .with_start_time(start)
+            .with_attributes(attrs)
+            .start_with_context(&self.tracer, &parent);
+        span.end_with_timestamp(end);
+    }
+}
+
 /// Install the global subscriber (and OTLP exporters when enabled).
 pub fn init(log_json: bool, otel_enabled: bool) -> anyhow::Result<TelemetryGuard> {
     global::set_text_map_propagator(TraceContextPropagator::new());
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info"));
+    let filter = env_filter();
     let (tracer, meter, otel_layer) = if otel_enabled {
         let spans = opentelemetry_otlp::SpanExporter::builder()
             .with_http()
@@ -68,18 +175,25 @@ pub fn init(log_json: bool, otel_enabled: bool) -> anyhow::Result<TelemetryGuard
             .with_resource(resource())
             .build();
         global::set_meter_provider(mp.clone());
-        let layer = tracing_opentelemetry::layer().with_tracer(tp.tracer(SERVICE_NAME));
-        (Some(tp), Some(mp), Some(layer))
+        let layer = tracing_opentelemetry::layer()
+            .with_tracer(tp.tracer(SERVICE_NAME))
+            .with_filter(env_filter());
+        let db = DbSpans::new(tp.tracer("rdl-db")).with_filter(DbSpans::<()>::filter());
+        (Some(tp), Some(mp), Some(layer.and_then(db)))
     } else {
         (None, None, None)
     };
-    let registry = tracing_subscriber::registry().with(filter).with(otel_layer);
+    // Each layer has its own filter: the statement events that become
+    // database spans are not printed as logs.
+    let registry = tracing_subscriber::registry().with(otel_layer);
     if log_json {
         registry
-            .with(tracing_subscriber::fmt::layer().json())
+            .with(tracing_subscriber::fmt::layer().json().with_filter(filter))
             .try_init()?;
     } else {
-        registry.with(tracing_subscriber::fmt::layer()).try_init()?;
+        registry
+            .with(tracing_subscriber::fmt::layer().with_filter(filter))
+            .try_init()?;
     }
     Ok(TelemetryGuard { tracer, meter })
 }

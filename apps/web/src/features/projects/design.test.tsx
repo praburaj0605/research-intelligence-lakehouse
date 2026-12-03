@@ -52,6 +52,22 @@ describe("Research design", () => {
     expect(await within(milestones).findByText("Done")).toBeInTheDocument();
     expect(api.design.find((d) => d.kind === "milestone")!.details.done).toBe(true);
 
+    // Renamed in place, keeping its details; cancelling changes nothing.
+    await userEvent.click(screen.getByRole("button", { name: "Rename Attendance rate" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "Rename Attendance rate" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Rename Mentoring raises attendance" }));
+    const rename = screen.getByRole("form", { name: "Rename Mentoring raises attendance" });
+    const field = within(rename).getByLabelText("New name for Mentoring raises attendance");
+    expect(field).toHaveFocus();
+    await userEvent.clear(field);
+    await userEvent.type(field, "Mentoring raises attendance by 5 points");
+    await userEvent.click(within(rename).getByRole("button", { name: "Save name" }));
+    expect(await within(hypotheses).findByText("Mentoring raises attendance by 5 points")).toBeInTheDocument();
+    const h = api.design.find((d) => d.kind === "hypothesis")!;
+    expect(h.title).toBe("Mentoring raises attendance by 5 points");
+    expect(h.details).toMatchObject({ status: "supported", proposed_test: "Welch t-test" });
+
     await userEvent.click(screen.getByRole("button", { name: "Delete Attendance rate" }));
     await vi.waitFor(() => expect(screen.queryByRole("list", { name: "Variables" })).not.toBeInTheDocument());
     expect(api.design).toHaveLength(2);

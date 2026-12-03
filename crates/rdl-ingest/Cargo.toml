@@ -22,6 +22,9 @@ percent-encoding = "2"
 reqwest.workspace = true
 jsonwebtoken = { workspace = true, features = ["use_pem"] }
 rsa = { version = "0.9.10", features = ["pem"] }
+# Encrypted PKCS#8 keys (KI-044): PBES2 with scrypt or PBKDF2, AES (the formats
+# OpenSSL writes). Same pkcs8 version as rsa.
+pkcs8 = { version = "0.10.2", features = ["encryption", "pem", "std"] }
 sha2 = "0.11.1"
 base64 = "0.22.1"
 hex = "0.4.3"

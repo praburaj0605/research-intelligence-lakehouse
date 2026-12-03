@@ -801,6 +801,41 @@ async fn iceberg_catalog_connections_have_their_own_rules() {
         (StatusCode::CREATED, Some("WH_XS"), Some("READER")),
         "{c}"
     );
+    // KI-044: an encrypted key (`openssl pkcs8 -topk8 -v2 aes-256-cbc`, a test key)
+    // is decrypted with its passphrase on the way in; the passphrase is not kept.
+    let encrypted = include_str!("fixtures/snowflake_key_encrypted.pem");
+    let sf_key = |name: &str, pass: &str| {
+        json!({"name": name, "kind": "snowflake", "host": "uni.snowflakecomputing.com", "port": 443,
+        "database_name": "RESEARCH", "username": "LOADER", "password": encrypted, "key_passphrase": pass, "warehouse": "WH_XS"})
+    };
+    let (st, v) = call(
+        &e.s,
+        "POST",
+        &conns,
+        Some(&admin),
+        Some(sf_key("SF key", "wrong")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    assert!(v.to_string().contains("passphrase"), "{v}");
+    let (st, v) = call(
+        &e.s,
+        "POST",
+        &conns,
+        Some(&admin),
+        Some(sf_key("SF key", "snowflake-pass")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert!(!v.to_string().contains("PRIVATE KEY") && !v.to_string().contains("snowflake-pass"));
+    let mut pg_pass = sf_key("pg pass", "x");
+    pg_pass["kind"] = json!("postgres");
+    assert_eq!(
+        call(&e.s, "POST", &conns, Some(&admin), Some(pg_pass))
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
     let pg_with_wh = json!({"name": "pg wh", "kind": "postgres", "host": "db.example.org", "port": 5432, "database_name": "d", "username": "u", "password": "p", "warehouse": "WH"});
     assert_eq!(
         call(&e.s, "POST", &conns, Some(&admin), Some(pg_with_wh))

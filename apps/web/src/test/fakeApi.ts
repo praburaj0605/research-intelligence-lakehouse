@@ -1,4 +1,5 @@
 import type { ApiClient } from "../api/client";
+import { ReportShare } from "../api/schemas";
 import { ApiError } from "../api/client";
 import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
@@ -33,6 +34,7 @@ export interface FakeExtras {
   approvals: { id: string; sql?: string; skipAnalysis?: boolean }[];
   statsRuns: StatsRun[];
   reports: Report[];
+  reportShares: (ReportShare & { token: string })[];
   access: ProjectAccessView;
   canClassify: boolean;
   quotas: TenantQuotas;
@@ -139,6 +141,7 @@ export function fakeApi(
     approvals: [] as { id: string; sql?: string; skipAnalysis?: boolean }[],
     statsRuns: [] as StatsRun[],
     reports: [] as Report[],
+    reportShares: [] as (ReportShare & { token: string })[],
     access: { visibility: "tenant", my_role: null, can_manage: true, members: [] } as ProjectAccessView,
     canClassify: true,
     quotas: { queries_per_day: null, max_concurrent_queries: null, max_interactive_rows: null, max_job_rows: null, query_memory_mb: null, allow_export: true, archive_retention_days: null } as TenantQuotas,
@@ -157,7 +160,7 @@ export function fakeApi(
     scimTokens: [] as ScimToken[],
     agents: [] as ConnectionAgent[],
     connectorsDisabled: false,
-    features: { lakehouse: true, copilot: true, statistics: true, invitation_emails: false } as Features,
+    features: { lakehouse: true, copilot: true, statistics: true, invitation_emails: false, public_report_links: false } as Features,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
@@ -323,6 +326,40 @@ export function fakeApi(
       extras.downloads.push(`${id}/${format}`);
       const r = extras.reports.find((x) => x.id === id)!;
       return new Blob([`<!DOCTYPE html><h1>${r.title}</h1>${r.blocks.map((b) => (b.type === "text" ? `<h2>${b.heading}</h2>` : `<h3>${b.type}</h3>`)).join("")}`], { type: "text/html" });
+    },
+    listReportShares: async (_t: string, id: string) =>
+      extras.reportShares.filter((s) => s.report_id === id).map((s) => ReportShare.parse(s)),
+    createReportShare: async (_t: string, id: string, body: { audience: ReportShare["audience"]; expires_in_days: number }) => {
+      const r = extras.reports.find((x) => x.id === id)!;
+      if (r.status !== "final") throw new ApiError(409, "conflict", "Only a final report can be shared.");
+      if (body.audience === "link" && !extras.features.public_report_links)
+        throw new ApiError(403, "public_links_off", "Links that need no sign-in are turned off on this deployment.");
+      const now = Date.now();
+      const s = {
+        id: crypto.randomUUID(),
+        report_id: id,
+        audience: body.audience,
+        created_by: crypto.randomUUID(),
+        created_at: new Date(now).toISOString(),
+        expires_at: new Date(now + body.expires_in_days * 86400000).toISOString(),
+        revoked_at: null,
+        view_count: 0,
+        last_viewed_at: null,
+        token: "t".repeat(43),
+      };
+      extras.reportShares.unshift(s);
+      return structuredClone(s);
+    },
+    revokeReportShare: async (_t: string, _r: string, id: string) => {
+      extras.reportShares.find((s) => s.id === id)!.revoked_at = new Date().toISOString();
+    },
+    publicReportUrl: (token: string) => `https://research.example.test/api/public/reports/${token}`,
+    openSharedReport: async (token: string, format: string) => {
+      const s = extras.reportShares.find((x) => x.token === token && !x.revoked_at);
+      if (!s) throw new ApiError(404, "not_found", "This link does not exist, has expired or was revoked.");
+      extras.downloads.push(`shared/${format}`);
+      const r = extras.reports.find((x) => x.id === s.report_id)!;
+      return new Blob([`<!DOCTYPE html><h1>${r.title}</h1>`], { type: format === "pdf" ? "application/pdf" : "text/html" });
     },
     getProjectAccess: async () => structuredClone(extras.access),
     setProjectMember: async (_t: string, _p: string, email: string, role: ProjectAccessView["members"][number]["role"]) => {

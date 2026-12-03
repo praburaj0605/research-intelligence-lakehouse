@@ -12,6 +12,7 @@ pub mod error;
 pub mod project_members;
 pub mod query;
 pub mod ratelimit;
+pub mod report_shares;
 pub mod reports;
 mod routes;
 pub mod scim;
@@ -110,6 +111,7 @@ pub fn app(state: AppState) -> Router {
         .merge(connectors::router())
         .merge(scim::router())
         .merge(agents::router())
+        .merge(report_shares::router())
         .layer(tower_http::limit::RequestBodyLimitLayer::new(max_body));
     let parts = uploads::part_router().layer(tower_http::limit::RequestBodyLimitLayer::new(
         uploads::MAX_PART_BYTES + 64 * 1024,

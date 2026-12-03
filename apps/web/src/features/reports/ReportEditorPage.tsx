@@ -6,9 +6,11 @@ import { useApi } from "../../api/context";
 import { useTenant } from "../../app/tenant-context";
 import type { Report, ReportBlock, ReportExport } from "../../api/schemas";
 import { Alert, Badge, Button, Card, Loading, PageHeader, SelectField, TextField } from "../../design-system/components";
+import { ShareCard } from "./ShareCard";
 
 const KIND_LABEL = { stats_run: "Analysis", query_run: "Query", copilot: "Copilot answer" } as const;
 const EXPORTS: { format: ReportExport; label: string; file: string }[] = [
+  { format: "report.pdf", label: "Download PDF", file: "pdf" },
   { format: "report.html", label: "Download HTML", file: "html" },
   { format: "report.md", label: "Download Markdown", file: "md" },
   { format: "bundle.zip", label: "Download reproducibility bundle", file: "zip" },
@@ -231,6 +233,7 @@ function Editor({ r }: { r: Report }) {
           </div>
         </Card>
       )}
+      {final && <ShareCard reportId={reportId} />}
       <section className="stack" aria-labelledby="preview-h">
         <h2 id="preview-h" className="section-title">
           Preview{dirty && " (save to update)"}

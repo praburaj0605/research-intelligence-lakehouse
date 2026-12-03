@@ -7,8 +7,10 @@
 //! A final report stores its document, so its exports never change.
 
 pub mod export;
+mod pdf;
 mod render;
 
+pub use pdf::to_pdf;
 pub use render::{to_html, to_markdown};
 
 use rdl_core::{ProjectId, TenantScope};
@@ -357,6 +359,9 @@ pub async fn resolve(
                     .unwrap_or_default();
                 let preview = query_preview(storage, scope, &run).await;
                 if !evidence.iter().any(|e| e.id == ev) {
+                    for (t, s) in &snaps {
+                        versions.insert((t.clone(), s.clone()), ());
+                    }
                     methods.push(format!(
                         "{ev}: read-only SQL query (SQL SHA-256 {}), {} row(s).",
                         &run.sql_sha256[..12],

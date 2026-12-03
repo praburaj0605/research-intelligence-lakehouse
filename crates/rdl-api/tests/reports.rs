@@ -122,6 +122,7 @@ async fn compose_finalize_and_export_a_report() {
         timeout_secs: 120,
         ..Default::default()
     };
+    settings.reports.public_links = true;
     let s = AppState::new(t.db.clone(), settings.clone())
         .unwrap()
         .with_lake(Some(lake.clone()));
@@ -254,6 +255,12 @@ async fn compose_finalize_and_export_a_report() {
     assert_eq!(doc["blocks"][1]["type"], "query", "{doc}");
     assert_eq!(doc["blocks"][1]["evidence"], "Q1");
     assert_eq!(doc["blocks"][1]["preview"][0][0], "North");
+    // A query's snapshots are listed with the data versions the report read.
+    assert_eq!(
+        doc["data_versions"][0][0], "scores",
+        "{}",
+        doc["data_versions"]
+    );
     assert_eq!(doc["evidence"][0]["id"], "Q1");
     assert!(doc["evidence"][0]["snapshots"]["scores"].is_string());
     assert!(doc["document_sha256"].is_null(), "drafts have no hash");
@@ -371,6 +378,48 @@ async fn compose_finalize_and_export_a_report() {
         .await
         .0,
         StatusCode::NOT_FOUND
+    );
+
+    let (st, pdf) = raw(&s, &tok, &format!("{url}/export/report.pdf")).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(pdf.starts_with(b"%PDF-"), "not a PDF");
+
+    // A public link carries no data from sensitive or restricted tables (TD-067).
+    let shares = format!("{url}/shares");
+    let public = json!({"audience": "link", "expires_in_days": 7});
+    let (st, made) = call(&s, "POST", &shares, Some(&tok), Some(public.clone())).await;
+    assert_eq!(st, StatusCode::CREATED, "{made}");
+    let public_url = format!("/public/reports/{}", made["token"].as_str().unwrap());
+    let anon = |uri: String| {
+        let s = s.clone();
+        async move {
+            let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
+            rdl_api::app(s).oneshot(req).await.unwrap().status()
+        }
+    };
+    assert_eq!(anon(public_url.clone()).await, StatusCode::OK);
+    let (st, _) = call(
+        &s,
+        "PUT",
+        &format!(
+            "/v1/tenants/{tid}/tables/{}/classification",
+            tables[0]["id"].as_str().unwrap()
+        ),
+        Some(&tok),
+        Some(json!({"sensitivity": "sensitive", "note": "scores"})),
+    )
+    .await;
+    assert!(st.is_success(), "{st}");
+    assert_eq!(
+        call(&s, "POST", &shares, Some(&tok), Some(public)).await.0,
+        StatusCode::CONFLICT
+    );
+    // ...and a link made before the label closes at once.
+    assert_eq!(anon(public_url).await, StatusCode::NOT_FOUND);
+    let org = json!({"audience": "organisation", "expires_in_days": 7});
+    assert_eq!(
+        call(&s, "POST", &shares, Some(&tok), Some(org)).await.0,
+        StatusCode::CREATED
     );
 
     // Other tenants see nothing; the trail is audited.

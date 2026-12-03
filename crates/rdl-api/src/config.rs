@@ -215,11 +215,22 @@ pub struct Settings {
     pub connectors: ConnectorSettings,
     /// Invitation emails over SMTP (US-2.2). `RDL_EMAIL__SMTP_URL` (usually `…_FILE`), `…__FROM`, `…__PUBLIC_URL`.
     pub email: crate::email::EmailSettings,
+    /// Report sharing (TD-067). `RDL_REPORTS__PUBLIC_LINKS=true` allows links that need no sign-in.
+    pub reports: ReportSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
     pub request_timeout_secs: u64,
     pub max_body_bytes: usize,
+}
+
+/// Report sharing (TD-067).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ReportSettings {
+    /// Allow "anyone with the link" shares of final reports (no sign-in). Off by
+    /// default; organisation-wide shares are always available.
+    pub public_links: bool,
 }
 
 /// Database connectors (EN-1.1, EN-1.5, TD-051).
@@ -436,6 +447,8 @@ struct Raw {
     connectors: ConnectorSettings,
     #[serde(default)]
     email: crate::email::EmailSettings,
+    #[serde(default)]
+    reports: ReportSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -549,6 +562,7 @@ impl Settings {
             stats: r.stats,
             connectors: r.connectors,
             email: r.email,
+            reports: r.reports,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -736,6 +750,7 @@ mod tests {
             stats: Default::default(),
             connectors: Default::default(),
             email: Default::default(),
+            reports: Default::default(),
             query: Default::default(),
             log_json: false,
             otel_enabled: false,

@@ -627,7 +627,24 @@ export const Report = z.object({
   finalized_at: z.string().nullable(),
 });
 export type Report = z.infer<typeof Report>;
-export type ReportExport = "report.md" | "report.html" | "bundle.zip";
+export type ReportExport = "report.pdf" | "report.md" | "report.html" | "bundle.zip";
+
+/** A link to a final report (TD-067): members of the organisation, or anyone with it. */
+export const ReportShare = z.object({
+  id: z.string().uuid(),
+  report_id: z.string().uuid(),
+  audience: z.enum(["organisation", "link"]),
+  created_by: z.string().uuid(),
+  created_at: z.string(),
+  expires_at: z.string(),
+  revoked_at: z.string().nullable(),
+  view_count: z.number(),
+  last_viewed_at: z.string().nullable(),
+});
+export type ReportShare = z.infer<typeof ReportShare>;
+/** The token is returned once, when the share is made. */
+export const CreatedShare = ReportShare.extend({ token: z.string() });
+export type CreatedShare = z.infer<typeof CreatedShare>;
 
 export const ProjectRole = z.enum([
   "project_owner",
@@ -904,6 +921,8 @@ export const Features = z.object({
   statistics: z.boolean(),
   /** US-2.2: invited people get an email. */
   invitation_emails: z.boolean().default(false),
+  /** TD-067: final reports can be shared with anyone who has the link. */
+  public_report_links: z.boolean().default(false),
 });
 export type Features = z.infer<typeof Features>;
 

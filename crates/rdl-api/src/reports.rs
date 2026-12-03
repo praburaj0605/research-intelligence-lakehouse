@@ -40,6 +40,14 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+/// TD-067: lay the report out as PDF/A, off the request threads (it is CPU work).
+pub(crate) async fn pdf(doc: Document, sha: Option<String>) -> ApiResult<Vec<u8>> {
+    tokio::task::spawn_blocking(move || rdl_reports::to_pdf(&doc, sha.as_deref()))
+        .await
+        .map_err(|e| ApiError::Internal(e.into()))?
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("PDF: {e}")))
+}
+
 fn title_ok(t: &str) -> ApiResult<&str> {
     let t = t.trim();
     if t.is_empty() || t.chars().count() > 300 {
@@ -212,7 +220,7 @@ pub async fn finalize_report(
 
 #[utoipa::path(get, path = "/v1/tenants/{tenant_id}/reports/{report_id}/export/{format}", tag = "reports",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("report_id" = Uuid, Path, description = "Report id"),
-           ("format" = String, Path, description = "`report.md`, `report.html` or `bundle.zip` (reproducibility bundle)")),
+           ("format" = String, Path, description = "`report.md`, `report.html`, `report.pdf` (PDF/A-2b) or `bundle.zip` (reproducibility bundle)")),
     responses((status = 200, description = "The export (audited as `report.export`)"), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn export_report(
     State(s): State<AppState>,
@@ -234,6 +242,12 @@ pub async fn export_report(
             "text/html; charset=utf-8",
             format!("{stem}.html"),
             rdl_reports::to_html(&doc, sha.as_deref()).into_bytes(),
+            None,
+        ),
+        "report.pdf" => (
+            "application/pdf",
+            format!("{stem}.pdf"),
+            pdf(doc.clone(), sha.clone()).await?,
             None,
         ),
         "bundle.zip" => {

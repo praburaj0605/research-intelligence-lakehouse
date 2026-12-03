@@ -549,6 +549,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/reports/{report_id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_shares"];
+        put?: never;
+        post: operations["create_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/reports/{report_id}/shares/{share_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revoke_share"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shared/reports/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["open_shared"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/reports/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["open_public"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/agents": {
         parameters: {
             query?: never;
@@ -1803,6 +1867,10 @@ export interface components {
             /** @description Shown once; only its hash is stored. Give it to the identity provider. */
             secret: string;
         };
+        CreatedShare: components["schemas"]["ReportShare"] & {
+            /** @description Shown once: the secret part of the link. */
+            token: string;
+        };
         DataConnection: {
             /** Format: uuid */
             id: string;
@@ -2132,6 +2200,8 @@ export interface components {
             statistics: boolean;
             /** @description Invited people get an email (US-2.2: an SMTP server is configured). */
             invitation_emails: boolean;
+            /** @description Final reports can be shared with anyone who has the link (TD-067). */
+            public_report_links: boolean;
         };
         GroupRole: {
             /** @description Group name exactly as the identity provider sends it. */
@@ -2207,6 +2277,15 @@ export interface components {
         NewScimToken: {
             /** @description e.g. "Entra ID provisioning". */
             name: string;
+        };
+        NewShare: {
+            /** @description `organisation` or `link`. */
+            audience: string;
+            /**
+             * Format: int64
+             * @description Default 30, at most 365.
+             */
+            expires_in_days?: number;
         };
         /** @enum {string} */
         Outcome: "success" | "denied" | "failure";
@@ -2451,6 +2530,27 @@ export interface components {
             updated_at: string;
             /** Format: date-time */
             finalized_at: string | null;
+        };
+        /** @description A link to a final report's frozen document. The token itself is never stored. */
+        ReportShare: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            report_id: string;
+            /** @description `organisation` (members sign in) or `link` (anyone with the link). */
+            audience: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+            /** Format: int32 */
+            view_count: number;
+            /** Format: date-time */
+            last_viewed_at: string | null;
         };
         RerunRequest: {
             /** @description `pinned`: the same snapshots (expect the same output hash). `latest`: the current version of the table. */
@@ -4761,6 +4861,208 @@ export interface operations {
             };
         };
     };
+    list_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Report id */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportShare"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Report id */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewShare"];
+            };
+        };
+        responses: {
+            /** @description Shared (audited `report.share`); the token is shown only now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedShare"];
+                };
+            };
+            /** @description Not allowed: public links off, or not an admin or data steward */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The report is a draft, or read sensitive or restricted tables */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revoke_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Report id */
+                report_id: string;
+                /** @description Share id */
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked at once (audited `report.unshare`) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    open_shared: {
+        parameters: {
+            query?: {
+                /** @description `html` (default) or `pdf`. */
+                format?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description The share token */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frozen report (any signed-in member of its organisation; audited `report.view_shared`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, expired or revoked, or not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    open_public: {
+        parameters: {
+            query?: {
+                /** @description `html` (default) or `pdf`. */
+                format?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description The share token */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frozen report, for anyone with a live link (where the deployment allows such links) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, expired, revoked, not public, or public links are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_agents: {
         parameters: {
             query?: never;
@@ -6690,7 +6992,7 @@ export interface operations {
                 tenant_id: string;
                 /** @description Report id */
                 report_id: string;
-                /** @description `report.md`, `report.html` or `bundle.zip` (reproducibility bundle) */
+                /** @description `report.md`, `report.html`, `report.pdf` (PDF/A-2b) or `bundle.zip` (reproducibility bundle) */
                 format: string;
             };
             cookie?: never;

@@ -25,6 +25,11 @@ chrono.workspace = true
 tempfile = "3.27.0"
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+# PDF export (TD-067): pure Rust, text shaping and font subsetting, SVG charts, PDF/A.
+krilla = { version = "0.8.2", default-features = false, features = ["simple-text"] }
+krilla-svg = "0.8.1"
+usvg = "0.47.0"
+skrifa = "0.42.0"
 
 [dev-dependencies]
 rdl-db = { path = "../rdl-db", features = ["testing"] }

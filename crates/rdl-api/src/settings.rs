@@ -33,6 +33,8 @@ pub struct Features {
     pub statistics: bool,
     /// Invited people get an email (US-2.2: an SMTP server is configured).
     pub invitation_emails: bool,
+    /// Final reports can be shared with anyone who has the link (TD-067).
+    pub public_report_links: bool,
 }
 
 #[utoipa::path(get, path = "/v1/features", tag = "identity",
@@ -44,6 +46,7 @@ pub async fn features(State(s): State<AppState>, _u: AuthUser) -> Json<Features>
         copilot: lake && s.settings.ai != rdl_ai::AiSettings::Disabled,
         statistics: lake && s.settings.stats.enabled,
         invitation_emails: s.settings.email.enabled(),
+        public_report_links: s.settings.reports.public_links,
     })
 }
 

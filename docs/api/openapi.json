@@ -2787,6 +2787,302 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/reports/{report_id}/shares": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "list_shares",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Report id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportShare"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "create_share",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Report id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShare"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Shared (audited `report.share`); the token is shown only now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedShare"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed: public links off, or not an admin or data steward",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The report is a draft, or read sensitive or restricted tables",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/reports/{report_id}/shares/{share_id}": {
+      "delete": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "revoke_share",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Report id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "share_id",
+            "in": "path",
+            "description": "Share id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked at once (audited `report.unshare`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shared/reports/{token}": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "open_shared",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "The share token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`html` (default) or `pdf`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The frozen report (any signed-in member of its organisation; audited `report.view_shared`)"
+          },
+          "404": {
+            "description": "Unknown, expired or revoked, or not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/reports/{token}": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "open_public",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "The share token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`html` (default) or `pdf`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The frozen report, for anyone with a live link (where the deployment allows such links)"
+          },
+          "404": {
+            "description": "Unknown, expired, revoked, not public, or public links are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/agents": {
       "get": {
         "tags": [
@@ -5574,7 +5870,7 @@
           {
             "name": "format",
             "in": "path",
-            "description": "`report.md`, `report.html` or `bundle.zip` (reproducibility bundle)",
+            "description": "`report.md`, `report.html`, `report.pdf` (PDF/A-2b) or `bundle.zip` (reproducibility bundle)",
             "required": true,
             "schema": {
               "type": "string"
@@ -8691,6 +8987,25 @@
           }
         ]
       },
+      "CreatedShare": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ReportShare"
+          },
+          {
+            "type": "object",
+            "required": [
+              "token"
+            ],
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Shown once: the secret part of the link."
+              }
+            }
+          }
+        ]
+      },
       "DataConnection": {
         "type": "object",
         "required": [
@@ -9553,7 +9868,8 @@
           "lakehouse",
           "copilot",
           "statistics",
-          "invitation_emails"
+          "invitation_emails",
+          "public_report_links"
         ],
         "properties": {
           "lakehouse": {
@@ -9571,6 +9887,10 @@
           "invitation_emails": {
             "type": "boolean",
             "description": "Invited people get an email (US-2.2: an SMTP server is configured)."
+          },
+          "public_report_links": {
+            "type": "boolean",
+            "description": "Final reports can be shared with anyone who has the link (TD-067)."
           }
         }
       },
@@ -9799,6 +10119,23 @@
           "name": {
             "type": "string",
             "description": "e.g. \"Entra ID provisioning\"."
+          }
+        }
+      },
+      "NewShare": {
+        "type": "object",
+        "required": [
+          "audience"
+        ],
+        "properties": {
+          "audience": {
+            "type": "string",
+            "description": "`organisation` or `link`."
+          },
+          "expires_in_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Default 30, at most 365."
           }
         }
       },
@@ -10501,6 +10838,65 @@
             "format": "date-time"
           },
           "finalized_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ReportShare": {
+        "type": "object",
+        "description": "A link to a final report's frozen document. The token itself is never stored.",
+        "required": [
+          "id",
+          "report_id",
+          "audience",
+          "created_by",
+          "created_at",
+          "expires_at",
+          "revoked_at",
+          "view_count",
+          "last_viewed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "audience": {
+            "type": "string",
+            "description": "`organisation` (members sign in) or `link` (anyone with the link)."
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "view_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "last_viewed_at": {
             "type": [
               "string",
               "null"

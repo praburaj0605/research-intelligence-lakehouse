@@ -19,6 +19,8 @@ import type {
   AiStep,
   StatsRun,
   Report,
+  ReportShare,
+  CreatedShare,
   ProjectAccessView,
   ClassificationView,
   TenantQuotas,
@@ -88,6 +90,8 @@ export type ContractChecks = [
   Assert<Satisfies<Omit<S["SsoMapping"], "group_roles" | "domain_role">, Omit<SsoMapping, "group_roles" | "domain_role">>>,
   Assert<Satisfies<SsoMapping, S["SsoMapping"]>>,
   Assert<Satisfies<S["Features"], Features>>,
+  Assert<Satisfies<Omit<S["ReportShare"], "audience">, Omit<ReportShare, "audience">>>,
+  Assert<Satisfies<Omit<S["CreatedShare"], "audience">, Omit<CreatedShare, "audience">>>,
   Assert<Satisfies<Omit<S["ProjectExport"], "status">, Omit<ProjectExport, "status">>>,
   Assert<Satisfies<Omit<S["DesignItem"], "kind" | "details">, Omit<DesignItem, "kind" | "details">>>,
   // kind/status are narrowed to their CHECK values; proposal and decision are validated JSON objects.

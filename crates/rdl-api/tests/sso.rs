@@ -161,7 +161,8 @@ async fn groups_and_domains_map_to_roles_at_sign_in() {
         (st, f),
         (
             StatusCode::OK,
-            json!({"lakehouse": false, "copilot": false, "statistics": false})
+            json!({"lakehouse": false, "copilot": false, "statistics": false,
+                    "invitation_emails": false, "public_report_links": false})
         )
     );
     assert_eq!(

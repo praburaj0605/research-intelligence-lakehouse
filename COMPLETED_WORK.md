@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 7, 2026-12-04
+### Report PDF and sharing (TD-067)
+- Final reports download as PDF/A and can be shared by link with the organisation, even outside the project. Where the deployment allows it, admins and data stewards can make links for anyone, but never for reports that read sensitive or restricted tables. Links expire, can be revoked, and every view is audited. Fixed on the way: a query's table versions were missing from a report's "Data versions" section.
 ### Invitation emails (US-2.2, TD-066)
 - Invited people get an email through any SMTP service when one is configured; once per invitation per hour at most, never after acceptance. The members page says whether an email went out.
 ### Project details can be edited (US-3.1)

@@ -23,6 +23,8 @@ import {
   AiStep,
   StatsRun,
   Report,
+  ReportShare,
+  CreatedShare,
   ProjectAccessView,
   ClassificationView,
   TenantQuotas,
@@ -146,6 +148,13 @@ export interface ApiClient {
   updateReport(tenantId: string, reportId: string, body: { title: string; blocks: ReportBlock[] }): Promise<Report>;
   finalizeReport(tenantId: string, reportId: string): Promise<Report>;
   exportReport(tenantId: string, reportId: string, format: ReportExport): Promise<Blob>;
+  listReportShares(tenantId: string, reportId: string): Promise<ReportShare[]>;
+  createReportShare(tenantId: string, reportId: string, body: { audience: ReportShare["audience"]; expires_in_days: number }): Promise<CreatedShare>;
+  revokeReportShare(tenantId: string, reportId: string, shareId: string): Promise<void>;
+  /** A report shared with the organisation, as HTML or PDF (signed in). */
+  openSharedReport(token: string, format: "html" | "pdf"): Promise<Blob>;
+  /** The address of a link anyone can open (served by the API, no sign-in). */
+  publicReportUrl(token: string): string;
   createStatsRun(
     tenantId: string,
     projectId: string,
@@ -273,6 +282,21 @@ export function createApiClient(
         headers: token ? { authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new ApiError(res.status, "download_failed", "Could not export the report.");
+      return res.blob();
+    },
+    listReportShares: (t, r) => request(z.array(ReportShare), `/v1/tenants/${t}/reports/${r}/shares`),
+    createReportShare: (t, r, body) => request(CreatedShare, `/v1/tenants/${t}/reports/${r}/shares`, { method: "POST", body: JSON.stringify(body) }),
+    revokeReportShare: async (t, r, id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/reports/${r}/shares/${id}`, { method: "DELETE" });
+    },
+    publicReportUrl: (token) => new URL(`${baseUrl}/public/reports/${encodeURIComponent(token)}`, window.location.origin).toString(),
+    async openSharedReport(token, format) {
+      const auth = getToken();
+      const res = await fetchImpl(`${baseUrl}/v1/shared/reports/${encodeURIComponent(token)}?format=${format}`, {
+        headers: auth ? { authorization: `Bearer ${auth}` } : {},
+      });
+      if (!res.ok)
+        throw new ApiError(res.status, "not_found", res.status === 404 ? "This link does not exist, has expired or was revoked." : "Could not open the report.");
       return res.blob();
     },
     getProjectAccess: (t, p) => request(ProjectAccessView, `/v1/tenants/${t}/projects/${p}/members`),

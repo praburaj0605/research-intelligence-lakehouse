@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 7, 2026-12-04: report PDF and sharing (TD-067)
+| Check | How | Result |
+|---|---|---|
+| API | `report_shares.rs`: draft refused; bad input 422; organisation member outside a restricted project opens HTML and PDF, views audited and counted; outsider 404, anonymous 401, organisation link not public; public links off by default (403), admin/steward only when on; revoke and expiry close links; audit trail | pass |
+| Sensitivity | `reports.rs`: public link refused (409) after a table is labelled sensitive, and an earlier public link closes (404); query snapshots listed in data versions; PDF export starts with `%PDF-` | pass |
+| PDF | unit tests: PDF/A-2b validator, 6 pages, header repeated, text extractable; wrapping cuts long words; checked by eye (tables, chart, Greek and Cyrillic) | pass |
+| Web | share card (organisation default, expiry, token shown once, revoke), anyone-links only where allowed, shared page in a sandbox with PDF download and a dead-link message; 118 web tests | pass |
+| Faults caught | admin/steward rule removed; view-time sensitivity check removed; anyone-link offered whatever the setting | each fails its test |
+
 ## Session 7, 2026-12-04: invitation emails (TD-066)
 | Check | How | Result |
 |---|---|---|

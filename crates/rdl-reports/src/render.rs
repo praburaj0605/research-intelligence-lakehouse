@@ -7,7 +7,7 @@ use std::fmt::Write;
 
 const MAX_TABLE_ROWS: usize = 50;
 
-fn num(v: &Value) -> String {
+pub(crate) fn num(v: &Value) -> String {
     match v {
         Value::Number(_) => {
             let x = v.as_f64().unwrap_or(f64::NAN);
@@ -35,7 +35,7 @@ fn p(v: &Value) -> String {
 }
 
 /// Key results of a statistical result as (label, value) rows.
-fn key_results(r: &Value) -> Vec<(String, String)> {
+pub(crate) fn key_results(r: &Value) -> Vec<(String, String)> {
     let mut rows = Vec::new();
     if r["statistic"].is_object() {
         let df = match &r["statistic"]["df"] {
@@ -92,7 +92,7 @@ fn key_results(r: &Value) -> Vec<(String, String)> {
     rows
 }
 
-fn assumptions(r: &Value) -> Vec<[String; 4]> {
+pub(crate) fn assumptions(r: &Value) -> Vec<[String; 4]> {
     r["assumptions"]
         .as_array()
         .into_iter()
@@ -114,9 +114,9 @@ fn assumptions(r: &Value) -> Vec<[String; 4]> {
 }
 
 /// A result table: name, columns, rows shown, total rows.
-type ResultTable = (String, Vec<String>, Vec<Vec<String>>, usize);
+pub(crate) type ResultTable = (String, Vec<String>, Vec<Vec<String>>, usize);
 
-fn tables(r: &Value) -> Vec<ResultTable> {
+pub(crate) fn tables(r: &Value) -> Vec<ResultTable> {
     r["tables"]
         .as_array()
         .into_iter()
@@ -190,7 +190,7 @@ fn md_text(s: &str) -> String {
         .join("\n")
 }
 
-fn header(doc: &Document, sha: Option<&str>) -> String {
+pub(crate) fn header(doc: &Document, sha: Option<&str>) -> String {
     let status = if doc.status == "final" {
         "Final"
     } else {
@@ -441,7 +441,7 @@ const T: f64 = 10.0;
 const B: f64 = 36.0;
 
 /// A static SVG of an engine figure (histogram, bar or scatter); `None` for other kinds.
-fn svg(fig: &Value) -> Option<String> {
+pub(crate) fn svg(fig: &Value) -> Option<String> {
     let (iw, ih) = (W - L - R, H - T - B);
     let title = esc(fig["title"].as_str().unwrap_or("Figure"));
     let mut o = format!(
@@ -838,6 +838,38 @@ mod tests {
                 engine: None,
                 executed_at: None,
             }],
+        }
+    }
+
+    #[test]
+    fn pdf_is_archival_paginated_and_carries_the_text() {
+        let mut d = doc();
+        d.status = "final".into();
+        d.blocks.push(DocBlock::Query {
+            evidence: "Q1".into(),
+            note: "Readmissions by ward, 2025–2026 (Ünïcödé, Ελληνικά, кириллица).".into(),
+            sql: "SELECT ward, count(*) FROM admissions GROUP BY ward".into(),
+            row_count: Some(140),
+            truncated: Some(false),
+            columns: vec!["ward".into(), "readmissions".into()],
+            preview: (0..140)
+                .map(|i| vec![json!(format!("Ward {i}")), json!(i * 3)])
+                .collect(),
+        });
+        let sha = "d".repeat(64);
+        let pdf = crate::to_pdf(&d, Some(&sha)).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(
+            text.contains("pdfaid:part") && text.contains("pdfaid:conformance"),
+            "PDF/A metadata"
+        );
+        assert!(
+            !text.contains("/JavaScript") && !text.contains("/JS "),
+            "no scripts"
+        );
+        if let Ok(path) = std::env::var("RDL_WRITE_PDF") {
+            std::fs::write(path, &pdf).unwrap();
         }
     }
 

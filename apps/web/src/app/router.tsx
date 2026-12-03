@@ -14,6 +14,7 @@ const CopilotPage = lazy(() => import("../features/copilot/CopilotPage").then((m
 const AnalyzePage = lazy(() => import("../features/analyze/AnalyzePage").then((m) => ({ default: m.AnalyzePage })));
 const ReportsPage = lazy(() => import("../features/reports/ReportsPage").then((m) => ({ default: m.ReportsPage })));
 const ReportEditorPage = lazy(() => import("../features/reports/ReportEditorPage").then((m) => ({ default: m.ReportEditorPage })));
+const SharedReportPage = lazy(() => import("../features/reports/SharedReportPage").then((m) => ({ default: m.SharedReportPage })));
 const SettingsPage = lazy(() => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const SearchPage = lazy(() => import("../features/search/SearchPage").then((m) => ({ default: m.SearchPage })));
 const MembersPage = lazy(() => import("../features/members/MembersPage").then((m) => ({ default: m.MembersPage })));
@@ -61,6 +62,7 @@ export function AppRouter({ onSignOut }: { onSignOut?: () => void }) {
             { path: "projects/:projectId/analyze", element: <Page><AnalyzePage /></Page> },
             { path: "projects/:projectId/reports", element: <Page><ReportsPage /></Page> },
             { path: "projects/:projectId/reports/:reportId", element: <Page><ReportEditorPage /></Page> },
+            { path: "shared/reports/:token", element: <Page><SharedReportPage /></Page> },
             { path: "search", element: <Page><SearchPage /></Page> },
             { path: "settings", element: <Page><SettingsPage /></Page> },
             { path: "members", element: <Page><MembersPage /></Page> },

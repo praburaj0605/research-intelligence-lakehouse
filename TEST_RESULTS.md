@@ -1,5 +1,12 @@
 # Test Results
 
+## Session 7, 2026-12-04: storage drill (DG-6, TD-070)
+| Check | How | Result |
+|---|---|---|
+| Lifecycle | versioning on; three rules accepted and read back; a deleted object recovered from its earlier version | pass (RustFS 1.0.6, CI) |
+| Scoped credentials | STS session policy: own prefix read/write/list; other tenant and other bucket refused; control with a wider policy reads | pass (CI) |
+| Backup / restore | copy, delete, restore; SHA-256 manifest identical (7 objects) | pass (CI) |
+
 ## Session 7, 2026-12-04: small items (TD-069)
 | Check | How | Result |
 |---|---|---|

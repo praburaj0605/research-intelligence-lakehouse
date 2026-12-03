@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 7, 2026-12-04
+### Storage drill (DG-6, TD-070)
+- A drill script checks lifecycle rules and versioned recovery, tenant-scoped credentials and backup/restore with checksums. It passes on RustFS in CI and can be run against any S3-compatible store before go-live.
 ### Small items (TD-069)
 - Research design items can be renamed in place. Snowflake connections accept encrypted private keys with their passphrase (KI-044). Database statements show up as spans in request traces, without values.
 ### Dataset search by meaning (US-5.6, TD-068)

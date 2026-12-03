@@ -112,6 +112,17 @@ as_tenant s3api list-objects-v2 --bucket "$B" --prefix "$T2/" >/dev/null 2>&1 \
 as_tenant s3api list-objects-v2 --bucket "$BK" >/dev/null 2>&1 \
   && fail "scoped credentials reached another bucket"
 ok "scoped credentials refused for another tenant and another bucket"
+# Control: the same request with a policy that includes the other tenant
+# succeeds, so the refusals above come from the session policy.
+sed "s#$T1/\*#tenants/*#g" "$WORK/policy.json" > "$WORK/wide.json"
+wide="$(s3 sts assume-role --role-arn arn:aws:iam::000000000000:role/rdl-tenant \
+  --role-session-name drill-control --duration-seconds 900 --policy "file://$WORK/wide.json" --output json)"
+eval "$(python3 -c 'import json,sys; c=json.load(sys.stdin)["Credentials"]
+print("WK=%s WS=%s WT=%s" % (c["AccessKeyId"], c["SecretAccessKey"], c["SessionToken"]))' <<<"$wide")"
+AWS_ACCESS_KEY_ID="$WK" AWS_SECRET_ACCESS_KEY="$WS" AWS_SESSION_TOKEN="$WT" \
+  s3 s3api get-object --bucket "$B" --key "$T2/projects/p/raw/other.csv" "$WORK/x" >/dev/null \
+  || fail "control: a wider session policy should read the other tenant's object"
+ok "control: a wider session policy reads it, so the policy is what refuses"
 
 echo "== 3. Backup and restore"
 for i in 1 2 3 4 5; do

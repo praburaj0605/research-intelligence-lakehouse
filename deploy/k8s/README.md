@@ -248,6 +248,11 @@ Logs (`kubectl logs`), the `/healthz` and `/readyz` endpoints and OpenTelemetry 
 
 ## Erasure and backups (KI-029)
 
+Before go-live, run `deploy/drills/storage-drill.sh` against the
+institution's object store (TD-070). It checks versioning and lifecycle
+rules, tenant-scoped credentials and a backup/restore with checksums. It
+creates and removes its own buckets.
+
 When a project is erased, the platform removes the project's rows, stored
 objects and lake tables (TD-032). Copies outside the platform remain until
 their own retention ends:

@@ -55,7 +55,7 @@ DG-6 matrix for RustFS 1.0.6 (digest `ee717072…`), verified in CI:
 | Multipart upload > 1 part, abort on error/limit | ✅ |
 | Range reads inside a multipart object | ✅ |
 | Prefix listing (tenant/project/zone) | ✅ |
-| Lifecycle, IAM-scoped credentials, backup/restore | ⏳ not yet tested |
+| Lifecycle, IAM-scoped credentials, backup/restore | ✅ since 2026-12-04 (TD-070, `deploy/drills/storage-drill.sh`) |
 
 Accepted for the data path; the open rows must pass before the pilot (M7).
 
@@ -359,6 +359,15 @@ _2026-11-27_
 - **Evidence stays in the project.** A hypothesis may cite only query runs, statistics runs, copilot runs and reports of the same project; the API checks each one exists there.
 - **Permissions.** These items are project content: the project write trigger applies (a writing role is needed, and archived projects are read-only). A delete trigger applies the same checks, except to cascades from erasing the whole project. Every change is audited (`design_item.create`, `design_item.update`, `design_item.delete`), and exports include the items (`history/research_design.json`).
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
+Accepted.
+
+## TD-070: Storage drill (DG-6 closed)
+_2026-12-04_
+- **What.** `deploy/drills/storage-drill.sh` checks what the platform expects of its object store beyond the data path. The same script runs against RustFS in CI (job `storage-drill`) and, before go-live, against an institution's own S3-compatible store.
+- **Lifecycle.** Versioning is on. Rules that expire noncurrent versions (30 days), abort stale multipart uploads (1 day) and expire quarantine objects (7 days) are accepted and read back. A deleted object is recovered from its earlier version (the erasure note, KI-029, relies on this). Expiry itself takes days and is not timed by the drill.
+- **Tenant-scoped credentials.** STS AssumeRole with a session policy for one tenant's prefix can read, write and list there. It is refused for another tenant's prefix and for another bucket. A control session with a wider policy reads the other tenant's object, which shows that the session policy, not an error, is what refuses. This is the mechanism behind the catalog's vended credentials (KI-022). Dedicated-tier tenants also get their own bucket (overlay `dedicated`).
+- **Backup and restore.** The bucket is copied to a backup bucket, the originals are deleted, then restored, and every object's SHA-256 matches the manifest taken before.
+- **Result.** It passed on RustFS 1.0.6 in CI. DG-6 is closed.
 Accepted.
 
 ## TD-069: Small items: design renames, encrypted Snowflake keys, database spans

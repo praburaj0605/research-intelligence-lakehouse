@@ -35,6 +35,8 @@ pub struct Features {
     pub invitation_emails: bool,
     /// Final reports can be shared with anyone who has the link (TD-067).
     pub public_report_links: bool,
+    /// Dataset search can also match by meaning, for tenants with AI on (TD-068).
+    pub meaning_search: bool,
 }
 
 #[utoipa::path(get, path = "/v1/features", tag = "identity",
@@ -47,6 +49,7 @@ pub async fn features(State(s): State<AppState>, _u: AuthUser) -> Json<Features>
         statistics: lake && s.settings.stats.enabled,
         invitation_emails: s.settings.email.enabled(),
         public_report_links: s.settings.reports.public_links,
+        meaning_search: !s.embedders.is_empty(),
     })
 }
 

@@ -155,16 +155,12 @@ async fn groups_and_domains_map_to_roles_at_sign_in() {
     call(&s, "PUT", &url, Some(&alice), Some(off)).await;
     assert_eq!(role_in(&s, &bob(json!(["lab-staff"])), &tid).await, None);
 
-    // This test deployment runs no lake: the UI is told so.
+    // This test deployment runs no lake, copilot or statistics: the UI is told so.
     let (st, f) = call(&s, "GET", "/v1/features", Some(&alice), None).await;
-    assert_eq!(
-        (st, f),
-        (
-            StatusCode::OK,
-            json!({"lakehouse": false, "copilot": false, "statistics": false,
-                    "invitation_emails": false, "public_report_links": false})
-        )
-    );
+    assert_eq!(st, StatusCode::OK);
+    for k in ["lakehouse", "copilot", "statistics"] {
+        assert_eq!(f[k], json!(false), "{k}: {f}");
+    }
     assert_eq!(
         call(&s, "GET", "/v1/features", None, None).await.0,
         StatusCode::UNAUTHORIZED

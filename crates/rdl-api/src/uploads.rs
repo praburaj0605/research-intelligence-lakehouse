@@ -435,7 +435,8 @@ pub async fn update_table(
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 pub struct SearchParams {
-    /// Words to find in titles, SQL names, descriptions, tags and column names (prefix match).
+    /// Words to find in titles, SQL names, descriptions, tags and column names (prefix match);
+    /// with an embedding model, also tables close in meaning (TD-068).
     pub q: String,
     /// Only this project.
     pub project_id: Option<Uuid>,
@@ -459,7 +460,8 @@ pub async fn search_datasets(
         ));
     }
     Ok(Json(
-        s.db.search_datasets(
+        crate::meaning::search(
+            &s,
             &scope,
             &p.q,
             p.project_id.map(ProjectId),

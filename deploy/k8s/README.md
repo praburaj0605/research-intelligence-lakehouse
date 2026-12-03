@@ -230,6 +230,17 @@ Logs (`kubectl logs`), the `/healthz` and `/readyz` endpoints and OpenTelemetry 
    # RDL_AI__API_KEY_FILE=/run/secrets/rdl/ai-api-key
    ```
 
+   Search by meaning (TD-068) needs an embedding model from the same
+   provider. Without one, dataset search matches words only. Anthropic offers
+   no embeddings, so with Anthropic as the provider search also matches words only:
+
+   ```
+   RDL_AI__EMBEDDING_MODEL=text-embedding-3-small        # openai_compatible (OpenAI, vLLM, Ollama: nomic-embed-text)
+   RDL_AI__EMBEDDING_MODEL=amazon.titan-embed-text-v2:0  # bedrock (or cohere.embed-multilingual-v3)
+   RDL_AI__EMBEDDING_MODEL=text-embedding-005            # vertex (or gemini-embedding-001)
+   RDL_AI__EMBEDDING_DEPLOYMENT=research-embed           # azure_openai: a text-embedding-3 deployment
+   ```
+
    A workspace admin then chooses it on the settings page. Allow the
    model's address in the backend egress NetworkPolicy. The copilot is then hidden in the web application, because
    `GET /v1/features` reports it as off.

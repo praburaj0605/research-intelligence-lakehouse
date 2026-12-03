@@ -2556,7 +2556,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Words to find in titles, SQL names, descriptions, tags and column names (prefix match).",
+            "description": "Words to find in titles, SQL names, descriptions, tags and column names (prefix match);\nwith an embedding model, also tables close in meaning (TD-068).",
             "required": true,
             "schema": {
               "type": "string"
@@ -9448,7 +9448,8 @@
           "row_count",
           "column_count",
           "matched_columns",
-          "rank"
+          "rank",
+          "similarity"
         ],
         "properties": {
           "table_id": {
@@ -9499,6 +9500,14 @@
           "rank": {
             "type": "number",
             "format": "float"
+          },
+          "similarity": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "How close in meaning (cosine, 0–1) when the search used embeddings\n(TD-068); null for a match by words only."
           }
         }
       },
@@ -9869,7 +9878,8 @@
           "copilot",
           "statistics",
           "invitation_emails",
-          "public_report_links"
+          "public_report_links",
+          "meaning_search"
         ],
         "properties": {
           "lakehouse": {
@@ -9891,6 +9901,10 @@
           "public_report_links": {
             "type": "boolean",
             "description": "Final reports can be shared with anyone who has the link (TD-067)."
+          },
+          "meaning_search": {
+            "type": "boolean",
+            "description": "Dataset search can also match by meaning, for tenants with AI on (TD-068)."
           }
         }
       },

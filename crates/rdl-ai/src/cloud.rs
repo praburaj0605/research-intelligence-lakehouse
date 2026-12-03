@@ -17,6 +17,8 @@ const SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
 
 pub(crate) struct Bedrock {
     http: reqwest::Client,
+    /// The regional endpoint, without a trailing slash.
+    base: String,
     url: String,
     region: String,
     model: String,
@@ -45,6 +47,7 @@ impl Bedrock {
         };
         Ok(Self {
             http,
+            base: endpoint.to_string(),
             url: format!(
                 "{endpoint}/model/{}/converse",
                 percent_encoding::utf8_percent_encode(model, SEGMENT)
@@ -73,6 +76,7 @@ impl Bedrock {
             std::sync::Arc::new(object_store::client::StaticCredentialProvider::new(cred));
         Self {
             http,
+            base: endpoint.to_string(),
             url: format!(
                 "{endpoint}/model/{}/converse",
                 percent_encoding::utf8_percent_encode(model, SEGMENT)
@@ -94,6 +98,48 @@ pub(crate) fn aws_credentials(region: &str) -> Result<AwsCredentialProvider, Llm
     Ok(s3.credentials().clone())
 }
 
+impl Bedrock {
+    /// A JSON POST, signed with the API key or SigV4; an error status is an error.
+    async fn post(&self, url: &str, body: Vec<u8>) -> Result<serde_json::Value, LlmError> {
+        let mut r = self
+            .http
+            .post(url)
+            .header("content-type", "application/json");
+        match &self.auth {
+            BedrockAuth::ApiKey(k) => r = r.bearer_auth(k),
+            BedrockAuth::SigV4(provider) => {
+                let cred = provider
+                    .get_credential()
+                    .await
+                    .map_err(|e| LlmError::Provider(format!("AWS credentials: {e}")))?;
+                let mut signed = http::Request::builder()
+                    .method("POST")
+                    .uri(url)
+                    .header("content-type", "application/json")
+                    .body(object_store::client::HttpRequestBody::from(body.clone()))
+                    .map_err(|e| LlmError::Provider(e.to_string()))?;
+                AwsAuthorizer::new(&cred, "bedrock", &self.region)
+                    .try_authorize(&mut signed, None)
+                    .map_err(|e| LlmError::Provider(format!("signing: {e}")))?;
+                for (k, v) in signed.headers() {
+                    r = r.header(k, v);
+                }
+            }
+        }
+        let res = r.body(body).send().await.map_err(http_error)?;
+        let status = res.status();
+        let v: serde_json::Value = res.json().await.map_err(http_error)?;
+        if !status.is_success() {
+            let msg = v["message"]
+                .as_str()
+                .or(v["Message"].as_str())
+                .unwrap_or("request failed");
+            return Err(LlmError::Provider(format!("{status}: {msg}")));
+        }
+        Ok(v)
+    }
+}
+
 impl LlmProvider for Bedrock {
     fn name(&self) -> String {
         format!("bedrock:{}", self.model)
@@ -107,41 +153,7 @@ impl LlmProvider for Bedrock {
                 "inferenceConfig": { "maxTokens": req.max_tokens },
             }))
             .map_err(|e| LlmError::Provider(e.to_string()))?;
-            let mut r = self
-                .http
-                .post(&self.url)
-                .header("content-type", "application/json");
-            match &self.auth {
-                BedrockAuth::ApiKey(k) => r = r.bearer_auth(k),
-                BedrockAuth::SigV4(provider) => {
-                    let cred = provider
-                        .get_credential()
-                        .await
-                        .map_err(|e| LlmError::Provider(format!("AWS credentials: {e}")))?;
-                    let mut signed = http::Request::builder()
-                        .method("POST")
-                        .uri(&self.url)
-                        .header("content-type", "application/json")
-                        .body(object_store::client::HttpRequestBody::from(body.clone()))
-                        .map_err(|e| LlmError::Provider(e.to_string()))?;
-                    AwsAuthorizer::new(&cred, "bedrock", &self.region)
-                        .try_authorize(&mut signed, None)
-                        .map_err(|e| LlmError::Provider(format!("signing: {e}")))?;
-                    for (k, v) in signed.headers() {
-                        r = r.header(k, v);
-                    }
-                }
-            }
-            let res = r.body(body).send().await.map_err(http_error)?;
-            let status = res.status();
-            let v: serde_json::Value = res.json().await.map_err(http_error)?;
-            if !status.is_success() {
-                let msg = v["message"]
-                    .as_str()
-                    .or(v["Message"].as_str())
-                    .unwrap_or("request failed");
-                return Err(LlmError::Provider(format!("{status}: {msg}")));
-            }
+            let v = self.post(&self.url, body).await?;
             let text = v["output"]["message"]["content"]
                 .as_array()
                 .map(|c| {
@@ -167,6 +179,8 @@ impl LlmProvider for Bedrock {
 /// a service account key, or the metadata server).
 pub(crate) struct Vertex {
     http: reqwest::Client,
+    /// `{host}/v1/projects/{project}/locations/{location}`.
+    prefix: String,
     url: String,
     anthropic: bool,
     model: String,
@@ -220,12 +234,14 @@ impl Vertex {
         } else {
             ("google", "generateContent")
         };
+        let prefix = format!("{host}/v1/projects/{}/locations/{}", v.project, v.location);
         Ok(Self {
             http,
             url: format!(
-                "{host}/v1/projects/{}/locations/{}/publishers/{publisher}/models/{}:{method}",
-                v.project, v.location, v.model
+                "{prefix}/publishers/{publisher}/models/{}:{method}",
+                v.model
             ),
+            prefix,
             anthropic,
             model: v.model.clone(),
             auth,
@@ -311,6 +327,104 @@ impl LlmProvider for Vertex {
                 input_tokens: input.as_u64().unwrap_or(0) as u32,
                 output_tokens: output.as_u64().unwrap_or(0) as u32,
             })
+        })
+    }
+}
+
+/// Bedrock embeddings (TD-068): Cohere models take a batch, Titan one text a call.
+impl crate::embed::Embedder for Bedrock {
+    fn name(&self) -> String {
+        format!("bedrock:{}", self.model)
+    }
+
+    fn embed(
+        &self,
+        texts: Vec<String>,
+        kind: crate::embed::EmbedKind,
+    ) -> crate::embed::EmbedFuture<'_> {
+        Box::pin(async move {
+            let url = format!(
+                "{}/model/{}/invoke",
+                self.base,
+                percent_encoding::utf8_percent_encode(&self.model, SEGMENT)
+            );
+            let encode = |v: &serde_json::Value| {
+                serde_json::to_vec(v).map_err(|e| LlmError::Provider(e.to_string()))
+            };
+            if self.model.starts_with("cohere.") {
+                let input_type = match kind {
+                    crate::embed::EmbedKind::Document => "search_document",
+                    crate::embed::EmbedKind::Query => "search_query",
+                };
+                let v = self
+                    .post(
+                        &url,
+                        encode(&serde_json::json!({ "texts": texts, "input_type": input_type }))?,
+                    )
+                    .await?;
+                return crate::embed::vectors(&v["embeddings"], texts.len());
+            }
+            let mut out = Vec::with_capacity(texts.len());
+            for t in texts {
+                let v = self
+                    .post(&url, encode(&serde_json::json!({ "inputText": t }))?)
+                    .await?;
+                out.extend(crate::embed::vectors(
+                    &serde_json::json!([v["embedding"]]),
+                    1,
+                )?);
+            }
+            Ok(out)
+        })
+    }
+}
+
+/// Vertex embeddings (TD-068) through `predict` (`text-embedding-005`, `gemini-embedding-001`).
+impl crate::embed::Embedder for Vertex {
+    fn name(&self) -> String {
+        format!("vertex:{}", self.model)
+    }
+
+    fn embed(
+        &self,
+        texts: Vec<String>,
+        kind: crate::embed::EmbedKind,
+    ) -> crate::embed::EmbedFuture<'_> {
+        Box::pin(async move {
+            let task = match kind {
+                crate::embed::EmbedKind::Document => "RETRIEVAL_DOCUMENT",
+                crate::embed::EmbedKind::Query => "RETRIEVAL_QUERY",
+            };
+            let instances: Vec<serde_json::Value> = texts
+                .iter()
+                .map(|t| serde_json::json!({ "content": t, "task_type": task }))
+                .collect();
+            let res = self
+                .http
+                .post(format!(
+                    "{}/publishers/google/models/{}:predict",
+                    self.prefix, self.model
+                ))
+                .bearer_auth(self.token().await?)
+                .json(&serde_json::json!({ "instances": instances }))
+                .send()
+                .await
+                .map_err(http_error)?;
+            let status = res.status();
+            let v: serde_json::Value = res.json().await.map_err(http_error)?;
+            if !status.is_success() {
+                let msg = v["error"]["message"].as_str().unwrap_or("request failed");
+                return Err(LlmError::Provider(format!("{status}: {msg}")));
+            }
+            let values: Vec<serde_json::Value> = v["predictions"]
+                .as_array()
+                .map(|p| {
+                    p.iter()
+                        .map(|x| x["embeddings"]["values"].clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            crate::embed::vectors(&serde_json::Value::Array(values), texts.len())
         })
     }
 }
@@ -777,6 +891,101 @@ mod tests {
         let b: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(b["anthropic_version"], "vertex-2023-10-16");
         assert!(b.get("model").is_none());
+    }
+
+    #[tokio::test]
+    async fn embeddings_on_bedrock_vertex_and_azure() {
+        use crate::embed::{EmbedKind, Embedder};
+        // Titan: one text a call.
+        let (url, seen) = server(serde_json::json!({ "embedding": [3.0, 4.0] }), 200).await;
+        let b = Bedrock::new(
+            reqwest::Client::new(),
+            &url,
+            "eu-central-1",
+            "amazon.titan-embed-text-v2:0",
+            Some("k".into()),
+        )
+        .unwrap();
+        let v = b
+            .embed(vec!["a".into(), "b".into()], EmbedKind::Document)
+            .await
+            .unwrap();
+        assert_eq!(v, vec![vec![0.6, 0.8], vec![0.6, 0.8]]);
+        let calls = seen.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].0, "/model/amazon.titan-embed-text-v2%3A0/invoke");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&calls[1].2).unwrap(),
+            serde_json::json!({ "inputText": "b" })
+        );
+        // Cohere: a batch, with the query/document type.
+        let (url, seen) = server(serde_json::json!({ "embeddings": [[1.0, 0.0]] }), 200).await;
+        let b = Bedrock::new(
+            reqwest::Client::new(),
+            &url,
+            "eu-central-1",
+            "cohere.embed-multilingual-v3",
+            Some("k".into()),
+        )
+        .unwrap();
+        b.embed(vec!["q".into()], EmbedKind::Query).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&seen.lock().unwrap()[0].2).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({ "texts": ["q"], "input_type": "search_query" })
+        );
+        // Vertex predict.
+        let (url, seen) = server(
+            serde_json::json!({ "predictions": [{ "embeddings": { "values": [0.0, 2.0] } }] }),
+            200,
+        )
+        .await;
+        let v = vertex(&url, "text-embedding-005")
+            .embed(vec!["x".into()], EmbedKind::Document)
+            .await
+            .unwrap();
+        assert_eq!(v, vec![vec![0.0, 1.0]]);
+        let (path, h, body) = seen.lock().unwrap()[0].clone();
+        assert_eq!(
+            path,
+            "/v1/projects/uni-research/locations/europe-west4/publishers/google/models/text-embedding-005:predict"
+        );
+        assert_eq!(h["authorization"], "Bearer g-token");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap()["instances"][0]["task_type"],
+            "RETRIEVAL_DOCUMENT"
+        );
+        // Azure: the embedding deployment's URL and the api-key header; a wrong count is an error.
+        let (url, seen) = server(
+            serde_json::json!({ "data": [{ "index": 0, "embedding": [1.0] }] }),
+            200,
+        )
+        .await;
+        let a = crate::AiSettings::AzureOpenai {
+            endpoint: url,
+            deployment: "chat".into(),
+            api_version: "2024-10-21".into(),
+            api_key: Some("az".into()),
+            embedding_deployment: Some("embed-3".into()),
+            timeout_secs: 5,
+        }
+        .embedder()
+        .unwrap()
+        .unwrap();
+        assert_eq!(a.name(), "azure-openai:embed-3");
+        assert!(
+            a.embed(vec!["a".into(), "b".into()], EmbedKind::Query)
+                .await
+                .is_err()
+        );
+        let (path, h, _) = seen.lock().unwrap()[0].clone();
+        assert_eq!(
+            path,
+            "/openai/deployments/embed-3/embeddings?api-version=2024-10-21"
+        );
+        assert_eq!(h["api-key"], "az");
+        // No embedding model, or Anthropic: words only.
+        assert!(crate::AiSettings::Disabled.embedder().unwrap().is_none());
     }
 
     #[test]

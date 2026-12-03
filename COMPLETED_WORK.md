@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 7, 2026-12-04
+### Dataset search by meaning (US-5.6, TD-068)
+- With AI turned on and an embedding model configured (OpenAI-compatible, Azure OpenAI, Bedrock or Vertex), "Find datasets" also finds tables that are about the search, not only those that share its words. Only table metadata is sent, never values, restricted tables or sensitive columns. If the provider fails, search matches words as before.
 ### Report PDF and sharing (TD-067)
 - Final reports download as PDF/A and can be shared by link with the organisation, even outside the project. Where the deployment allows it, admins and data stewards can make links for anyone, but never for reports that read sensitive or restricted tables. Links expire, can be revoked, and every view is audited. Fixed on the way: a query's table versions were missing from a report's "Data versions" section.
 ### Invitation emails (US-2.2, TD-066)

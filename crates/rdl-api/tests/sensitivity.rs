@@ -48,6 +48,7 @@ async fn labels_are_set_by_stewards_and_limit_exports_and_ai() {
     .unwrap();
     let mut settings = (*base.settings).clone();
     settings.ai = rdl_ai::AiSettings::OpenaiCompatible {
+        embedding_model: None,
         base_url: "http://unused".into(),
         model: "m".into(),
         api_key: None,

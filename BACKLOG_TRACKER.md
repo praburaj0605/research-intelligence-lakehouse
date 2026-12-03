@@ -76,7 +76,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | US-5.3 | Detect identifiers, dates, units, semantic meaning | DONE | US-5.2 | Rule-based meanings with unit, confidence and evidence in every profile (TD-044) |
 | US-5.4 | Suggest joins with confidence and evidence | DONE | US-5.3 | `project.suggest` job measures key overlap in the lake; coverage, cardinality, confidence (TD-044) |
 | US-5.5 | Accept, reject or edit AI suggestions | DONE | US-5.4 | Accept, reject, correct, undo; audited; refresh keeps decisions; copilot sees only accepted ones (TD-044) |
-| US-5.6 | Dataset search: name, tags, description, semantic | DONE | US-5.3 | Postgres full-text over title, SQL name, description, tags, column names and column meanings (role, unit; rejected ones excluded, corrections applied; TD-026, TD-044). Embedding similarity deferred (needs a model) |
+| US-5.6 | Dataset search: name, tags, description, semantic | DONE | US-5.3 | Postgres full-text over title, SQL name, description, tags, column names and column meanings (role, unit; rejected ones excluded, corrections applied; TD-026, TD-044), blended with embedding similarity from the tenant's AI provider when it has an embedding model (TD-068) |
 
 ## Epic 6: Lakehouse and query (M2–M3)
 | ID | Item | Status | Depends |

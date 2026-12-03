@@ -160,7 +160,7 @@ export function fakeApi(
     scimTokens: [] as ScimToken[],
     agents: [] as ConnectionAgent[],
     connectorsDisabled: false,
-    features: { lakehouse: true, copilot: true, statistics: true, invitation_emails: false, public_report_links: false } as Features,
+    features: { lakehouse: true, copilot: true, statistics: true, invitation_emails: false, public_report_links: false, meaning_search: false } as Features,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),
@@ -689,7 +689,7 @@ export function fakeApi(
         .map((t) => ({
           table_id: t.id, project_id: t.project_id, project_title: "Attendance study", dataset_file_id: t.dataset_file_id,
           alias: t.alias, title: t.title ?? t.alias, description: "", tags: [], row_count: t.row_count, column_count: t.column_count,
-          matched_columns: [], rank: 1,
+          matched_columns: [], rank: 1, similarity: null,
         })),
     listTables: async (_t: string, p: string) => [...extras.tables.values()].filter((t) => t.project_id === p),
     runQuery: async (_t: string, _p: string, sql: string) => {

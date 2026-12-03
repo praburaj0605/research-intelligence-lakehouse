@@ -65,6 +65,7 @@ async fn ask_plan_approve_answer_through_the_api() {
     .unwrap();
     let mut settings = (*s.settings).clone();
     settings.ai = rdl_ai::AiSettings::OpenaiCompatible {
+        embedding_model: None,
         base_url: "http://unused".into(),
         model: "m".into(),
         api_key: None,
@@ -73,6 +74,7 @@ async fn ask_plan_approve_answer_through_the_api() {
     settings.ai_providers.insert(
         "inhouse".into(),
         rdl_ai::AiSettings::OpenaiCompatible {
+            embedding_model: None,
             base_url: "http://llm.internal/v1".into(),
             model: "llama".into(),
             api_key: Some("never-shown".into()),
@@ -365,6 +367,7 @@ async fn admins_test_a_provider() {
     settings.ai_providers.insert(
         "inhouse".into(),
         rdl_ai::AiSettings::OpenaiCompatible {
+            embedding_model: None,
             base_url: url,
             model: "llama".into(),
             api_key: Some("never-shown".into()),
@@ -374,6 +377,7 @@ async fn admins_test_a_provider() {
     settings.ai_providers.insert(
         "down".into(),
         rdl_ai::AiSettings::OpenaiCompatible {
+            embedding_model: None,
             base_url: "http://127.0.0.1:9".into(),
             model: "x".into(),
             api_key: None,

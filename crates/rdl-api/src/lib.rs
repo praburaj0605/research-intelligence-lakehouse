@@ -9,6 +9,7 @@ pub mod connectors;
 pub mod design;
 pub mod email;
 pub mod error;
+pub mod meaning;
 pub mod project_members;
 pub mod query;
 pub mod ratelimit;
@@ -46,6 +47,8 @@ pub struct AppState {
     pub rate_limiter: Arc<ratelimit::RateLimiter>,
     /// Database connectors (TD-051); `None` when disabled.
     pub connectors: Option<Arc<rdl_ingest::connectors::job::ImportSettings>>,
+    /// Embedding models for search by meaning (TD-068), by provider name ("" = default).
+    pub embedders: Arc<std::collections::HashMap<String, Arc<dyn rdl_ai::embed::Embedder>>>,
 }
 
 impl AppState {
@@ -59,7 +62,9 @@ impl AppState {
         } else {
             None
         };
+        let embedders = Arc::new(meaning::embedders(&settings));
         Ok(Self {
+            embedders,
             connectors,
             rate_limiter,
             db,

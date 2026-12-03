@@ -11,6 +11,7 @@ pub mod audit;
 pub mod branding;
 pub mod connections;
 pub mod design;
+pub mod embeddings;
 pub mod jobs;
 pub mod models;
 pub mod profiles;
@@ -44,6 +45,7 @@ pub use connections::{
     NewDataImport,
 };
 pub use design::{DESIGN_KINDS, DesignInput, DesignItem};
+pub use embeddings::{NewTableEmbedding, TableForSearch};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
 pub use profiles::{DatasetProfile, NewProfile};

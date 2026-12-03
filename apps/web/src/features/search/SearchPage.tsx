@@ -40,8 +40,9 @@ export function SearchPage() {
                 <code>{h.alias}</code> in {h.project_title} · {h.row_count.toLocaleString()} rows · {h.column_count} columns
               </div>
               {h.description && <div className="meta">{h.description}</div>}
-              {(h.tags.length > 0 || h.matched_columns.length > 0) && (
+              {(h.tags.length > 0 || h.matched_columns.length > 0 || h.similarity !== null) && (
                 <div className="meta">
+                  {h.similarity !== null && <Badge tone="success">Close in meaning</Badge>}{" "}
                   {h.tags.map((t) => (
                     <Badge key={t}>{t}</Badge>
                   ))}{" "}

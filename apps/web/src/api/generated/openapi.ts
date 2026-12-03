@@ -2049,6 +2049,12 @@ export interface components {
             matched_columns: string[];
             /** Format: float */
             rank: number;
+            /**
+             * Format: float
+             * @description How close in meaning (cosine, 0–1) when the search used embeddings
+             *     (TD-068); null for a match by words only.
+             */
+            similarity: number | null;
         };
         DatasetTable: {
             /** Format: uuid */
@@ -2202,6 +2208,8 @@ export interface components {
             invitation_emails: boolean;
             /** @description Final reports can be shared with anyone who has the link (TD-067). */
             public_report_links: boolean;
+            /** @description Dataset search can also match by meaning, for tenants with AI on (TD-068). */
+            meaning_search: boolean;
         };
         GroupRole: {
             /** @description Group name exactly as the identity provider sends it. */
@@ -4698,7 +4706,10 @@ export interface operations {
     search_datasets: {
         parameters: {
             query: {
-                /** @description Words to find in titles, SQL names, descriptions, tags and column names (prefix match). */
+                /**
+                 * @description Words to find in titles, SQL names, descriptions, tags and column names (prefix match);
+                 *     with an embedding model, also tables close in meaning (TD-068).
+                 */
                 q: string;
                 /** @description Only this project. */
                 project_id?: string | null;

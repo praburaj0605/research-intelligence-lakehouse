@@ -28,6 +28,8 @@ services:
       RDL_AI__PROVIDER: openai_compatible
       RDL_AI__BASE_URL: http://ollama:11434
       RDL_AI__MODEL: ${RDL_OLLAMA_MODEL:-qwen2.5:7b}
+      # Search by meaning (TD-068); `ollama pull nomic-embed-text` first.
+      RDL_AI__EMBEDDING_MODEL: ${RDL_OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
       RDL_AI__TIMEOUT_SECS: "300"
   worker:
     depends_on:

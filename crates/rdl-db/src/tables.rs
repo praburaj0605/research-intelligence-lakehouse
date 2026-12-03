@@ -672,6 +672,11 @@ pub struct DatasetSearchHit {
     /// Columns whose names match the query.
     pub matched_columns: Vec<String>,
     pub rank: f32,
+    /// How close in meaning (cosine, 0–1) when the search used embeddings
+    /// (TD-068); null for a match by words only.
+    #[sqlx(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub similarity: Option<f32>,
 }
 
 /// `"Student visits 20"` → `student:* & visits:* & 20:*` (letters/digits only).

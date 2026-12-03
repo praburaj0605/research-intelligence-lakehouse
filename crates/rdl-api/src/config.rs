@@ -893,7 +893,7 @@ mod tests {
             Some("vertex:gemini-2.5-pro")
         );
         assert!(
-            matches!(&s.ai_providers["gcp"], rdl_ai::AiSettings::Vertex { vertex, timeout_secs: 60 } if vertex.project == "uni-research" && vertex.location == "europe-west4")
+            matches!(&s.ai_providers["gcp"], rdl_ai::AiSettings::Vertex { vertex, timeout_secs: 60, .. } if vertex.project == "uni-research" && vertex.location == "europe-west4")
         );
 
         let mut bad = base;

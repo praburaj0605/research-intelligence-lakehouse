@@ -3,6 +3,7 @@
 
 mod cloud;
 pub mod copilot;
+pub mod embed;
 pub mod kms;
 pub mod policy;
 pub mod provider;

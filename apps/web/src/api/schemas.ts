@@ -310,6 +310,8 @@ export const DatasetSearchHit = z.object({
   column_count: z.number(),
   matched_columns: z.array(z.string()),
   rank: z.number(),
+  /** TD-068: how close in meaning, when the search used embeddings. */
+  similarity: z.number().nullable().default(null),
 });
 export type DatasetSearchHit = z.infer<typeof DatasetSearchHit>;
 
@@ -923,6 +925,8 @@ export const Features = z.object({
   invitation_emails: z.boolean().default(false),
   /** TD-067: final reports can be shared with anyone who has the link. */
   public_report_links: z.boolean().default(false),
+  /** TD-068: dataset search can also match by meaning. */
+  meaning_search: z.boolean().default(false),
 });
 export type Features = z.infer<typeof Features>;
 

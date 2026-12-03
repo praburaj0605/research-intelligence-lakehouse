@@ -1,5 +1,14 @@
 # Test Results
 
+## Session 7, 2026-12-04: dataset search by meaning (TD-068)
+| Check | How | Result |
+|---|---|---|
+| API | `meaning_search.rs` (stand-in embedding server): AI off sends nothing; "pupils" finds the enrolment table by meaning; restricted table, sensitive column and values never sent; word matches keep their rank; unrelated search empty; only changed tables re-embedded; provider down → words only; `ai.embed_tables` audited by count | pass |
+| Providers | `cloud.rs`: Bedrock Titan (one per call) and Cohere (batch, input type), Vertex `predict` (task type, token), Azure embedding deployment URL and key; wrong vector count is an error | pass |
+| Unit | vectors scaled to unit length; bad shapes refused | pass |
+| Web | search page marks "Close in meaning" | pass |
+| Faults caught | sensitive columns sent; AI policy ignored; response order ignored | each fails its test |
+
 ## Session 7, 2026-12-04: report PDF and sharing (TD-067)
 | Check | How | Result |
 |---|---|---|

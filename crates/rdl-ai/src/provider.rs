@@ -67,6 +67,9 @@ pub enum AiSettings {
         model: String,
         #[serde(default)]
         api_key: Option<String>,
+        /// For search by meaning (TD-068), e.g. `text-embedding-3-small`; unset = search by words only.
+        #[serde(default)]
+        embedding_model: Option<String>,
         #[serde(default = "default_timeout")]
         timeout_secs: u64,
     },
@@ -83,6 +86,9 @@ pub enum AiSettings {
         /// Override the regional endpoint (a VPC endpoint, say).
         #[serde(default)]
         endpoint: Option<String>,
+        /// For search by meaning (TD-068), e.g. `amazon.titan-embed-text-v2:0` or `cohere.embed-multilingual-v3`.
+        #[serde(default)]
+        embedding_model: Option<String>,
         #[serde(default = "default_timeout")]
         timeout_secs: u64,
     },
@@ -91,6 +97,9 @@ pub enum AiSettings {
     Vertex {
         #[serde(flatten)]
         vertex: VertexSettings,
+        /// For search by meaning (TD-068), e.g. `text-embedding-005` or `gemini-embedding-001`.
+        #[serde(default)]
+        embedding_model: Option<String>,
         #[serde(default = "default_timeout")]
         timeout_secs: u64,
     },
@@ -105,6 +114,9 @@ pub enum AiSettings {
         /// An API key; unset = Entra ID through Azure Workload Identity.
         #[serde(default)]
         api_key: Option<String>,
+        /// The deployment of an embedding model, for search by meaning (TD-068).
+        #[serde(default)]
+        embedding_deployment: Option<String>,
         #[serde(default = "default_timeout")]
         timeout_secs: u64,
     },
@@ -241,6 +253,7 @@ impl AiSettings {
                 model,
                 api_key,
                 timeout_secs,
+                ..
             } => Some(Arc::new(OpenAiCompatible {
                 http: client(*timeout_secs)?,
                 auth: match api_key {
@@ -257,6 +270,7 @@ impl AiSettings {
                 api_key,
                 endpoint,
                 timeout_secs,
+                ..
             } => {
                 let endpoint = endpoint
                     .clone()
@@ -272,6 +286,7 @@ impl AiSettings {
             Self::Vertex {
                 vertex,
                 timeout_secs,
+                ..
             } => Some(Arc::new(crate::cloud::Vertex::new(
                 client(*timeout_secs)?,
                 vertex,
@@ -282,6 +297,7 @@ impl AiSettings {
                 api_version,
                 api_key,
                 timeout_secs,
+                ..
             } => {
                 let http = client(*timeout_secs)?;
                 let auth = match api_key {
@@ -296,6 +312,95 @@ impl AiSettings {
                     label: format!("azure-openai:{deployment}"),
                 }))
             }
+        })
+    }
+}
+
+impl AiSettings {
+    /// The embedding model for search by meaning (TD-068), when one is set.
+    /// Anthropic offers none: search is by words.
+    pub fn embedder(&self) -> Result<Option<Arc<dyn crate::embed::Embedder>>, LlmError> {
+        let client = |secs: u64| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(secs.min(30)))
+                .build()
+                .map_err(|e| LlmError::Provider(e.to_string()))
+        };
+        Ok(match self {
+            Self::Disabled | Self::Anthropic { .. } => None,
+            Self::OpenaiCompatible {
+                base_url,
+                api_key,
+                embedding_model: Some(m),
+                timeout_secs,
+                ..
+            } => Some(Arc::new(crate::embed::OpenAiEmbeddings {
+                http: client(*timeout_secs)?,
+                auth: match api_key {
+                    Some(k) => ChatAuth::Bearer(k.clone()),
+                    None => ChatAuth::None,
+                },
+                url: format!("{}/v1/embeddings", base_url.trim_end_matches('/')),
+                model: Some(m.clone()),
+                label: format!("openai-compatible:{m}"),
+            })),
+            Self::AzureOpenai {
+                endpoint,
+                api_version,
+                api_key,
+                embedding_deployment: Some(d),
+                timeout_secs,
+                ..
+            } => {
+                let http = client(*timeout_secs)?;
+                let auth = match api_key {
+                    Some(k) => ChatAuth::AzureKey(k.clone()),
+                    None => ChatAuth::Entra(Arc::new(crate::cloud::Entra::from_env(http.clone())?)),
+                };
+                Some(Arc::new(crate::embed::OpenAiEmbeddings {
+                    http,
+                    auth,
+                    url: crate::cloud::azure_chat_url(endpoint, d, api_version)?.replacen(
+                        "/chat/completions?",
+                        "/embeddings?",
+                        1,
+                    ),
+                    model: None,
+                    label: format!("azure-openai:{d}"),
+                }))
+            }
+            Self::Bedrock {
+                region,
+                api_key,
+                endpoint,
+                embedding_model: Some(m),
+                timeout_secs,
+                ..
+            } => {
+                let endpoint = endpoint
+                    .clone()
+                    .unwrap_or_else(|| format!("https://bedrock-runtime.{region}.amazonaws.com"));
+                Some(Arc::new(crate::cloud::Bedrock::new(
+                    client(*timeout_secs)?,
+                    endpoint.trim_end_matches('/'),
+                    region,
+                    m,
+                    api_key.clone(),
+                )?))
+            }
+            Self::Vertex {
+                vertex,
+                embedding_model: Some(m),
+                timeout_secs,
+            } => {
+                let mut v = vertex.clone();
+                v.model = m.clone();
+                Some(Arc::new(crate::cloud::Vertex::new(
+                    client(*timeout_secs)?,
+                    &v,
+                )?))
+            }
+            _ => None,
         })
     }
 }

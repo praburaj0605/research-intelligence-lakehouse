@@ -71,7 +71,7 @@ describe("Project lifecycle", () => {
 describe("Feature links", () => {
   it("hides links to features this deployment does not run", async () => {
     const api = fakeApi();
-    api.features = { lakehouse: true, copilot: false, statistics: false };
+    api.features = { lakehouse: true, copilot: false, statistics: false, invitation_emails: false };
     const p = await api.createProject(T1, W1, { title: "Study" });
     window.history.replaceState(null, "", `/projects/${p.id}`);
     render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);

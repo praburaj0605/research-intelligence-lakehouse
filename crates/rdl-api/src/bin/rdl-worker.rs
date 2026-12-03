@@ -67,6 +67,11 @@ async fn main() -> anyhow::Result<()> {
             tables: lake.is_some(),
         },
     );
+    // US-2.2 (TD-066): invitation emails, when an SMTP server is configured.
+    if let Some(mailer) = rdl_api::email::Mailer::from_settings(&settings.email)? {
+        rdl_api::email::register(&mut worker, mailer);
+        tracing::info!("invitation emails enabled");
+    }
     // EN-1.1/1.2 (TD-051): database imports, and scheduled refreshes every 5 minutes.
     if settings.connectors.enabled {
         rdl_ingest::connectors::job::register(

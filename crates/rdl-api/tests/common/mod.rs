@@ -35,6 +35,7 @@ pub fn settings(auth: AuthSettings) -> Settings {
         },
         stats: Default::default(),
         connectors: Default::default(),
+        email: Default::default(),
         query: rdl_api::config::QuerySettings {
             timeout_secs: 5,
             ..Default::default()

@@ -176,7 +176,20 @@ async fn add_member(
 ) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     let role = Role::parse(&b.role).ok_or_else(|| ApiError::Invalid("unknown role".into()))?;
-    s.db.invite_member(&scope, &b.email, role).await?;
+    let invitation = s.db.invite_member(&scope, &b.email, role).await?;
+    // US-2.2: tell them, when the deployment sends email. At most one email
+    // per invitation per hour, however often it is re-sent.
+    if s.settings.email.enabled() {
+        let hour = chrono::Utc::now().timestamp() / 3600;
+        let job = rdl_db::NewJob {
+            kind: crate::email::KIND.into(),
+            idempotency_key: format!("invitation-email:{invitation}:{hour}"),
+            project_id: None,
+            payload: serde_json::json!({ "invitation_id": invitation }),
+            max_attempts: 5,
+        };
+        s.db.enqueue_job(&scope, job).await?;
+    }
     // Same answer whether or not the email has an account (KI-009).
     Ok(StatusCode::ACCEPTED)
 }

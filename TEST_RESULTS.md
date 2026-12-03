@@ -1,5 +1,13 @@
 # Test Results
 
+## Session 7, 2026-12-04: invitation emails (TD-066)
+| Check | How | Result |
+|---|---|---|
+| End to end | stand-in SMTP server: recipient, subject, body; two invites in an hour → one email; accepted before sending → none; email off → no job | pass |
+| Unit | email text (no header injection through names); settings fail closed (plain SMTP over the network, http sign-in address, bad sender) and redact the URL | pass |
+| Web | members page says whether an email went out | pass |
+| Fault caught | hourly limit removed → two emails | the test fails |
+
 ## Session 7, 2026-12-04: project editing (US-3.1)
 | Check | How | Result |
 |---|---|---|

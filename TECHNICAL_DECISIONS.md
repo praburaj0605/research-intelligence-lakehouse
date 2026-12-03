@@ -361,6 +361,15 @@ _2026-11-27_
 - **Research memory.** When the copilot plans, it gets up to 20 hypotheses (status, statement, proposed test) and 30 variables (role, column, definition, unit), as data. A variable on a restricted table or a sensitive column is left out entirely, so the context never names what the policy hides. Notes and milestones are not sent.
 Accepted.
 
+## TD-066: Invitation emails over SMTP
+_2026-12-04_
+- **What.** When `email.smtp_url` is set, inviting someone queues an `email.invitation` job, and the worker sends a plain-text email through SMTP (`lettre`, rustls on aws-lc-rs). Plain SMTP works with every provider an institution is likely to have (Amazon SES, SendGrid, Azure Communication Services, Microsoft 365, a university relay), so no provider-specific API is needed. Settings: `RDL_EMAIL__SMTP_URL` (normally `…_FILE`; redacted in logs), `RDL_EMAIL__FROM`, `RDL_EMAIL__PUBLIC_URL`.
+- **What the email says.** The organisation, who invited them, the role, the sign-in address, the email address to use and the expiry date. It carries no link or token that grants anything: accepting still needs a sign-in with that verified address (KI-009 unchanged). Names are reduced to one line without control characters, so they cannot add headers or fake text blocks.
+- **Limits.** At most one email per invitation per hour (job idempotency key), however often an admin re-sends it. The job checks the invitation again when it runs, so nothing is sent once it was accepted, revoked or expired. A mail-server failure is retried (5 attempts) and never delays the request. SCIM-provisioned people get no email: their IdP manages that.
+- **Fail closed.** Outside dev and test the connection must be encrypted (`smtps://`, or `smtp://…?tls=required` for STARTTLS) unless the relay is on the same machine, and the sign-in address must be https. `GET /v1/features` reports `invitation_emails`, and the members page says whether an email went out.
+- **Tested** with a stand-in SMTP server: the message, its recipient and subject; one email for two invites within the hour; none after acceptance; no job when email is off. Fault caught: removing the hourly limit sends two emails.
+Accepted.
+
 ## TD-065: Databricks, BigQuery and Redshift
 _2026-11-28_
 - **Redshift** is a connection kind on the PostgreSQL reader. The session is one read-only transaction (`BEGIN READ ONLY`) instead of PostgreSQL's session setting. Redshift's own schemas are left out of listings. SUPER is imported as JSON text, GEOMETRY and GEOGRAPHY as EWKT, VARBYTE as hex. Port 5439.

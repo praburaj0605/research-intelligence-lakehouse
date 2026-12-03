@@ -157,7 +157,7 @@ export function fakeApi(
     scimTokens: [] as ScimToken[],
     agents: [] as ConnectionAgent[],
     connectorsDisabled: false,
-    features: { lakehouse: true, copilot: true, statistics: true } as Features,
+    features: { lakehouse: true, copilot: true, statistics: true, invitation_emails: false } as Features,
     downloads: [] as string[],
     runPages: new Map<string, ResultPage>(),
     parts: new Map<string, Map<number, number>>(),

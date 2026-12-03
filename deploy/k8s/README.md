@@ -61,6 +61,7 @@ The manifests do not create these:
   | `s3-secret-key` | object-storage secret key |
   | `lakekeeper-credential` | catalog OAuth2 `client_id:client_secret` |
   | `ai-api-key` | optional; only when a copilot provider is configured |
+  | `smtp-url` | optional; invitation emails (US-2.2, TD-066): `smtps://user:password@smtp.example.org:465` or `smtp://user:password@smtp.example.org:587?tls=required`. Set `RDL_EMAIL__SMTP_URL_FILE`, `RDL_EMAIL__FROM` (e.g. `Research Lakehouse <noreply@example.org>`) and `RDL_EMAIL__PUBLIC_URL` (the sign-in address) in the ConfigMap. Works with Amazon SES, SendGrid, Azure Communication Services, Microsoft 365 or a university relay. Allow the SMTP port (465 or 587) in `rdl-backend-egress` for the worker |
   | `connector-key` | optional; 32 random bytes, base64 (`openssl rand -base64 32`), sealing database-connection passwords. To turn connectors on, set `RDL_CONNECTORS__ENABLED: "true"` and uncomment `RDL_CONNECTORS__SECRET_KEY_FILE` in the ConfigMap. Losing or changing this key makes stored connection passwords unreadable; admins then re-enter them. The backend NetworkPolicy allows ports 5432 and 443 only: add the ports of the databases or catalogs you import from (3306 MySQL, 1433 SQL Server, ...) to `rdl-backend-egress`. |
 
 **Cloud key management (EN-3.5, TD-059).** The connector key can be stored

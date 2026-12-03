@@ -301,7 +301,7 @@ impl Db {
             .and_then(Role::parse)
             .filter(|r| *r != Role::PlatformAdmin && *r != Role::TenantAdmin)
             .unwrap_or(Role::ReadOnly);
-        self.invite_member(scope, email, role).await
+        self.invite_member(scope, email, role).await.map(|_| ())
     }
 
     /// Inactive or deleted: withdraw any invitation and remove the membership.

@@ -194,7 +194,7 @@ impl Db {
         scope: &TenantScope,
         email: &str,
         role: Role,
-    ) -> DbResult<()> {
+    ) -> DbResult<Uuid> {
         if role == Role::PlatformAdmin {
             return Err(DbError::Invalid("role".into()));
         }
@@ -234,7 +234,31 @@ impl Db {
         )
         .await?;
         tx.commit().await?;
-        Ok(())
+        Ok(id)
+    }
+
+    /// What an invitation email says (US-2.2), or `None` once the invitation
+    /// was accepted or has expired.
+    pub async fn invitation_mail(
+        &self,
+        scope: &TenantScope,
+        id: Uuid,
+    ) -> DbResult<Option<crate::models::InvitationMail>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let row = sqlx::query_as::<_, crate::models::InvitationMail>(
+            "SELECT i.email, i.role, t.name AS tenant_name,
+                    coalesce(nullif(u.display_name, ''), u.email, 'A colleague') AS inviter, i.expires_at
+               FROM invitations i
+               JOIN tenants t ON t.id = i.tenant_id
+               LEFT JOIN users u ON u.id = i.invited_by
+              WHERE i.tenant_id = $1 AND i.id = $2 AND i.accepted_at IS NULL AND i.expires_at > now()",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(row)
     }
 
     /// Accept pending invitations addressed to `verified_email` (optionally

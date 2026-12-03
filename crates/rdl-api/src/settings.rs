@@ -31,6 +31,8 @@ pub struct Features {
     pub copilot: bool,
     /// Statistical analysis (a statistics engine is configured).
     pub statistics: bool,
+    /// Invited people get an email (US-2.2: an SMTP server is configured).
+    pub invitation_emails: bool,
 }
 
 #[utoipa::path(get, path = "/v1/features", tag = "identity",
@@ -41,6 +43,7 @@ pub async fn features(State(s): State<AppState>, _u: AuthUser) -> Json<Features>
         lakehouse: lake,
         copilot: lake && s.settings.ai != rdl_ai::AiSettings::Disabled,
         statistics: lake && s.settings.stats.enabled,
+        invitation_emails: s.settings.email.enabled(),
     })
 }
 

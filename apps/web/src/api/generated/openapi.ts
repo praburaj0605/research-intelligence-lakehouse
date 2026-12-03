@@ -2130,6 +2130,8 @@ export interface components {
             copilot: boolean;
             /** @description Statistical analysis (a statistics engine is configured). */
             statistics: boolean;
+            /** @description Invited people get an email (US-2.2: an SMTP server is configured). */
+            invitation_emails: boolean;
         };
         GroupRole: {
             /** @description Group name exactly as the identity provider sends it. */

@@ -39,7 +39,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | ID | Item | Status | Depends | Notes |
 |----|------|--------|---------|-------|
 | US-2.1 | Sign in and create personal workspace | DONE-V | — | `GET /v1/me` idempotent provisioning (dev HS256 tokens) |
-| US-2.2 | Create org tenant and invite members | DONE-V | — | Invitations for any email, accepted on sign-in with a verified email (KI-009). Sending notification emails is not implemented (needs an email provider) |
+| US-2.2 | Create org tenant and invite members | DONE-V | — | Invitations for any email, accepted on sign-in with a verified email (KI-009). Invitation emails over SMTP when configured (TD-066) |
 | US-2.3 | Roles and membership enforced on every API op | DONE-V | — | `authorize()` default-deny + `scope_for`; mutation-tested |
 | US-2.4 | Background jobs retain tenant/actor/project scope | DONE-V | — | Job row stores tenant/actor/project; worker rebuilds scope via `resolve_scope` at run time (revoked actors fail the job); mutation-tested |
 | US-2.5 | Isolation tests: metadata, storage, search, query, cache, AI memory | DONE | — | Metadata: DONE-V (11 DB + 1 API cross-route test; forced RLS on every tenant table). Other layers: `tests/isolation.rs` (another tenant, knowing every id, reaches nothing through 49 data routes: storage results, inputs, bundles and exports, search, query and statistics by alias, reports, copilot runs and traces; no response carries the other tenant's data). No shared result cache exists. Found and fixed: rejecting a hidden copilot run answered 409, now 404 |

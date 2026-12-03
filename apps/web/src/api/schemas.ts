@@ -902,6 +902,8 @@ export const Features = z.object({
   lakehouse: z.boolean(),
   copilot: z.boolean(),
   statistics: z.boolean(),
+  /** US-2.2: invited people get an email. */
+  invitation_emails: z.boolean().default(false),
 });
 export type Features = z.infer<typeof Features>;
 

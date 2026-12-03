@@ -93,3 +93,13 @@ pub enum TenantKind {
     Personal,
     Organization,
 }
+
+/// The facts an invitation email states (US-2.2).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct InvitationMail {
+    pub email: String,
+    pub role: String,
+    pub tenant_name: String,
+    pub inviter: String,
+    pub expires_at: DateTime<Utc>,
+}

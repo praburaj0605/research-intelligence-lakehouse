@@ -7,6 +7,7 @@ pub mod auth;
 pub mod config;
 pub mod connectors;
 pub mod design;
+pub mod email;
 pub mod error;
 pub mod project_members;
 pub mod query;

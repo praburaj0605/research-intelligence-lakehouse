@@ -9552,7 +9552,8 @@
         "required": [
           "lakehouse",
           "copilot",
-          "statistics"
+          "statistics",
+          "invitation_emails"
         ],
         "properties": {
           "lakehouse": {
@@ -9566,6 +9567,10 @@
           "statistics": {
             "type": "boolean",
             "description": "Statistical analysis (a statistics engine is configured)."
+          },
+          "invitation_emails": {
+            "type": "boolean",
+            "description": "Invited people get an email (US-2.2: an SMTP server is configured)."
           }
         }
       },

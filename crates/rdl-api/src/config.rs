@@ -213,6 +213,8 @@ pub struct Settings {
     pub stats: rdl_stats::StatsSettings,
     /// Database connectors (EN-1.1, TD-051). `RDL_CONNECTORS__ENABLED`, `…__SECRET_KEY`, …
     pub connectors: ConnectorSettings,
+    /// Invitation emails over SMTP (US-2.2). `RDL_EMAIL__SMTP_URL` (usually `…_FILE`), `…__FROM`, `…__PUBLIC_URL`.
+    pub email: crate::email::EmailSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
@@ -432,6 +434,8 @@ struct Raw {
     stats: rdl_stats::StatsSettings,
     #[serde(default)]
     connectors: ConnectorSettings,
+    #[serde(default)]
+    email: crate::email::EmailSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -544,6 +548,7 @@ impl Settings {
             rate_limit: r.rate_limit,
             stats: r.stats,
             connectors: r.connectors,
+            email: r.email,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -572,6 +577,7 @@ impl Settings {
 
     /// Fail closed on unsafe combinations.
     pub fn validate(&self) -> anyhow::Result<()> {
+        self.email.validate(self.env)?;
         if self.connectors.enabled {
             match self.connectors.secret_key.as_deref() {
                 // A wrapped key is checked for form here and unwrapped at start-up (EN-3.5).
@@ -729,6 +735,7 @@ mod tests {
             rate_limit: Default::default(),
             stats: Default::default(),
             connectors: Default::default(),
+            email: Default::default(),
             query: Default::default(),
             log_json: false,
             otel_enabled: false,

@@ -1,6 +1,8 @@
 # Completed Work
 
 ## Session 7, 2026-12-04
+### Invitation emails (US-2.2, TD-066)
+- Invited people get an email through any SMTP service when one is configured; once per invitation per hour at most, never after acceptance. The members page says whether an email went out.
 ### Project details can be edited (US-3.1)
 - `PUT /v1/tenants/{t}/projects/{p}` and an "Edit details" form on the project page. The database enforces the same rules as for project content (migration 0038). Audited as `project.update` with the changed fields.
 

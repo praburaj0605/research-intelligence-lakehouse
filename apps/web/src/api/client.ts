@@ -176,6 +176,12 @@ export interface ApiClient {
     workspaceId: string,
     body: { title: string; description?: string; domain?: string; questions?: string[]; tags?: string[] },
   ): Promise<Project>;
+  /** US-3.1: replace a project's details. */
+  updateProject(
+    tenantId: string,
+    projectId: string,
+    body: { title: string; description: string; domain: string; questions: string[]; tags: string[] },
+  ): Promise<Project>;
 }
 
 export function createApiClient(
@@ -403,5 +409,6 @@ export function createApiClient(
         method: "POST",
         body: JSON.stringify(body),
       }),
+    updateProject: (t, p, body) => request(Project, `/v1/tenants/${t}/projects/${p}`, { method: "PUT", body: JSON.stringify(body) }),
   };
 }

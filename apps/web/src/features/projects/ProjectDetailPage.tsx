@@ -1,14 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useApi } from "../../api/context";
 import { ApiError } from "../../api/client";
 import { useTenant } from "../../app/tenant-context";
-import { Alert, Badge, Card, Loading, PageHeader } from "../../design-system/components";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Loading,
+  PageHeader,
+} from "../../design-system/components";
 import { ImportsCard } from "../connectors/ImportsCard";
 import { FilesSection } from "../files/FilesSection";
 import { AccessCard } from "./AccessCard";
 import { ActivityCard } from "./ActivityCard";
 import { DesignCard } from "./DesignCard";
+import { DetailsEditor } from "./DetailsEditor";
 import { LifecycleCard } from "./LifecycleCard";
 import { SuggestionsCard } from "./SuggestionsCard";
 
@@ -21,14 +30,27 @@ export function ProjectDetailPage() {
     queryFn: () => api.getProject(tenantId, projectId),
     retry: false,
   });
-  const features = useQuery({ queryKey: ["features"], queryFn: () => api.getFeatures(), staleTime: 5 * 60_000 });
-  const access = useQuery({ queryKey: ["project-access", tenantId, projectId], queryFn: () => api.getProjectAccess(tenantId, projectId) });
+  const features = useQuery({
+    queryKey: ["features"],
+    queryFn: () => api.getFeatures(),
+    staleTime: 5 * 60_000,
+  });
+  const access = useQuery({
+    queryKey: ["project-access", tenantId, projectId],
+    queryFn: () => api.getProjectAccess(tenantId, projectId),
+  });
+  const [editing, setEditing] = useState(false);
   if (project.isPending) return <Loading label="Loading project…" />;
   if (project.isError) {
-    const notFound = project.error instanceof ApiError && project.error.status === 404;
+    const notFound =
+      project.error instanceof ApiError && project.error.status === 404;
     return (
       <div className="stack">
-        <Alert>{notFound ? "This project does not exist or you do not have access to it." : "Could not load the project. Try again."}</Alert>
+        <Alert>
+          {notFound
+            ? "This project does not exist or you do not have access to it."
+            : "Could not load the project. Try again."}
+        </Alert>
         <Link to="/projects">Back to projects</Link>
       </div>
     );
@@ -36,45 +58,76 @@ export function ProjectDetailPage() {
   const p = project.data;
   const canManage = access.data?.can_manage ?? false;
   // Until known, offer everything; the pages themselves explain what is off.
-  const f = features.data ?? { lakehouse: true, copilot: true, statistics: true };
+  const f = features.data ?? {
+    lakehouse: true,
+    copilot: true,
+    statistics: true,
+  };
   return (
     <div className="stack">
       <Link to="/projects">← Projects</Link>
-      {p.archived_at && <Alert kind="info">This project is archived and read-only.</Alert>}
+      {p.archived_at && (
+        <Alert kind="info">This project is archived and read-only.</Alert>
+      )}
       <PageHeader
         title={p.title}
         description={p.description || undefined}
         actions={
           <>
             {[
-              f.lakehouse && <Link key="q" to={`/projects/${p.id}/query`}>Query data</Link>,
-              f.statistics && <Link key="a" to={`/projects/${p.id}/analyze`}>Analyze</Link>,
-              <Link key="r" to={`/projects/${p.id}/reports`}>Reports</Link>,
-              f.copilot && <Link key="c" to={`/projects/${p.id}/copilot`}>Ask the copilot</Link>,
+              f.lakehouse && (
+                <Link key="q" to={`/projects/${p.id}/query`}>
+                  Query data
+                </Link>
+              ),
+              f.statistics && (
+                <Link key="a" to={`/projects/${p.id}/analyze`}>
+                  Analyze
+                </Link>
+              ),
+              <Link key="r" to={`/projects/${p.id}/reports`}>
+                Reports
+              </Link>,
+              f.copilot && (
+                <Link key="c" to={`/projects/${p.id}/copilot`}>
+                  Ask the copilot
+                </Link>
+              ),
             ]
               .filter(Boolean)
               .flatMap((l, i) => (i === 0 ? [l] : [" · ", l]))}
           </>
         }
       />
-      <Card title="Details">
-        <dl className="details">
-          <dt>Domain</dt>
-          <dd>{p.domain || "—"}</dd>
-          <dt>Created</dt>
-          <dd>{new Date(p.created_at).toLocaleString()}</dd>
-          {p.tags.length > 0 && (
-            <>
-              <dt>Tags</dt>
-              <dd>
-                {p.tags.map((t) => (
-                  <Badge key={t}>{t}</Badge>
-                ))}
-              </dd>
-            </>
+      {editing ? (
+        <Card title="Details">
+          <DetailsEditor project={p} onDone={() => setEditing(false)} />
+        </Card>
+      ) : (
+        <Card title="Details">
+          <dl className="details">
+            <dt>Domain</dt>
+            <dd>{p.domain || "—"}</dd>
+            <dt>Created</dt>
+            <dd>{new Date(p.created_at).toLocaleString()}</dd>
+            {p.tags.length > 0 && (
+              <>
+                <dt>Tags</dt>
+                <dd>
+                  {p.tags.map((t) => (
+                    <Badge key={t}>{t}</Badge>
+                  ))}
+                </dd>
+              </>
+            )}
+          </dl>
+          {!p.archived_at && (
+            <div>
+              <Button onClick={() => setEditing(true)}>Edit details</Button>
+            </div>
           )}
-        </dl>
-      </Card>
+        </Card>
+      )}
       <Card title="Research questions">
         <h2>Research questions</h2>
         {p.questions.length === 0 ? (

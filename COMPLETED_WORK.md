@@ -1,5 +1,9 @@
 # Completed Work
 
+## Session 7, 2026-12-04
+### Project details can be edited (US-3.1)
+- `PUT /v1/tenants/{t}/projects/{p}` and an "Edit details" form on the project page. The database enforces the same rules as for project content (migration 0038). Audited as `project.update` with the changed fields.
+
 ## Session 6, 2026-11-28
 ### CSP console warning (2026-11-29)
 - Zod probed `new Function` on first use, which our `script-src 'self'` policy reports as a violation (harmless: zod catches it and parses without code generation). `src/zod-config.ts` sets `jitless` before any schema runs; a test proves no `Function` call is made. An inline-script report seen in Firefox ("sandbox eval code") comes from a browser extension: the app has no inline scripts.

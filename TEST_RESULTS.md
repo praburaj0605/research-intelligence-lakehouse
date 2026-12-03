@@ -1,5 +1,12 @@
 # Test Results
 
+## Session 7, 2026-12-04: project editing (US-3.1)
+| Check | How | Result |
+|---|---|---|
+| API | `project_edit.rs`: researcher edits; read-only member, other tenant, blank title refused; restricted project's read-only member refused by the database; archived → 409, restored → editable; audit lists changed fields | pass |
+| Web | `details.test.tsx`: edit all fields (questions one per line, tags de-duplicated); refusal explained; no editing while archived | pass |
+| Faults caught | trigger removed (restricted read-only member could edit); blank question lines kept | each fails its test |
+
 ## Session 6, 2026-11-28: KI-039 (a)
 | Check | How | Result |
 |---|---|---|

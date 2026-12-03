@@ -351,14 +351,7 @@ impl Db {
         workspace: WorkspaceId,
         p: NewProject,
     ) -> DbResult<Project> {
-        let title = validate_name(&p.title, 300)?;
-        if p.description.len() > 20_000
-            || p.domain.len() > 200
-            || p.questions.len() > 50
-            || p.tags.len() > 50
-        {
-            return Err(DbError::Invalid("field too large".into()));
-        }
+        let title = validate_project(&p)?;
         let mut tx = self.tenant_tx(scope).await?;
         let proj = sqlx::query_as::<_, Project>(
             "INSERT INTO projects (id, tenant_id, workspace_id, title, description, domain, questions, tags, created_by)
@@ -378,6 +371,57 @@ impl Db {
         .map_err(DbError::from_sqlx)?;
         let ev = AuditEvent::success("project.create", "project", proj.id)
             .with_metadata(serde_json::json!({ "workspace_id": proj.workspace_id }));
+        audit::record(&mut tx, proj.tenant_id, scope.actor.as_uuid(), &ev).await?;
+        tx.commit().await?;
+        Ok(proj)
+    }
+
+    /// US-3.1: change a project's details. Checked by the database: a writing
+    /// role is needed, and an archived project is read-only. Audited with the
+    /// names of the fields that changed.
+    pub async fn update_project(
+        &self,
+        scope: &TenantScope,
+        id: ProjectId,
+        p: NewProject,
+    ) -> DbResult<Project> {
+        let title = validate_project(&p)?;
+        let mut tx = self.tenant_tx(scope).await?;
+        let before = sqlx::query_as::<_, Project>(
+            "SELECT * FROM projects WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id.as_uuid())
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(DbError::NotFound)?;
+        let proj = sqlx::query_as::<_, Project>(
+            "UPDATE projects SET title = $3, description = $4, domain = $5, questions = $6, tags = $7, updated_at = now()
+              WHERE tenant_id = $1 AND id = $2 RETURNING *",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(id.as_uuid())
+        .bind(title)
+        .bind(&p.description)
+        .bind(&p.domain)
+        .bind(&p.questions)
+        .bind(&p.tags)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?
+        .ok_or(DbError::NotFound)?;
+        let changed: Vec<&str> = [
+            ("title", before.title != proj.title),
+            ("description", before.description != proj.description),
+            ("domain", before.domain != proj.domain),
+            ("questions", before.questions != proj.questions),
+            ("tags", before.tags != proj.tags),
+        ]
+        .into_iter()
+        .filter_map(|(f, c)| c.then_some(f))
+        .collect();
+        let ev = AuditEvent::success("project.update", "project", proj.id)
+            .with_metadata(serde_json::json!({ "changed": changed }));
         audit::record(&mut tx, proj.tenant_id, scope.actor.as_uuid(), &ev).await?;
         tx.commit().await?;
         Ok(proj)
@@ -411,6 +455,20 @@ impl Db {
         tx.commit().await?;
         p.ok_or(DbError::NotFound)
     }
+}
+
+fn validate_project(p: &NewProject) -> DbResult<&str> {
+    let title = validate_name(&p.title, 300)?;
+    if p.description.len() > 20_000
+        || p.domain.len() > 200
+        || p.questions.len() > 50
+        || p.tags.len() > 50
+        || p.questions.iter().any(|q| q.len() > 2_000)
+        || p.tags.iter().any(|t| t.len() > 100)
+    {
+        return Err(DbError::Invalid("field too large".into()));
+    }
+    Ok(title)
 }
 
 async fn insert_membership(

@@ -50,6 +50,7 @@ export interface FakeExtras {
   agents: ConnectionAgent[];
   connectorsDisabled: boolean;
   settingsForbidden: boolean;
+  projectEditForbidden: boolean;
   features: Features;
   downloads: string[];
   runPages: Map<string, ResultPage>;
@@ -143,6 +144,7 @@ export function fakeApi(
     quotas: { queries_per_day: null, max_concurrent_queries: null, max_interactive_rows: null, max_job_rows: null, query_memory_mb: null, allow_export: true, archive_retention_days: null } as TenantQuotas,
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
     settingsForbidden: false,
+    projectEditForbidden: false,
     branding: { brand_color: null } as Branding,
     orgMembers,
     connections: [] as (DataConnection & { password: string })[],
@@ -679,6 +681,15 @@ export function fakeApi(
       };
       projects.push(p);
       return p;
+    },
+    updateProject: async (_t: string, id: string, body: { title: string; description: string; domain: string; questions: string[]; tags: string[] }) => {
+      const p = projects.find((x) => x.id === id);
+      if (!p) throw new ApiError(404, "not_found", "Resource not found.");
+      if (extras.projectEditForbidden) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      if (p.archived_at) throw new ApiError(409, "conflict", "the project is archived and read-only");
+      if (!body.title.trim()) throw new ApiError(422, "invalid", "invalid input: name length");
+      Object.assign(p, { ...body, title: body.title.trim() });
+      return { ...p };
     },
   };
   return Object.assign(extras, client);

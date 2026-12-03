@@ -34,7 +34,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/v1/tenants/{tenant_id}/projects/{project_id}",
-            get(get_project),
+            get(get_project).put(update_project),
         )
         .route("/v1/tenants/{tenant_id}/audit", get(list_audit))
         .route("/v1/tenants/{tenant_id}/jobs", get(list_jobs))
@@ -273,6 +273,35 @@ async fn get_project(
     Ok(Json(s.db.get_project(&scope, ProjectId(project_id)).await?))
 }
 
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/projects/{project_id}", tag = "projects",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
+    request_body = CreateProject,
+    responses((status = 200, description = "Updated (audited `project.update`, with the changed fields)", body = Project),
+              (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody),
+              (status = 403, description = "The caller may not write this project", body = crate::error::ErrorBody),
+              (status = 404, description = "Not found or not visible", body = crate::error::ErrorBody),
+              (status = 409, description = "The project is archived", body = crate::error::ErrorBody),
+              (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
+async fn update_project(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, project_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<CreateProject>,
+) -> ApiResult<Json<Project>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::ProjectUpdate).await?;
+    let p = NewProject {
+        title: b.title,
+        description: b.description,
+        domain: b.domain,
+        questions: b.questions,
+        tags: b.tags,
+    };
+    Ok(Json(
+        s.db.update_project(&scope, ProjectId(project_id), p)
+            .await?,
+    ))
+}
+
 #[derive(Deserialize, IntoParams)]
 pub struct AuditQuery {
     limit: Option<i64>,
@@ -365,7 +394,7 @@ async fn cancel_job(
 #[openapi(
     info(title = "Research Intelligence Lakehouse API", description = "Multi-tenant research data platform API."),
     paths(readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
-          list_projects, create_project, get_project, list_audit, list_jobs, get_job, cancel_job,
+          list_projects, create_project, get_project, update_project, list_audit, list_jobs, get_job, cancel_job,
           crate::uploads::create_upload, crate::uploads::put_part, crate::uploads::complete_upload,
           crate::uploads::abort_upload, crate::uploads::list_files, crate::uploads::get_file,
           crate::uploads::get_profile, crate::uploads::get_file_table, crate::uploads::list_tables,

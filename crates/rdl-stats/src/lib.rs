@@ -198,7 +198,7 @@ pub enum EngineOutput {
 }
 
 /// Run the engine on one request. The child gets an empty environment
-/// (plus thread and limit settings), an empty working directory, no stdin
+/// (plus thread and limit settings, and the worker's loader path), an empty working directory, no stdin
 /// beyond the request, and is killed at the deadline.
 pub async fn run_engine(
     settings: &StatsSettings,
@@ -223,6 +223,12 @@ pub async fn run_engine(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // A Python built as a shared library (as CI's setup-python is) finds
+    // libpython through the loader path. That is the worker's own setting,
+    // never request input, so it is passed on.
+    if let Some(p) = std::env::var_os("LD_LIBRARY_PATH") {
+        cmd.env("LD_LIBRARY_PATH", p);
+    }
     let sandbox = match settings.sandbox {
         SandboxMode::Off => None,
         SandboxMode::Required => Some(

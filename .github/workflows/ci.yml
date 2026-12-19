@@ -24,8 +24,8 @@ jobs:
       RDL_REQUIRE_S3: "1"
       CARGO_TERM_COLOR: always
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-27
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-11-27
         with:
           toolchain: "1.97.0"
           components: rustfmt, clippy
@@ -70,7 +70,7 @@ jobs:
             "delete-profile": {"type": "hard"}}'
       # M5 / TD-028: the statistics engine at its pinned versions; its own
       # tests check results against published reference values.
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - name: Statistics engine tests
@@ -132,7 +132,7 @@ jobs:
         run: |
           docker logs keycloak --tail 80 || true
           tail -50 api-oidc.log || true
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-audit
       - name: Dependency audit
@@ -143,7 +143,7 @@ jobs:
   storage-drill:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start RustFS
         run: |
           docker run -d --name rustfs -p 9000:9000 \
@@ -166,8 +166,8 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       # KI-012: pnpm via Corepack (pinned by packageManager in package.json)
@@ -191,7 +191,7 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Published RustFS tags (for pinning, KI-004)
         run: |
           curl -fsS "https://hub.docker.com/v2/repositories/rustfs/rustfs/tags?page_size=15&ordering=last_updated" \
@@ -239,7 +239,7 @@ jobs:
     # manifests free of HIGH/CRITICAL misconfigurations.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Image pins
         run: scripts/check-image-pins.sh
       - name: Docker build context (TD-049)
@@ -265,7 +265,7 @@ jobs:
     # Kubernetes 1.31 schemas (TD-034).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install kustomize and kubeconform
         run: |
           set -euo pipefail
@@ -300,7 +300,7 @@ jobs:
   terraform:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269ef065 # v3.2.0
         with:
           terraform_version: "1.9.8"

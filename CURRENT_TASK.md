@@ -1,7 +1,7 @@
 # Current Task
 
-## Now (Session 7, 2026-12-04): CI green (KI-034), then Terraform (EN-3.4)
-Done this session: project editing (US-3.1), invitation emails (TD-066), report PDF and sharing (TD-067), search by meaning (TD-068), small items (TD-069), storage drill / DG-6 closed (TD-070). CI runs again; commit c9b5b85 passes the engine's loader path and runs `cargo test --no-fail-fast`. **Next:** read the Rust job of the latest CI run, fix what fails, close KI-034.
+## Now (Session 8, 2026-12-19): Terraform EN-3.4 — COMPLETE
+Done this session: KI-034 resolved (LD_LIBRARY_PATH fix, commit ea7c539). EN-3.4 Terraform reference deployments complete: AWS/Azure/GCP modules, cloud-init.sh, tools Dockerfile, small k8s overlay, up.sh/down.sh scripts, CI terraform job.
 
 ### Terraform plan (agreed with the user: "small" size, AWS and Azure first, then GCP, plus a tools image)
 - **Size:** one VM per cloud running k3s and the existing manifests: AWS t3.large, Azure Standard_B2ms, GCP e2-standard-2 (2 vCPU, 8 GB; 50 GB disk). The free-tier micro VMs (1 GB) cannot run ClamAV plus the stack. New-account credits cover about two months of the small size.

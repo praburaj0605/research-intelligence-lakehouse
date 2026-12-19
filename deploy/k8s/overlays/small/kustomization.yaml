@@ -1,0 +1,52 @@
+# Small overlay — single-VM k3s deployment via Terraform (EN-3.4).
+#
+# Differences from base:
+#   - In-cluster Postgres, Lakekeeper, ClamAV and Keycloak (deployed by cloud-init.sh).
+#   - Pod identity through VM metadata service (IMDSv2 / Azure IMDS / GCP metadata);
+#     the CREDENTIAL_FILE env var is removed.
+#   - Single replica for every component.
+#   - sslip.io TLS via Traefik Let's Encrypt; Ingress host is patched at deploy time.
+#   - Container images from the cloud registry (set by up.sh).
+#
+# Threat model: pod-to-metadata egress is intentionally permitted for
+# api/worker/stats-worker only (they need cloud IAM tokens for the lake and
+# scanner). AWS hop-limit is 2 so k3s pods traverse the extra NAT hop.
+# Ref: threat-model.md T43 (added by TD-071).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rdl
+resources: [../../base]
+patches:
+  # Point at in-cluster services; remove the static credential file
+  - target: { kind: ConfigMap, name: rdl-config }
+    patch: |-
+      - { op: replace, path: /data/RDL_ENV, value: production }
+      - { op: replace, path: /data/RDL_AUTH__ISSUER, value: "https://SSLIP_PLACEHOLDER/auth/realms/research" }
+      - { op: replace, path: /data/RDL_LAKE__URI, value: "http://lakekeeper.rdl.svc.cluster.local:8181/catalog" }
+      - { op: replace, path: /data/RDL_LAKE__WAREHOUSE, value: rdl }
+      - { op: replace, path: /data/RDL_SCANNER__CLAMD_ADDR, value: "clamav.rdl.svc.cluster.local:3310" }
+      - { op: remove, path: /data/RDL_LAKE__CREDENTIAL_FILE }
+      - { op: remove, path: /data/RDL_STORAGE__S3_ACCESS_KEY_FILE }
+      - { op: remove, path: /data/RDL_STORAGE__S3_SECRET_KEY_FILE }
+  # Single replicas — one node
+  - target: { kind: Deployment, name: rdl-web }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+  - target: { kind: Deployment, name: rdl-api }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+  # Ingress host — replaced by up.sh at deploy time
+  - target: { kind: Ingress, name: rdl }
+    patch: |-
+      - { op: replace, path: /spec/tls/0/hosts/0, value: "SSLIP_PLACEHOLDER" }
+      - { op: replace, path: /spec/rules/0/host, value: "SSLIP_PLACEHOLDER" }
+      - { op: replace, path: /metadata/annotations/kubernetes.io~1ingress.class, value: traefik }
+replicas:
+  - { name: rdl-api,         count: 1 }
+  - { name: rdl-web,         count: 1 }
+  - { name: rdl-worker,      count: 1 }
+  - { name: rdl-stats-worker, count: 1 }
+images:
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/api,   newName: "REGISTRY_PLACEHOLDER/rdl-api",   newTag: latest }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/stats, newName: "REGISTRY_PLACEHOLDER/rdl-stats", newTag: latest }
+  - { name: ghcr.io/praburaj0605/research-intelligence-lakehouse/web,   newName: "REGISTRY_PLACEHOLDER/rdl-web",  newTag: latest }

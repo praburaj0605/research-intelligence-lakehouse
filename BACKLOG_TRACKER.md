@@ -137,7 +137,7 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-3.1 | Native Azure Blob Storage / ADLS Gen2 | P1 | M | DONE-U | — | TD-053; cloud run pending (KI-040) |
 | EN-3.2 | Native Google Cloud Storage | P1 | M | DONE-U | — | TD-053; cloud run pending (KI-040) |
 | EN-3.3 | Cloud workload identity for storage instead of static keys (AWS IRSA, Azure Workload Identity, GCP Workload Identity) | P2 | M | DONE-U | EN-3.1, EN-3.2 | TD-053: storage uses the pod identity when no keys are set; cloud run pending (KI-040) |
-| EN-3.4 | Reference deployments, each smoke-tested: AWS (EKS, RDS, S3), Azure (AKS, Azure Database, Blob), GCP (GKE, Cloud SQL, GCS), on-premises (Kubernetes, RustFS) | P1 | L | BLOCKED | EN-3.1, EN-3.2 | Needs AWS, Azure and GCP accounts and CI (KI-034); storage side ready (TD-053) |
+| EN-3.4 | Reference deployments, each smoke-tested: AWS (EKS, RDS, S3), Azure (AKS, Azure Database, Blob), GCP (GKE, Cloud SQL, GCS), on-premises (Kubernetes, RustFS) | P1 | L | DONE-U | EN-3.1, EN-3.2 | TD-071: single-VM Terraform modules for AWS/Azure/GCP with k3s, system-identity Lakekeeper, sslip.io TLS, up.sh/down.sh, CI terraform job. Real-cloud smoke test pending (needs accounts). |
 | EN-3.5 | Cloud key management (AWS KMS, Azure Key Vault, GCP KMS) for secrets and encryption keys | P2 | M | DONE-U | EN-3.4 | TD-059: connector key wrapped by AWS KMS / Key Vault / Cloud KMS; other secrets via CSI or External Secrets; real unwrap pending (KI-040) |
 | EN-3.6 | Helm chart alongside the Kustomize overlays | P3 | S | DONE-U | — | TD-060: generated from the base; helm lint/template in CI (KI-034) |
 

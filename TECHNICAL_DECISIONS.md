@@ -608,3 +608,15 @@ _2026-11-27_
 - **Security.** Every table it reads has RLS and the project-visibility policy, so the feed shows exactly what the caller may see. Names come from `users` (display name, else email), as on the members list.
 Accepted.
 
+
+## TD-071: Terraform reference deployments — small single-VM (EN-3.4)
+_2026-12-19_
+- **One VM, three clouds.** A single k3s node runs the whole stack, with Postgres in-cluster (StatefulSet, local-path). VM sizes: AWS t3.large, Azure Standard_B2ms, GCP e2-standard-2 (all 2 vCPU / 8 GB RAM, 50 GB disk). Free-tier micro VMs (1 GB) cannot run ClamAV alongside the stack.
+- **Cloud-native storage, build and secrets.** Each cloud provides: an encrypted bucket (S3/ADLS Gen2 with HNS/GCS) with a KMS/Key Vault/CMEK key; a registry (ECR/ACR/Artifact Registry); a secret store (Secrets Manager/Key Vault/Secret Manager) written by the VM at first boot. Credentials are never in Terraform state or user-data.
+- **System identity for Lakekeeper.** Pods use the VM's metadata-service identity (IMDSv2 hop-limit 2 on AWS so k3s pods traverse the extra NAT hop). Warehouse credential type: `aws-system-identity` with `assume-role-arn`; `azure-system-identity`; `gcs-system-identity`. Env vars: `LAKEKEEPER__ENABLE_{AWS,AZURE,GCP}_SYSTEM_CREDENTIALS=true`. Egress to the metadata service is permitted only for the api/worker/stats-worker pods; Keycloak and Postgres have no such egress. Recorded in threat-model.md (T43).
+- **sslip.io TLS.** No domain needed: the public IP is encoded as `1-2-3-4.sslip.io`, Traefik fetches a Let's Encrypt certificate. This satisfies the OIDC issuer HTTPS requirement.
+- **Deployment flow.** `deploy/terraform/up.sh <cloud>`: terraform apply → source tarball uploaded to the cloud → cloud-side image build (CodeBuild / ACR Tasks / Cloud Build) → systemd timer on the VM picks up images and applies the k8s manifests every 2 minutes. `deploy/terraform/down.sh <cloud>` empties the versioned bucket, then destroys.
+- **Small overlay.** `deploy/k8s/overlays/small` patches the base: removes `RDL_LAKE__CREDENTIAL_FILE` and static key env vars; sets the Lakekeeper URI to in-cluster; sets the Keycloak issuer; uses the cloud registry images; single replicas; Traefik ingress class with sslip.io host (placeholder rendered by up.sh).
+- **CI.** New `terraform` job: `hashicorp/setup-terraform@v3.2.0` at 1.9.8; `terraform fmt -check -recursive`; `terraform init -backend=false && terraform validate` per cloud; `docker build` for the tools image. The small overlay is included in the existing supply-chain Trivy scan and manifests kubeconform runs.
+- **Tools image.** `deploy/terraform/tools/Dockerfile`: debian:bookworm-slim, Terraform 1.9.8, kubectl v1.31.3, AWS CLI v2, Azure CLI, gcloud CLI, jq.
+Accepted.

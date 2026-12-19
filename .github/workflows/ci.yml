@@ -257,7 +257,7 @@ jobs:
           set -euo pipefail
           trivy config --quiet --disable-telemetry --severity HIGH,CRITICAL --exit-code 1 deploy/docker
           mkdir -p /tmp/rendered
-          for o in staging production dedicated; do kustomize build "deploy/k8s/overlays/$o" > "/tmp/rendered/$o.yaml"; done
+          for o in staging production dedicated small; do kustomize build "deploy/k8s/overlays/$o" > "/tmp/rendered/$o.yaml"; done
           trivy config --quiet --disable-telemetry --severity HIGH,CRITICAL --exit-code 1 /tmp/rendered
 
   manifests:
@@ -276,7 +276,7 @@ jobs:
       - name: Build and validate
         run: |
           set -euo pipefail
-          for o in base overlays/staging overlays/production overlays/dedicated; do
+          for o in base overlays/staging overlays/production overlays/dedicated overlays/small; do
             echo "== $o"
             kustomize build "deploy/k8s/$o" | kubeconform -strict -summary -kubernetes-version 1.31.0 -
           done
@@ -295,3 +295,32 @@ jobs:
           helm lint deploy/helm/rdl
           helm template rdl deploy/helm/rdl --set host=research.uni.edu --set image.tag=v0.1.0 \
             | kubeconform -strict -summary -kubernetes-version 1.31.0 -
+
+  # EN-3.4: Terraform format, validate and tools image build.
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269ef065 # v3.2.0
+        with:
+          terraform_version: "1.9.8"
+      - name: Terraform format check
+        run: |
+          terraform fmt -check -recursive deploy/terraform
+      - name: Terraform validate (AWS)
+        working-directory: deploy/terraform/aws
+        run: |
+          terraform init -backend=false
+          terraform validate
+      - name: Terraform validate (Azure)
+        working-directory: deploy/terraform/azure
+        run: |
+          terraform init -backend=false
+          terraform validate
+      - name: Terraform validate (GCP)
+        working-directory: deploy/terraform/gcp
+        run: |
+          terraform init -backend=false
+          terraform validate
+      - name: Build tools image
+        run: docker build -t rdl-tools:ci deploy/terraform/tools

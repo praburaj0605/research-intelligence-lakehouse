@@ -90,9 +90,15 @@ jobs:
           cp requirements.lock /tmp/lock.after
           /tmp/statsenv/bin/pip-compile -q --generate-hashes --allow-unsafe --strip-extras --no-header -o /tmp/lock.after requirements.in
           diff <(grep -v '^#' /tmp/lock.before) <(grep -v '^#' /tmp/lock.after) || { echo "::error::requirements.lock is out of date with requirements.in"; exit 1; }
+          # Export the Python shared-library directory so the Rust test runner
+          # can pass LD_LIBRARY_PATH to the stats engine child process.
+          # setup-python builds Python as a shared library; the directory is not
+          # on the default loader path in the next step.
+          echo "STATS_LIBDIR=$(/tmp/statsenv/bin/python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked --no-fail-fast
         env:
           RDL_TEST_STATS_PYTHON: /tmp/statsenv/bin/python
+          LD_LIBRARY_PATH: ${{ env.STATS_LIBDIR }}
           RDL_LAKE_TEST_REST_URI: http://127.0.0.1:8181/catalog
           RDL_LAKE_TEST_WAREHOUSE: rdl
           RDL_LAKE_TEST_TABLE_ROOT: s3://rdl-test

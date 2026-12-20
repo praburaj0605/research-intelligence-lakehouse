@@ -187,7 +187,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-2.5 | Verified domains (DNS TXT) feeding sign-in routing | P2 | M | DONE | TD-086; DNS TXT proof; unverified domains ignored at sign-in; UI in AM-6.2 |
 | AM-3.1 | Teams: tables, source (`idp`/`local`), per-organisation `team_source`, one source per team | P1 | L | DONE-V | TD-074 |
 | AM-3.2 | Team grants on projects, capped by organisation role | P1 | L | DONE-V | workspace-level grants not built: projects only (TD-074) |
-| AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | PARTIAL | SSO claim sync DONE-V; SCIM Groups TODO |
+| AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | DONE | SSO claim sync and SCIM Groups DONE-V (TD-085) |
 | AM-3.4 | Delegated member management for workspace owners | P2 | M | DEFERRED | KI-059: no workspace-membership model; project owners already manage project members and teams |
 | AM-4.1 | Plan ceilings; organisation quotas set within the plan | P1 | M | DONE-V | TD-075; null stays platform default |
 | AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | DONE | TD-083; per-person share and per-project budget (workspace budgets deferred, KI-056) |

@@ -47,11 +47,13 @@ pub async fn test_db() -> TestDb {
         .expect("create db");
     // Cluster-level roles, shared by every test database. Parallel tests race
     // to create them, so each is created on its own and retried until it
-    // exists. `rdl_policy` is also created by migration 0018; creating it here
-    // first keeps that migration from racing across test databases.
-    let roles: [(&str, String); 7] = [
+    // exists. `rdl_policy` (migration 0018) and `rdl_eraser` (migration 0045) are also
+    // created by migrations; creating them here first keeps those migrations from
+    // racing across test databases (it failed in CI on a fresh cluster).
+    let roles: [(&str, String); 8] = [
         ("rdl_app", "CREATE ROLE rdl_app NOLOGIN NOBYPASSRLS".into()),
         ("rdl_policy", "CREATE ROLE rdl_policy NOLOGIN BYPASSRLS".into()),
+        ("rdl_eraser", "CREATE ROLE rdl_eraser NOLOGIN BYPASSRLS".into()),
         ("rdl_security_reader", "CREATE ROLE rdl_security_reader NOLOGIN NOBYPASSRLS".into()),
         (
             "rdl_security_test",

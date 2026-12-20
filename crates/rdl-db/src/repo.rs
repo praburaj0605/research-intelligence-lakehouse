@@ -355,6 +355,8 @@ impl Db {
                 let ev = AuditEvent::success("membership.accept", "invitation", inv)
                     .with_metadata(serde_json::json!({ "role": role }));
                 audit::record(&mut tx, tenant, user.as_uuid(), &ev).await?;
+                crate::scim_groups::materialize(&mut tx, tenant, None, Some(user.as_uuid()))
+                    .await?;
                 joined += 1;
             }
         }

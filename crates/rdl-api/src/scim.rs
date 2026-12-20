@@ -26,6 +26,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 const USER: &str = "urn:ietf:params:scim:schemas:core:2.0:User";
+const GROUP: &str = "urn:ietf:params:scim:schemas:core:2.0:Group";
 const LIST: &str = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
 const ERROR: &str = "urn:ietf:params:scim:api:messages:2.0:Error";
 const PATCH: &str = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
@@ -46,6 +47,14 @@ pub fn router() -> Router<AppState> {
         )
         .route("/scim/v2/ResourceTypes", get(resource_types))
         .route("/scim/v2/Users", get(list_users).post(create_user))
+        .route("/scim/v2/Groups", get(list_groups).post(create_group))
+        .route(
+            "/scim/v2/Groups/{id}",
+            get(get_group)
+                .put(replace_group)
+                .patch(patch_group)
+                .delete(delete_group),
+        )
         .route(
             "/scim/v2/Users/{id}",
             get(get_user)
@@ -292,8 +301,9 @@ async fn resource_types() -> Response {
     scim(
         StatusCode::OK,
         json!({
-            "schemas": [LIST], "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
-            "Resources": [{ "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"], "id": "User", "name": "User", "endpoint": "/Users", "schema": USER }],
+            "schemas": [LIST], "totalResults": 2, "startIndex": 1, "itemsPerPage": 2,
+            "Resources": [{ "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"], "id": "User", "name": "User", "endpoint": "/Users", "schema": USER },
+                          { "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"], "id": "Group", "name": "Group", "endpoint": "/Groups", "schema": GROUP }],
         }),
     )
 }
@@ -529,4 +539,217 @@ mod tests {
             (Some(false), Some(true), None)
         );
     }
+}
+
+// ---- Groups (AM-3.3): each group is an identity-provider team ----
+
+fn group_json(g: &rdl_db::ScimGroup) -> Value {
+    json!({
+        "schemas": [GROUP],
+        "id": g.id,
+        "displayName": g.name,
+        "members": g.members.iter().map(|m| json!({ "value": m, "$ref": format!("/scim/v2/Users/{m}") })).collect::<Vec<_>>(),
+        "meta": { "resourceType": "Group", "location": format!("/scim/v2/Groups/{}", g.id) },
+    })
+}
+
+fn invalid(msg: &str) -> ScimError {
+    ScimError(StatusCode::BAD_REQUEST, Some("invalidValue"), msg.into())
+}
+
+/// `[{"value": "<user id>"}, ...]`, or a single such object.
+fn member_ids(v: &Value) -> ScimResult<Vec<Uuid>> {
+    let one = |m: &Value| {
+        m["value"]
+            .as_str()
+            .and_then(|x| x.parse::<Uuid>().ok())
+            .ok_or_else(|| invalid("a member needs a value that is a user id"))
+    };
+    match v {
+        Value::Null => Ok(vec![]),
+        Value::Array(a) => a.iter().map(one).collect(),
+        o @ Value::Object(_) => Ok(vec![one(o)?]),
+        _ => Err(invalid("members must be a list")),
+    }
+}
+
+fn group_name(v: &Value) -> ScimResult<String> {
+    v["displayName"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| invalid("displayName is required"))
+}
+
+async fn list_groups(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ListQuery>,
+) -> ScimResult<Response> {
+    let scope = scim_scope(&s, &headers).await?;
+    let name = q
+        .filter
+        .as_deref()
+        .map(|f| {
+            let mut it = f.trim().splitn(3, ' ');
+            match (it.next(), it.next(), it.next()) {
+                (Some(a), Some(o), Some(v))
+                    if a.eq_ignore_ascii_case("displayName") && o.eq_ignore_ascii_case("eq") =>
+                {
+                    v.trim()
+                        .strip_prefix('"')
+                        .and_then(|v| v.strip_suffix('"'))
+                        .map(|v| v.replace("\\\"", "\""))
+                        .ok_or_else(|| invalid("quote the value"))
+                }
+                _ => Err(ScimError(
+                    StatusCode::BAD_REQUEST,
+                    Some("invalidFilter"),
+                    "Only filters like displayName eq \"Group\" are supported.".into(),
+                )),
+            }
+        })
+        .transpose()?;
+    let start = q.start_index.unwrap_or(1).max(1);
+    let count = q.count.unwrap_or(100).clamp(0, 200);
+    let (total, groups) =
+        s.db.scim_list_groups(&scope, name.as_deref(), start - 1, count)
+            .await?;
+    Ok(scim(
+        StatusCode::OK,
+        json!({
+            "schemas": [LIST], "totalResults": total, "startIndex": start, "itemsPerPage": groups.len(),
+            "Resources": groups.iter().map(group_json).collect::<Vec<_>>(),
+        }),
+    ))
+}
+
+async fn get_group(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> ScimResult<Response> {
+    let scope = scim_scope(&s, &headers).await?;
+    Ok(scim(
+        StatusCode::OK,
+        group_json(&s.db.scim_get_group(&scope, id).await?),
+    ))
+}
+
+async fn create_group(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ScimResult<Response> {
+    let scope = scim_scope(&s, &headers).await?;
+    let v = parse_body(&body)?;
+    let g =
+        s.db.scim_create_group(&scope, &group_name(&v)?, &member_ids(&v["members"])?)
+            .await?;
+    Ok(scim(StatusCode::CREATED, group_json(&g)))
+}
+
+async fn replace_group(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    body: Bytes,
+) -> ScimResult<Response> {
+    let scope = scim_scope(&s, &headers).await?;
+    let v = parse_body(&body)?;
+    let g =
+        s.db.scim_replace_group(&scope, id, &group_name(&v)?, &member_ids(&v["members"])?)
+            .await?;
+    Ok(scim(StatusCode::OK, group_json(&g)))
+}
+
+async fn delete_group(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> ScimResult<Response> {
+    let scope = scim_scope(&s, &headers).await?;
+    s.db.scim_delete_group(&scope, id).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// PatchOp: `add`/`remove`/`replace` of `members` and `displayName`. A remove
+/// names its members either in `value` or as `members[value eq "<id>"]`.
+async fn patch_group(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    body: Bytes,
+) -> ScimResult<Response> {
+    let scope = scim_scope(&s, &headers).await?;
+    let v = parse_body(&body)?;
+    if !v["schemas"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|x| x == PATCH))
+    {
+        return Err(ScimError(
+            StatusCode::BAD_REQUEST,
+            Some("invalidSyntax"),
+            "A PatchOp body is required.".into(),
+        ));
+    }
+    let (mut name, mut adds, mut removes, mut replace): (
+        Option<String>,
+        Vec<Uuid>,
+        Vec<Uuid>,
+        Option<Vec<Uuid>>,
+    ) = (None, vec![], vec![], None);
+    for op in v["Operations"].as_array().into_iter().flatten() {
+        let kind = op["op"].as_str().unwrap_or("").to_ascii_lowercase();
+        let path = op["path"].as_str().unwrap_or("");
+        let lower = path.to_ascii_lowercase();
+        if lower == "displayname" || (path.is_empty() && op["value"]["displayName"].is_string()) {
+            let n = op["value"]
+                .as_str()
+                .or_else(|| op["value"]["displayName"].as_str());
+            name = Some(
+                n.ok_or_else(|| invalid("displayName must be text"))?
+                    .to_string(),
+            );
+            if path.is_empty() && !op["value"]["members"].is_null() {
+                return Err(invalid("send members as a separate operation"));
+            }
+            continue;
+        }
+        if lower == "members" || (path.is_empty() && op["value"]["members"].is_array()) {
+            let list = if path.is_empty() {
+                &op["value"]["members"]
+            } else {
+                &op["value"]
+            };
+            match kind.as_str() {
+                "add" => adds.extend(member_ids(list)?),
+                "remove" => removes.extend(member_ids(list)?),
+                "replace" => replace = Some(member_ids(list)?),
+                _ => return Err(invalid("unsupported operation")),
+            }
+        } else if lower.starts_with("members[") && kind == "remove" {
+            let id = lower
+                .split('"')
+                .nth(1)
+                .and_then(|x| x.parse::<Uuid>().ok())
+                .ok_or_else(|| {
+                    invalid("a members filter must be members[value eq \"<user id>\"]")
+                })?;
+            removes.push(id);
+        } else {
+            return Err(invalid("only displayName and members can be changed"));
+        }
+    }
+    let g = if let Some(members) = replace {
+        let cur = s.db.scim_get_group(&scope, id).await?;
+        let mut m = members;
+        m.extend(adds);
+        m.retain(|u| !removes.contains(u));
+        s.db.scim_replace_group(&scope, id, name.as_deref().unwrap_or(&cur.name), &m)
+            .await?
+    } else {
+        s.db.scim_patch_group(&scope, id, name.as_deref(), &adds, &removes)
+            .await?
+    };
+    Ok(scim(StatusCode::OK, group_json(&g)))
 }

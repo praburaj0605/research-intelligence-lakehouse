@@ -340,3 +340,315 @@ async fn an_identity_provider_provisions_and_deprovisions_people() {
     );
     assert!(rows.iter().all(|r| !r.1.contains("nina")));
 }
+
+#[tokio::test]
+async fn scim_groups_provision_idp_teams_without_fighting_the_sign_in_sync() {
+    let (s, _t) = common::state_and_db(dev_auth()).await;
+    let admin = token("sg-admin");
+    let (_, org) = call(
+        &s,
+        "POST",
+        "/v1/tenants",
+        Some(&admin),
+        Some(json!({"name": "Uni"})),
+    )
+    .await;
+    let oid = org["id"].as_str().unwrap().to_string();
+    let (_, created) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{oid}/scim/tokens"),
+        Some(&admin),
+        Some(json!({"name": "Entra"})),
+    )
+    .await;
+    let tok = created["secret"].as_str().unwrap().to_string();
+    let t = Some(tok.as_str());
+
+    // Two people provisioned by SCIM, one outsider the organisation has never seen.
+    let mut ids = vec![];
+    for n in ["ann", "bo"] {
+        let (st, u) = scim(
+            &s,
+            "POST",
+            "/scim/v2/Users",
+            t,
+            Some(json!({"userName": format!("sg-{n}@example.org"), "active": true})),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "{u}");
+        ids.push(u["id"].as_str().unwrap().to_string());
+    }
+    let (ann, bo) = (ids[0].clone(), ids[1].clone());
+    let stranger = uuid::Uuid::new_v4().to_string();
+
+    // The organisation must allow idp teams first (default is both).
+    let (st, g) = scim(
+        &s,
+        "POST",
+        "/scim/v2/Groups",
+        t,
+        Some(json!({"displayName": "Lab A", "members": [{"value": &ann}]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{g}");
+    let gid = g["id"].as_str().unwrap().to_string();
+    assert_eq!(g["members"].as_array().unwrap().len(), 1);
+    // Rules: unknown people are refused, names are unique, no token no access.
+    let (st, _) = scim(
+        &s,
+        "POST",
+        "/scim/v2/Groups",
+        t,
+        Some(json!({"displayName": "Lab B", "members": [{"value": stranger}]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = scim(
+        &s,
+        "POST",
+        "/scim/v2/Groups",
+        t,
+        Some(json!({"displayName": "lab a"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _) = scim(&s, "GET", "/scim/v2/Groups", None, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // It is an idp team in the normal API, and its membership is read-only there.
+    let (_, teams) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{oid}/teams"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    let team = teams
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Lab A")
+        .unwrap();
+    assert_eq!(
+        (team["source"].clone(), team["member_count"].clone()),
+        (json!("idp"), json!(0))
+    );
+    let (st, _) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{oid}/teams/{gid}/members"),
+        Some(&admin),
+        Some(json!({"user_id": bo})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+
+    // PATCH: add, remove by filter, rename; replace with a list.
+    let patch = |ops: Value| json!({"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": ops});
+    let (st, g) = scim(
+        &s,
+        "PATCH",
+        &format!("/scim/v2/Groups/{gid}"),
+        t,
+        Some(patch(
+            json!([{"op": "add", "path": "members", "value": [{"value": &bo}]}]),
+        )),
+    )
+    .await;
+    assert_eq!(
+        (st, g["members"].as_array().unwrap().len()),
+        (StatusCode::OK, 2),
+        "{g}"
+    );
+    let (_, g) = scim(
+        &s,
+        "PATCH",
+        &format!("/scim/v2/Groups/{gid}"),
+        t,
+        Some(patch(
+            json!([{"op": "remove", "path": format!("members[value eq \"{ann}\"]")}]),
+        )),
+    )
+    .await;
+    assert_eq!(g["members"][0]["value"], json!(bo));
+    let (_, g) = scim(
+        &s,
+        "PATCH",
+        &format!("/scim/v2/Groups/{gid}"),
+        t,
+        Some(patch(
+            json!([{"op": "replace", "path": "displayName", "value": "Lab Alpha"}]),
+        )),
+    )
+    .await;
+    assert_eq!(g["displayName"], "Lab Alpha");
+    let (_, g) = scim(
+        &s,
+        "PATCH",
+        &format!("/scim/v2/Groups/{gid}"),
+        t,
+        Some(patch(
+            json!([{"op": "replace", "path": "members", "value": [{"value": &ann}]}]),
+        )),
+    )
+    .await;
+    assert_eq!(
+        (
+            g["members"].as_array().unwrap().len(),
+            g["members"][0]["value"].clone()
+        ),
+        (1, json!(ann))
+    );
+
+    // PUT replaces; list and filter.
+    let (st, g) = scim(
+        &s,
+        "PUT",
+        &format!("/scim/v2/Groups/{gid}"),
+        t,
+        Some(json!({"displayName": "Lab Alpha", "members": [{"value": &ann}, {"value": &bo}]})),
+    )
+    .await;
+    assert_eq!(
+        (st, g["members"].as_array().unwrap().len()),
+        (StatusCode::OK, 2)
+    );
+    let (_, l) = scim(
+        &s,
+        "GET",
+        "/scim/v2/Groups?filter=displayName%20eq%20%22lab%20alpha%22",
+        t,
+        None,
+    )
+    .await;
+    assert_eq!(l["totalResults"], 1);
+    let (_, l) = scim(
+        &s,
+        "GET",
+        "/scim/v2/Groups?filter=displayName%20eq%20%22nope%22",
+        t,
+        None,
+    )
+    .await;
+    assert_eq!(l["totalResults"], 0);
+
+    // Nobody has signed in yet, so nobody is on the team; the group still lists both.
+    let n = |q: &'static str| {
+        let pool = _t.admin.pool().clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(q)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        n("SELECT count(*) FROM team_members WHERE source = 'scim'").await,
+        0
+    );
+    // Ann is invited and signs in: she joins the team. Bo has not, so he does not.
+    call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{oid}/members"),
+        Some(&admin),
+        Some(json!({"email": "sg-ann@example.org", "role": "researcher"})),
+    )
+    .await;
+    let ann_tok = token("sg-ann");
+    call(&s, "GET", "/v1/me", Some(&ann_tok), None).await;
+    call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{oid}/workspaces"),
+        Some(&ann_tok),
+        None,
+    )
+    .await;
+    let (_, teams) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{oid}/teams"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    let team = teams
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Lab Alpha")
+        .unwrap();
+    assert_eq!(team["member_count"], 1, "{teams}");
+    // Removing her from the group takes her off the team.
+    scim(
+        &s,
+        "PATCH",
+        &format!("/scim/v2/Groups/{gid}"),
+        t,
+        Some(patch(
+            json!([{"op": "remove", "path": format!("members[value eq \"{ann}\"]")}]),
+        )),
+    )
+    .await;
+    assert_eq!(
+        n("SELECT count(*) FROM team_members WHERE source = 'scim'").await,
+        0
+    );
+    scim(
+        &s,
+        "PATCH",
+        &format!("/scim/v2/Groups/{gid}"),
+        t,
+        Some(patch(
+            json!([{"op": "add", "path": "members", "value": [{"value": &ann}]}]),
+        )),
+    )
+    .await;
+    assert_eq!(
+        n("SELECT count(*) FROM team_members WHERE source = 'scim'").await,
+        1
+    );
+
+    // Deactivating a person in SCIM removes their membership, so they leave the team too.
+    scim(
+        &s,
+        "PATCH",
+        &format!("/scim/v2/Users/{ann}"),
+        t,
+        Some(patch(
+            json!([{"op": "replace", "path": "active", "value": false}]),
+        )),
+    )
+    .await;
+    assert_eq!(
+        n("SELECT count(*) FROM team_members WHERE source = 'scim'").await,
+        0
+    );
+
+    // Delete.
+    let (st, _) = scim(&s, "DELETE", &format!("/scim/v2/Groups/{gid}"), t, None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (st, _) = scim(&s, "GET", &format!("/scim/v2/Groups/{gid}"), t, None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    // A local team is not a SCIM group.
+    let (_, lt) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{oid}/teams"),
+        Some(&admin),
+        Some(json!({"name": "Local", "source": "local"})),
+    )
+    .await;
+    let (st, _) = scim(
+        &s,
+        "GET",
+        &format!("/scim/v2/Groups/{}", lt["id"].as_str().unwrap()),
+        t,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}

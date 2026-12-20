@@ -333,6 +333,7 @@ impl Db {
             // AM-3: identity-provider teams follow the group claim.
             let groups = groups_in(claims, &m.group_claim);
             crate::teams::sync_idp_teams(&mut tx, tenant, user.as_uuid(), &groups).await?;
+            crate::scim_groups::materialize(&mut tx, tenant, None, Some(user.as_uuid())).await?;
         }
         tx.commit().await?;
         Ok(out)

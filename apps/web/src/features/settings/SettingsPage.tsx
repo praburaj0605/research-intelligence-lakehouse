@@ -293,6 +293,35 @@ function SsoSection({ initial }: { initial: SsoMapping }) {
 }
 
 /** Workspace settings for tenant admins (US-10.3, US-10.4, M4 policy). */
+/** C2: a person can download everything the platform holds about them. */
+function MyDataCard() {
+  const api = useApi();
+  const download = useMutation({
+    mutationFn: async () => {
+      const data = await api.exportMyData();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "my-data.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+  });
+  return (
+    <Card title="Your data">
+      <p className="meta">
+        Download a file with your profile, the organisations and projects you belong to, your own queries and your activity record. Research data
+        belongs to your organisation and is not included. To have your account removed, ask an owner of your organisation.
+      </p>
+      <Button type="button" onClick={() => download.mutate()} disabled={download.isPending}>
+        Download my data
+      </Button>
+      {download.isSuccess && <p role="status">Your data was downloaded as my-data.json.</p>}
+      {download.isError && <Alert>{message(download.error, "Could not download your data.")}</Alert>}
+    </Card>
+  );
+}
+
 export function SettingsPage() {
   const api = useApi();
   const { tenantId } = useTenant();
@@ -305,6 +334,7 @@ export function SettingsPage() {
     <div className="stack">
       <PageHeader title="Workspace settings" description="Your appearance, and the policies for everyone in this workspace." />
       <AppearanceCard />
+      <MyDataCard />
       <h2 className="section-title">Workspace policies</h2>
       <p className="meta">Apply to everyone in this workspace. Changes are recorded in the audit log.</p>
       {forbidden && <Alert>Only workspace admins can view and change these settings.</Alert>}

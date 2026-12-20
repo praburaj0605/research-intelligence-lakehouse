@@ -799,6 +799,7 @@ export function fakeApi(
     removeWorkspaceOwner: async (_t: string, w: string, u: string) => {
       extras.workspaceOwners.set(w, (extras.workspaceOwners.get(w) ?? []).filter((o) => o.user_id !== u));
     },
+    exportMyData: async () => ({ profile: { id: me.user_id, subject: me.subject }, organisations: [], queries: [], activity: [] }),
     platformUsage: async () => structuredClone(extras.platformUsageRows),
     platformAudit: async (before?: string) => {
       if (extras.platformRole !== "platform_owner" && extras.platformRole !== "platform_auditor") throw new ApiError(403, "forbidden", "Your role does not allow this action.");

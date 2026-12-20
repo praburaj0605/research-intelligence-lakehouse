@@ -120,3 +120,23 @@ describe("Workspace settings", () => {
     expect(screen.queryByRole("form", { name: "Downloads and retention" })).toBeNull();
   });
 });
+
+describe("Your data (C2)", () => {
+  it("downloads the person's own data as a JSON file", async () => {
+    const api = fakeApi();
+    const made: Blob[] = [];
+    const urls = vi.spyOn(URL, "createObjectURL").mockImplementation((b) => (made.push(b as Blob), "blob:mine"));
+    Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    open(api);
+    await userEvent.click(await screen.findByRole("button", { name: "Download my data" }));
+    expect(await screen.findByText("Your data was downloaded as my-data.json.")).toBeInTheDocument();
+    expect(names).toEqual(["my-data.json"]);
+    expect(JSON.parse(await made[0]!.text()).profile.subject).toBe("alice");
+    urls.mockRestore();
+    click.mockRestore();
+  });
+});

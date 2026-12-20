@@ -15,6 +15,7 @@ pub mod domains;
 pub mod email;
 pub mod error;
 pub mod meaning;
+pub mod my_data;
 pub mod platform;
 pub mod policy;
 pub mod project_members;
@@ -134,6 +135,7 @@ pub fn app(state: AppState) -> Router {
         .merge(budgets::router())
         .merge(access_reviews::router())
         .merge(audit_chain::router())
+        .merge(my_data::router())
         .merge(platform::router())
         .merge(connectors::router())
         .merge(scim::router())

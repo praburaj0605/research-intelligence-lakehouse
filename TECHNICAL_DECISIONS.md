@@ -719,3 +719,9 @@ The route, the config list and the SQL function `platform_bootstrap_owner()` are
 - `deploy/observability/alerts.yaml` (8 Prometheus rules), `dashboard.json` (6 Grafana panels), `docs/runbooks/operations.md` (first-response notes per alert).
 - `tests/observability_defs.rs` fails if a rule or panel names a metric the API does not emit, or an alert's runbook link has no matching heading (2 mutants killed).
 - Not done: loading the rules into a real Prometheus/Grafana, and routing alerts to a pager (needs the real environment, gap R1/I1). Thresholds are starting points.
+
+## TD-094: A person's own data export (C2, first half), 2026-12-20
+- `GET /v1/me/export` (migration 0059, `app_user_export()`) returns the caller's profile, organisations with role and ownership, project and team memberships, their last 1000 queries (own SQL text) and last 2000 audit events they caused. The function reads `app.user_id` from the session, so it cannot describe anyone else. Each export is recorded as a security event `me.export`. Web: "Your data" card on the Settings page.
+- Not included on purpose: research data (it belongs to the organisation) and other people's data.
+- **Removal is not automated.** A person asks an owner of their organisation, who uses offboarding. A self-service removal request with owner approval is still to build (C2 second half). Account anonymisation after the last membership is also open.
+- Tests: `tests/my_data.rs` (2 SQL mutants killed: audit filter, membership filter; the queries filter is not mutation-checked), web test (1 mutant killed).

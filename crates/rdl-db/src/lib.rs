@@ -17,6 +17,7 @@ pub mod domains;
 pub mod embeddings;
 pub mod jobs;
 pub mod models;
+pub mod my_data;
 pub mod platform;
 pub mod policy;
 pub mod profiles;

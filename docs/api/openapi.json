@@ -10,6 +10,34 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/me/export": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me_export",
+        "responses": {
+          "200": {
+            "description": "The caller's own data as a JSON document (downloaded as a file)",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/owner-requests": {
       "get": {
         "tags": [

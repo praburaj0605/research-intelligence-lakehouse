@@ -157,6 +157,7 @@ export interface ApiClient {
   addWorkspaceOwner(tenantId: string, workspaceId: string, userId: string): Promise<void>;
   removeWorkspaceOwner(tenantId: string, workspaceId: string, userId: string): Promise<void>;
   platformMe(): Promise<PlatformMe>;
+  exportMyData(): Promise<unknown>;
   platformUsage(): Promise<PlatformUsage[]>;
   platformAudit(before?: string): Promise<PlatformAuditEntry[]>;
   platformTenants(): Promise<PlatformTenant[]>;
@@ -488,6 +489,7 @@ export function createApiClient(
     removeWorkspaceOwner: async (t, w, u) => {
       await request(z.unknown(), `/v1/tenants/${t}/workspaces/${w}/owners/${u}`, { method: "DELETE" });
     },
+    exportMyData: () => request(z.unknown(), "/v1/me/export"),
     platformUsage: () => request(z.array(PlatformUsage), "/v1/platform/usage"),
     platformAudit: (before) =>
       request(z.array(PlatformAuditEntry), `/v1/platform/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),

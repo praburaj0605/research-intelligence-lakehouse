@@ -15,7 +15,7 @@ Verify `DONE-*` items again when touching related code. Never trust this file al
 | M5 | Research analytics: statistics, methodology, reproducibility | Common analyses deterministic and rerunnable | DONE-V (CI 45765106076): six allow-listed analyses with diagnostics, pinned reruns reproduce the output hash, reruns on new data compared (TD-028). The copilot proposes allow-listed analyses, approved with the SQL and cited as evidence E2 (TD-035) |
 | M6 | Reports: templates, evidence, export | Report traceable to data versions and artifacts | DONE-V (CI 45767330325): templates, evidence blocks, generated methods/data versions/caveats, frozen final document with SHA-256, Markdown/HTML/bundle exports (TD-029) |
 | PI | **Phase I – Enhancements** (before M7): data connectors, lakehouse migration, cloud portability, AI providers, identity providers | Every P1 item DONE-V; a database import and an Iceberg registration verified end to end; at least one real-cloud reference deployment smoke-tested | TODO |
-| M7 | Pilot: education research pilot | Pilot users complete real workflows | TODO (after Phase I) |
+| M7 | Pilot: education research pilot | Pilot users complete real workflows | PREPARED: plan, onboarding runbook, success criteria and synthetic rehearsal data in `docs/pilot/`. **Starting needs real-cloud deployment, the pen test, real-service checks and the pilot groups (entry checklist)** |
 | M8 | Institutional: SSO, collaboration, policy, packaging | Institution-ready controls and deployment | DONE (local): US-3.5, 10.1–10.6 |
 
 ## Epic 0: Project bootstrap

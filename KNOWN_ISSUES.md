@@ -49,3 +49,9 @@ _Last updated: 2026-11-25 (Session 3)_
 | KI-031 | Low | Claim verification matched numbers exactly, so "p < 0.001" was flagged when the p-value was 0.0002. **Resolved:** p-value bounds (`p < x`, `p ≤ x`, `p-value > x`, `p<.05`) are checked against the p-values of the cited evidence only (statistics `p_value` fields, or query columns named `p`, `p_value` or `pvalue`); other small numbers never satisfy a bound. Bounds on other quantities ("fewer than 5") are still matched exactly. | RESOLVED |
 | KI-030 | Low | A deletion job runs as the user who requested it (or who archived the project, for retention). If that user loses access to a members-only project or leaves the tenant before the job runs, it fails or is skipped, and a tenant admin must request deletion again. | ACCEPTED |
 | KI-012 | — | CI Node 20 deprecation | RESOLVED: pnpm via Corepack, `packageManager` pinned; no annotations in run 45649353532 |
+
+## KI-047: Workers keep running jobs for suspended organisations
+_2026-12-20_ OPEN. AM-1 makes a suspended organisation read-only for people, but queued and running jobs (imports, statistics, exports) still complete. Fix: the worker claim query skips organisations whose status is not active (AM-1.7).
+
+## KI-048: First platform owner is claimed through the API's check
+_2026-12-20_ OPEN (accepted for now). `platform_bootstrap_owner()` is callable by the application role; only the API's allow-list of verified emails (`RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS`) and the "no owner yet" rule protect it. An attacker who can run arbitrary SQL as the application role could claim the role while there is no owner. Mitigation: bootstrap right after the first deployment, then the function returns false. Longer term: seed the first owner from the migration role at install time.

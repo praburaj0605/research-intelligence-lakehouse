@@ -74,6 +74,19 @@ pub enum Action {
 }
 
 impl Action {
+    /// Actions that only read stored records. A suspended organisation (AM-1)
+    /// still allows these; everything else, queries included, is refused.
+    pub fn is_read_only(&self) -> bool {
+        matches!(
+            self,
+            Action::TenantRead
+                | Action::WorkspaceRead
+                | Action::ProjectRead
+                | Action::AuditRead
+                | Action::JobRead
+        )
+    }
+
     /// Stable audit name, `<area>.<verb>`.
     pub fn as_str(&self) -> &'static str {
         match self {

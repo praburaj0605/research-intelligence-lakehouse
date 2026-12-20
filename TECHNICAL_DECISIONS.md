@@ -620,3 +620,14 @@ _2026-12-19_
 - **CI.** New `terraform` job: `hashicorp/setup-terraform@v3.2.0` at 1.9.8; `terraform fmt -check -recursive`; `terraform init -backend=false && terraform validate` per cloud; `docker build` for the tools image. The small overlay is included in the existing supply-chain Trivy scan and manifests kubeconform runs.
 - **Tools image.** `deploy/terraform/tools/Dockerfile`: debian:bookworm-slim, Terraform 1.9.8, kubectl v1.31.3, AWS CLI v2, Azure CLI, gcloud CLI, jq.
 Accepted.
+
+## TD-072: Platform roles, organisation lifecycle and provisioning (AM-1)
+_2026-12-20_
+- **Platform roles are separate.** `platform_owner`, `platform_operator`, `platform_auditor` and `support` live in `platform_members`, never in `memberships`, so they cannot reach tenant role checks. None reads research data: a platform owner who is not a member gets 404 on a tenant's data and log (tested).
+- **Every platform operation is a SECURITY DEFINER function** owned by `rdl_policy` (migration 0041). Each checks the caller's platform role itself and writes the platform audit event and, for one organisation, that organisation's own event, in the same transaction. The API role has no grant on `platform_audit_events` and no way to call the internal log function, so audit events cannot be forged. The API repeats nothing: a bug there cannot grant a privilege.
+- **Lifecycle.** `active`, `suspended`, `pending_deletion` (30-day grace) and `erased` (set only by the erasure job, AM-1.8). Allowed: active to suspended or pending_deletion, suspended to active or pending_deletion, pending_deletion back to active. A reason is required to suspend or schedule deletion and is shown to the organisation's admins.
+- **Suspension is read-only for people.** `scope_for` refuses every action that is not a plain read (tenant, workspace, project, audit and job reads), queries included, with 403 `tenant_suspended`. Workers still run existing jobs (KI-047).
+- **Creation modes.** `RDL_PLATFORM__ORG_CREATION=open|closed`; unset means `closed` in staging and production and `open` in dev and test. There is no request queue: an operator runs `POST /v1/platform/tenants` (name, plan, first admin email). The first admin joins when they sign in with that verified email, like any invitation. Personal tenants are unaffected.
+- **Bootstrap.** The first owner claims the role with `POST /v1/platform/bootstrap`, allowed only for a verified email listed in `RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS` and only while no owner exists. The last owner can be neither demoted nor removed (locked, tested). The bootstrap function itself trusts the API's check (KI-048).
+- **Mutation checks.** Removing the suspension gate, the last-owner guard, the closed-creation check, or giving operators audit read, each fails a test.
+Accepted.

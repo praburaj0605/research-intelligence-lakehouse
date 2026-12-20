@@ -103,6 +103,17 @@ pub(crate) async fn scope_for(
         }
         return Err(e.into());
     }
+    // AM-1: a suspended or soon-to-be-deleted organisation is read-only.
+    if !action.is_read_only() {
+        let status = s.db.tenant_status(&scope).await?;
+        if status != "active" {
+            return Err(ApiError::Status(
+                StatusCode::FORBIDDEN,
+                "tenant_suspended",
+                "This organisation is suspended or scheduled for deletion. Contact the platform operator.".into(),
+            ));
+        }
+    }
     Ok(scope)
 }
 
@@ -155,6 +166,13 @@ async fn create_tenant(
     u: AuthUser,
     Json(b): Json<CreateTenant>,
 ) -> ApiResult<(StatusCode, Json<Tenant>)> {
+    if s.settings.platform.creation(s.settings.env) == crate::config::OrgCreation::Closed {
+        return Err(ApiError::Status(
+            StatusCode::FORBIDDEN,
+            "org_creation_closed",
+            "Organisations are created by the platform operator on this deployment.".into(),
+        ));
+    }
     Ok((
         StatusCode::CREATED,
         Json(s.db.create_org_tenant(u.user_id, &b.name).await?),
@@ -406,7 +424,8 @@ async fn cancel_job(
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "Research Intelligence Lakehouse API", description = "Multi-tenant research data platform API."),
-    paths(readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
+    paths(crate::platform::platform_me, crate::platform::platform_bootstrap, crate::platform::list_members, crate::platform::set_member, crate::platform::list_tenants, crate::platform::create_tenant, crate::platform::set_status, crate::platform::list_audit,
+          readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
           list_projects, create_project, get_project, update_project, list_audit, list_jobs, get_job, cancel_job,
           crate::uploads::create_upload, crate::uploads::put_part, crate::uploads::complete_upload,
           crate::uploads::abort_upload, crate::uploads::list_files, crate::uploads::get_file,

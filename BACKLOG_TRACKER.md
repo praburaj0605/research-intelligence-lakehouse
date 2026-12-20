@@ -166,6 +166,41 @@ Starting point: data comes in by file upload only (CSV/TSV, Excel, JSON/NDJSON, 
 | EN-6.1 | Light local setup without the virus scanner and statistics worker | P3 | S | DONE-U | — | TD-060: compose.light.yaml; config checked with docker compose, not run |
 | EN-6.2 | Workspace-wide default theme set by an admin, alongside the brand colour | P3 | S | DONE-V | — | TD-060 |
 
+## Phase A – Access management (platform, organisation, members; proposal 2026-12-20)
+Decisions (user, 2026-12-20): organisations are created by platform operators (`closed` is the default in staging and production, `open` stays for dev and single-institution use, no request/approval queue); support break-glass exists only when the organisation switches it on and an owner approves each request; teams come from the IdP, are local, or both, set per organisation, one source per team.
+
+| ID | Item | Pri | Size | Status | Notes |
+|----|------|-----|------|--------|-------|
+| AM-1.1 | Organisation lifecycle: status (active, suspended, pending_deletion, erased), plan, reason, 30-day deletion grace | P1 | M | DONE-V | TD-072, migration 0041 |
+| AM-1.2 | Platform roles in their own table (owner, operator, auditor, support); no research-data access; bootstrap of the first owner from config | P1 | M | DONE-V | `platform_members`; mutation-checked |
+| AM-1.3 | Provisioning: create organisation, plan, first-admin invitation, one call | P1 | M | DONE-V | `POST /v1/platform/tenants` |
+| AM-1.4 | Platform audit log (append-only) and the same event in the organisation's own log | P1 | S | DONE-V | `GET /v1/platform/audit` |
+| AM-1.5 | Creation mode `open` / `closed`, default closed in staging and production | P1 | S | DONE-V | `RDL_PLATFORM__ORG_CREATION` |
+| AM-1.6 | Suspended and pending-deletion organisations are read-only for people | P1 | S | DONE-V | `tenant_suspended` 403; queries count as writes |
+| AM-1.7 | Suspended organisations: stop workers claiming their jobs | P1 | S | TODO | KI-047 |
+| AM-1.8 | Erasure after the grace period (data, keys, then `erased` + tombstone) | P1 | L | TODO | reuse TD-032 erasure |
+| AM-1.9 | Email the first admin when an organisation is provisioned | P2 | S | TODO | today the operator tells them |
+| AM-2.1 | `tenant_owner` role (SSO, SCIM, domains, ownership transfer, deletion request); two required; last owner locked | P1 | M | TODO | |
+| AM-2.2 | Ownership transfer with second-owner confirmation | P1 | S | TODO | |
+| AM-2.3 | Bulk invitations (CSV) with per-invitation expiry | P2 | S | TODO | |
+| AM-2.4 | Grant expiry (`valid_until`) on memberships and project grants | P1 | M | TODO | |
+| AM-2.5 | Verified domains (DNS TXT) feeding sign-in routing | P2 | M | TODO | replaces `RDL_OIDC_IDP_DOMAINS` edits |
+| AM-3.1 | Teams: tables, source (`idp`/`local`), per-organisation `team_source`, one source per team | P1 | L | TODO | RLS surface; strongest tests |
+| AM-3.2 | Team grants on workspaces and projects, effective-role resolution, capped by organisation role | P1 | L | TODO | |
+| AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | TODO | revisits TD-062 |
+| AM-3.4 | Delegated member management for workspace owners | P2 | M | TODO | |
+| AM-4.1 | Plan defaults and ceilings; organisation quotas set within the plan | P1 | M | TODO | |
+| AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | TODO | |
+| AM-4.3 | Usage metering and 80 percent alerts | P2 | M | TODO | |
+| AM-4.4 | Layered policy (MFA, export, AI, retention) with inheritance and locks | P2 | M | TODO | |
+| AM-5.1 | Support break-glass: per-organisation switch, request, owner approval, time-box, read-only, revocable, visible | P2 | M | TODO | off by default |
+| AM-5.2 | Access reviews (certify or remove admins, guests, project grants) | P2 | M | TODO | |
+| AM-5.3 | Guests (external collaborators) with mandatory expiry | P2 | S | TODO | |
+| AM-5.4 | Offboarding: reassign owned projects and reports | P2 | M | TODO | |
+| AM-5.5 | Audit export and sink; hash chain for tamper evidence | P2 | M | TODO | |
+| AM-6.1 | Platform console (organisations, lifecycle, usage, audit) | P1 | M | TODO | web |
+| AM-6.2 | Organisation console additions (teams, reviews, quotas and usage, effective access) | P2 | L | TODO | web |
+
 ## Decision gates (doc 02 §13): must pass before dependent work
 | ID | Gate | Status |
 |----|------|--------|

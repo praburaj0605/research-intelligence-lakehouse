@@ -1,0 +1,397 @@
+//! AM-1 (TD-072): platform roles, organisation provisioning and lifecycle, the
+//! platform audit log, closed creation and the read-only suspended state.
+
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use axum::http::StatusCode;
+use common::{call, dev_auth};
+use jsonwebtoken::{EncodingKey, Header, encode};
+use serde_json::{Value, json};
+
+fn token(sub: &str) -> String {
+    let c = json!({ "sub": sub, "iss": "rdl-test", "aud": "rdl-api", "exp": common::now() + 3600,
+                    "email": format!("{sub}@example.org"), "email_verified": true });
+    encode(
+        &Header::default(),
+        &c,
+        &EncodingKey::from_secret(common::SECRET.as_bytes()).unwrap(),
+    )
+    .unwrap()
+}
+
+async fn state(open: bool) -> rdl_api::AppState {
+    let t = rdl_db::testing::test_db().await;
+    let mut s = common::settings(dev_auth());
+    s.platform.bootstrap_owner_emails = vec!["root@example.org".into()];
+    s.platform.org_creation = Some(if open {
+        rdl_api::config::OrgCreation::Open
+    } else {
+        rdl_api::config::OrgCreation::Closed
+    });
+    // Keep the test database alive for the state's lifetime.
+    Box::leak(Box::new(t.admin.clone()));
+    rdl_api::AppState::new(t.db.clone(), s).unwrap()
+}
+
+async fn sign_in(s: &rdl_api::AppState, t: &str) -> Value {
+    let (st, me) = call(s, "GET", "/v1/me", Some(t), None).await;
+    assert_eq!(st, StatusCode::OK);
+    me
+}
+
+#[tokio::test]
+async fn bootstrap_roles_and_provisioning() {
+    let s = state(false).await;
+    let (root, ops, aud, eve) = (token("root"), token("ops"), token("aud"), token("eve"));
+    for t in [&root, &ops, &aud, &eve] {
+        sign_in(&s, t).await;
+    }
+    // Nobody has a platform role yet; an unlisted email cannot bootstrap.
+    let (_, me) = call(&s, "GET", "/v1/platform/me", Some(&eve), None).await;
+    assert_eq!(me["role"], Value::Null);
+    let (st, _) = call(&s, "POST", "/v1/platform/bootstrap", Some(&eve), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(&s, "GET", "/v1/platform/tenants", Some(&eve), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // The listed email becomes the first owner, once.
+    let (st, me) = call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    assert_eq!(
+        (st, me["role"].as_str()),
+        (StatusCode::OK, Some("platform_owner"))
+    );
+    let (st, _) = call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+
+    // Owners assign roles; operators and auditors cannot.
+    for (who, role) in [
+        ("ops@example.org", "platform_operator"),
+        ("aud@example.org", "platform_auditor"),
+    ] {
+        let (st, _) = call(
+            &s,
+            "PUT",
+            "/v1/platform/members",
+            Some(&root),
+            Some(json!({"email": who, "role": role})),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NO_CONTENT);
+    }
+    let (st, _) = call(
+        &s,
+        "PUT",
+        "/v1/platform/members",
+        Some(&ops),
+        Some(json!({"email": "eve@example.org", "role": "platform_owner"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(
+        &s,
+        "PUT",
+        "/v1/platform/members",
+        Some(&root),
+        Some(json!({"email": "eve@example.org", "role": "root"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    // The last owner can be neither demoted nor removed.
+    for role in [Value::Null, json!("support")] {
+        let (st, _) = call(
+            &s,
+            "PUT",
+            "/v1/platform/members",
+            Some(&root),
+            Some(json!({"email": "root@example.org", "role": role})),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CONFLICT);
+    }
+
+    // Provisioning: operators only; the auditor reads but cannot create.
+    let body =
+        json!({"name": "Demo University", "plan": "research", "owner_email": "dean@example.org"});
+    let (st, _) = call(
+        &s,
+        "POST",
+        "/v1/platform/tenants",
+        Some(&aud),
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(
+        &s,
+        "POST",
+        "/v1/platform/tenants",
+        Some(&eve),
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, bad) = call(
+        &s,
+        "POST",
+        "/v1/platform/tenants",
+        Some(&ops),
+        Some(json!({"name": "X", "plan": "gold", "owner_email": "d@example.org"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    let (st, created) = call(&s, "POST", "/v1/platform/tenants", Some(&ops), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let tid = created["id"].as_str().unwrap().to_string();
+
+    let (_, list) = call(&s, "GET", "/v1/platform/tenants", Some(&aud), None).await;
+    let row = &list.as_array().unwrap()[0];
+    assert_eq!(
+        (
+            row["name"].as_str(),
+            row["plan"].as_str(),
+            row["status"].as_str(),
+            row["members"].as_i64()
+        ),
+        (
+            Some("Demo University"),
+            Some("research"),
+            Some("active"),
+            Some(0)
+        )
+    );
+
+    // The invited owner joins on sign-in and is the organisation's admin.
+    let dean = token("dean");
+    let me = sign_in(&s, &dean).await;
+    let tenants = me["tenants"].as_array().unwrap();
+    let org = tenants.iter().find(|t| t["id"] == tid.as_str()).unwrap();
+    assert_eq!(org["role"], "tenant_admin");
+
+    // The platform log holds the lifecycle events, with no email anywhere.
+    let (st, log) = call(&s, "GET", "/v1/platform/audit", Some(&aud), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let text = log.to_string();
+    for a in ["platform_member.set", "tenant.provision"] {
+        assert!(text.contains(a), "{a} missing: {text}");
+    }
+    assert!(
+        !text.contains("dean@example.org") && !text.contains("example.org"),
+        "email leaked: {text}"
+    );
+    let (st, _) = call(&s, "GET", "/v1/platform/audit", Some(&ops), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    // …and the organisation sees the provisioning in its own log.
+    let (_, own) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&dean),
+        None,
+    )
+    .await;
+    assert!(own.to_string().contains("tenant.provision"));
+}
+
+#[tokio::test]
+async fn suspension_is_read_only_and_lifecycle_rules_hold() {
+    let s = state(false).await;
+    let (root, dean) = (token("root"), token("dean"));
+    sign_in(&s, &root).await;
+    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    let (_, c) = call(
+        &s,
+        "POST",
+        "/v1/platform/tenants",
+        Some(&root),
+        Some(json!({"name": "Lab", "owner_email": "dean@example.org"})),
+    )
+    .await;
+    let tid = c["id"].as_str().unwrap().to_string();
+    sign_in(&s, &dean).await;
+    let ws = format!("/v1/tenants/{tid}/workspaces");
+    let (st, _) = call(
+        &s,
+        "POST",
+        &ws,
+        Some(&dean),
+        Some(json!({"name": "Genomics"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let status = format!("/v1/platform/tenants/{tid}/status");
+    // A reason is required; an unknown status is refused.
+    let (st, _) = call(
+        &s,
+        "POST",
+        &status,
+        Some(&root),
+        Some(json!({"status": "suspended"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    let (st, _) = call(
+        &s,
+        "POST",
+        &status,
+        Some(&root),
+        Some(json!({"status": "erased", "reason": "x"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    // A person without a platform role cannot suspend.
+    let (st, _) = call(
+        &s,
+        "POST",
+        &status,
+        Some(&dean),
+        Some(json!({"status": "suspended", "reason": "x"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    let (st, _) = call(
+        &s,
+        "POST",
+        &status,
+        Some(&root),
+        Some(json!({"status": "suspended", "reason": "payment overdue"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    // Reads still work; writes and member changes are refused with a clear code.
+    let (st, _) = call(&s, "GET", &ws, Some(&dean), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, e) = call(&s, "POST", &ws, Some(&dean), Some(json!({"name": "More"}))).await;
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("tenant_suspended"))
+    );
+    let (st, e) = call(
+        &s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&dean),
+        Some(json!({"email": "x@example.org", "role": "read_only"})),
+    )
+    .await;
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("tenant_suspended"))
+    );
+    // The organisation's own log records the platform action.
+    let (_, own) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&dean),
+        None,
+    )
+    .await;
+    assert!(own.to_string().contains("tenant.status"));
+
+    // Reinstating restores writes; deletion is scheduled with a grace period and can be cancelled.
+    let (st, _) = call(
+        &s,
+        "POST",
+        &status,
+        Some(&root),
+        Some(json!({"status": "active"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(&s, "POST", &ws, Some(&dean), Some(json!({"name": "More"}))).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, _) = call(
+        &s,
+        "POST",
+        &status,
+        Some(&root),
+        Some(json!({"status": "pending_deletion", "reason": "closing"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, list) = call(&s, "GET", "/v1/platform/tenants", Some(&root), None).await;
+    assert!(list[0]["deletion_scheduled_at"].is_string());
+    let (st, _) = call(&s, "POST", &ws, Some(&dean), Some(json!({"name": "Late"}))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(
+        &s,
+        "POST",
+        &status,
+        Some(&root),
+        Some(json!({"status": "active"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, list) = call(&s, "GET", "/v1/platform/tenants", Some(&root), None).await;
+    assert!(list[0]["deletion_scheduled_at"].is_null());
+}
+
+#[tokio::test]
+async fn closed_creation_blocks_self_service_but_not_personal_tenants() {
+    let closed = state(false).await;
+    let bea = token("bea");
+    let me = sign_in(&closed, &bea).await;
+    assert!(me["personal_tenant_id"].is_string());
+    let (st, e) = call(
+        &closed,
+        "POST",
+        "/v1/tenants",
+        Some(&bea),
+        Some(json!({"name": "Mine"})),
+    )
+    .await;
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("org_creation_closed"))
+    );
+    let open = state(true).await;
+    let (st, _) = call(
+        &open,
+        "POST",
+        "/v1/tenants",
+        Some(&bea),
+        Some(json!({"name": "Mine"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn platform_roles_cannot_read_tenant_data() {
+    let s = state(true).await;
+    let (root, bea) = (token("root"), token("bea"));
+    sign_in(&s, &root).await;
+    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    let (_, t) = call(
+        &s,
+        "POST",
+        "/v1/tenants",
+        Some(&bea),
+        Some(json!({"name": "Private"})),
+    )
+    .await;
+    let tid = t["id"].as_str().unwrap();
+    // A platform owner is not a member: the tenant reads as nonexistent.
+    let (st, _) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/workspaces"),
+        Some(&root),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = call(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit"),
+        Some(&root),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}

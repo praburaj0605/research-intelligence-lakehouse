@@ -217,11 +217,42 @@ pub struct Settings {
     pub email: crate::email::EmailSettings,
     /// Report sharing (TD-067). `RDL_REPORTS__PUBLIC_LINKS=true` allows links that need no sign-in.
     pub reports: ReportSettings,
+    /// Platform operations (AM-1, TD-072). `RDL_PLATFORM__ORG_CREATION`, `RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS`.
+    pub platform: PlatformSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
     pub otel_enabled: bool,
     pub request_timeout_secs: u64,
     pub max_body_bytes: usize,
+}
+
+/// Who may create organisations (AM-1, TD-072).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrgCreation {
+    /// Any signed-in person (development and single-institution deployments).
+    Open,
+    /// Platform operators only, through `/v1/platform/tenants`.
+    Closed,
+}
+
+/// Platform operations (AM-1, TD-072).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct PlatformSettings {
+    /// Unset: `closed` in staging and production, `open` otherwise.
+    pub org_creation: Option<OrgCreation>,
+    /// Verified emails that may claim the first platform owner role, while there is none.
+    pub bootstrap_owner_emails: Vec<String>,
+}
+
+impl PlatformSettings {
+    pub fn creation(&self, env: Environment) -> OrgCreation {
+        self.org_creation.unwrap_or(match env {
+            Environment::Staging | Environment::Production => OrgCreation::Closed,
+            _ => OrgCreation::Open,
+        })
+    }
 }
 
 /// Report sharing (TD-067).
@@ -449,6 +480,8 @@ struct Raw {
     email: crate::email::EmailSettings,
     #[serde(default)]
     reports: ReportSettings,
+    #[serde(default)]
+    platform: PlatformSettings,
     log_json: bool,
     otel_enabled: bool,
     request_timeout_secs: u64,
@@ -563,6 +596,7 @@ impl Settings {
             connectors: r.connectors,
             email: r.email,
             reports: r.reports,
+            platform: r.platform,
             log_json: r.log_json,
             otel_enabled: r.otel_enabled,
             request_timeout_secs: r.request_timeout_secs,
@@ -751,6 +785,7 @@ mod tests {
             connectors: Default::default(),
             email: Default::default(),
             reports: Default::default(),
+            platform: Default::default(),
             query: Default::default(),
             log_json: false,
             otel_enabled: false,

@@ -503,44 +503,6 @@ async fn delete_user(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn filters() {
-        assert_eq!(
-            user_name_filter("userName eq \"ana@uni.edu\"")
-                .ok()
-                .as_deref(),
-            Some("ana@uni.edu")
-        );
-        assert_eq!(
-            user_name_filter("USERNAME EQ \"a b@x.org\"")
-                .ok()
-                .as_deref(),
-            Some("a b@x.org")
-        );
-        for bad in [
-            "userName co \"a\"",
-            "emails eq \"a\"",
-            "userName eq a",
-            "userName",
-            "",
-        ] {
-            assert!(user_name_filter(bad).is_err(), "{bad}");
-        }
-        assert_eq!(
-            (
-                as_bool(&json!("False")),
-                as_bool(&json!(true)),
-                as_bool(&json!("x"))
-            ),
-            (Some(false), Some(true), None)
-        );
-    }
-}
-
 // ---- Groups (AM-3.3): each group is an identity-provider team ----
 
 fn group_json(g: &rdl_db::ScimGroup) -> Value {
@@ -752,4 +714,42 @@ async fn patch_group(
             .await?
     };
     Ok(scim(StatusCode::OK, group_json(&g)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters() {
+        assert_eq!(
+            user_name_filter("userName eq \"ana@uni.edu\"")
+                .ok()
+                .as_deref(),
+            Some("ana@uni.edu")
+        );
+        assert_eq!(
+            user_name_filter("USERNAME EQ \"a b@x.org\"")
+                .ok()
+                .as_deref(),
+            Some("a b@x.org")
+        );
+        for bad in [
+            "userName co \"a\"",
+            "emails eq \"a\"",
+            "userName eq a",
+            "userName",
+            "",
+        ] {
+            assert!(user_name_filter(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            (
+                as_bool(&json!("False")),
+                as_bool(&json!(true)),
+                as_bool(&json!("x"))
+            ),
+            (Some(false), Some(true), None)
+        );
+    }
 }

@@ -725,3 +725,7 @@ The route, the config list and the SQL function `platform_bootstrap_owner()` are
 - Not included on purpose: research data (it belongs to the organisation) and other people's data.
 - **Removal is not automated.** A person asks an owner of their organisation, who uses offboarding. A self-service removal request with owner approval is still to build (C2 second half). Account anonymisation after the last membership is also open.
 - Tests: `tests/my_data.rs` (2 SQL mutants killed: audit filter, membership filter; the queries filter is not mutation-checked), web test (1 mutant killed).
+
+## TD-095: Draft compliance annexes (C1, C7 technical parts), 2026-12-20
+- `docs/compliance/control-map.md`: control to code to test to status map for SOC 2 / ISO 27001 evidence, with what the repository cannot prove listed separately.
+- `docs/compliance/processing-annex.md`: personal-data inventory, candidate subprocessors, retention as the code behaves today, individual rights status. Technical facts only; legal documents still need a lawyer or privacy officer.

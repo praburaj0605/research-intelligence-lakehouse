@@ -82,13 +82,13 @@ What this does **not** prove: behaviour on real clouds, real identity providers,
 ### 4.4 Data protection and compliance
 | ID | Gap | Sev | Close | Fix |
 |---|---|---|---|---|
-| C1 | No data-processing record, subprocessor list, retention schedule, privacy notice or terms | H | You | Legal and privacy deliverables; I can draft the technical annexes from the code |
+| C1 | **TECHNICAL ANNEX DRAFTED (TD-095); legal documents still needed** No data-processing record, subprocessor list, retention schedule, privacy notice or terms | H | You | Legal and privacy deliverables; I can draft the technical annexes from the code |
 | C2 | **HALF DONE (TD-094): own-data export built; self-service removal request still open** No data-subject request flow (a person asking for their own data or deletion); only organisation-level erasure | H | Me | Per-user export and removal, with owner approval where research data is involved |
 | C3 | Erasure does not cover per-organisation keys or backups (KI-051); object-store versioning and catalog soft-delete lag outside our control (KI-029) | M | Me, You | Per-tenant keys when introduced; documented backup window; warehouse settings |
 | C4 | Audit log has no retention or archival policy | M | Me | Archive by month into the object-locked store, keep the chain head |
 | C5 | Data residency is a deployment choice; no per-organisation region setting or documentation | M | You, Me | Decide the model (one deployment per region), document it |
 | C6 | Guests still see workspace names (KI-054); access reviews cover organisation roles and guests only, not project or team grants (KI-055) | M | Me | Hide names from guests; extend reviews to project grants |
-| C7 | No SOC 2, ISO 27001 or institutional security questionnaire evidence pack | M | You, Me | Map controls to evidence (audit, reviews, drills, pen test); I can build the map |
+| C7 | **DRAFT DONE (TD-095): control map written; evidence collection still needs you** No SOC 2, ISO 27001 or institutional security questionnaire evidence pack | M | You, Me | Map controls to evidence (audit, reviews, drills, pen test); I can build the map |
 
 ### 4.5 Product, UX and accessibility
 | ID | Gap | Sev | Close | Fix |

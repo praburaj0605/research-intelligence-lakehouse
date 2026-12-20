@@ -1,5 +1,10 @@
 # Completed Work
 
+## 2026-12-20: gap-analysis work (TD-087 to TD-095)
+- Platform usage console, workspace owners, route sweep, pilot rehearsal, no runtime first-owner claim (S3), second-owner confirmation for owner grants (S2), recent-sign-in check on sensitive routes (S4, off by default), catalogue-driven isolation test (S7), unique operation ids (S10), per-person data export (C2 first half), accessibility scan (U1), alert rules, dashboard and runbook (R5), draft control map and processing annex (C1, C7).
+- CI, run for real for the first time: found and fixed the `uuid` v4 feature (KI-062), two Terraform defects (KI-063), the engine sandbox in CI and an IPv6 loopback test (KI-064). Proof of the last two fixes waits on the running CI.
+
+
 ## Session 7, 2026-12-04
 ### Storage drill (DG-6, TD-070)
 - A drill script checks lifecycle rules and versioned recovery, tenant-scoped credentials and backup/restore with checksums. It passes on RustFS in CI and can be run against any S3-compatible store before go-live.

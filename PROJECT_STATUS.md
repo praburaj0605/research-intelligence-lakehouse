@@ -1,5 +1,5 @@
 # Project Status: Research Intelligence Lakehouse
-_Last updated: 2026-12-04 (Session 7)_
+_Last updated: 2026-12-20 (gap-analysis session). Read PRODUCTION_GAP_ANALYSIS.md for the current state; the lines below are older._
 
 **Phase:** M0–M6 done and CI-verified. M8 (institutional readiness) complete locally: restricted projects, sensitivity labels, audit coverage, export/archive/erasure, SSO role mapping, deployment packaging, per-tenant AI provider. M7 pilot needs users and an external pentest.
 **Last verified implementation:** everything through M6–M8, all Phase I enhancements (EN-1.x through EN-6.x). KI-034 resolved (CI LD_LIBRARY_PATH, 2026-12-19). EN-3.4 Terraform reference deployments implemented (TD-071, 2026-12-19): AWS/Azure/GCP single-VM Terraform modules, cloud-init.sh, k8s small overlay, up.sh/down.sh, CI terraform job. 201 Rust + 65+ web tests passing locally. CI green (ea7c539).

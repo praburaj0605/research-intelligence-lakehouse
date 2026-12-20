@@ -1,7 +1,7 @@
 import type { ApiClient } from "../api/client";
 import { ReportShare } from "../api/schemas";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, SupportRequest, MySupportRequest, AccessReview, TenantDomain, Usage, EffectivePolicy, PlatformPolicy, PlatformTenant, PlatformUsage, PlatformAuditEntry, WorkspaceOwner, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, SupportRequest, MySupportRequest, AccessReview, TenantDomain, Usage, EffectivePolicy, PlatformPolicy, PlatformTenant, PlatformUsage, PlatformAuditEntry, OwnerRequest, WorkspaceOwner, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -26,6 +26,7 @@ export interface FakeExtras {
   orgMfa: boolean;
   platformRules: PlatformPolicy;
   platformOrgs: PlatformTenant[];
+  ownerRequests: Map<string, (OwnerRequest & { proposed_by: string })[]>;
   workspaceOwners: Map<string, WorkspaceOwner[]>;
   platformUsageRows: PlatformUsage[];
   platformAuditRows: PlatformAuditEntry[];
@@ -176,6 +177,7 @@ export function fakeApi(
     orgMfa: false,
     platformRules: {} as PlatformPolicy,
     platformOrgs: [] as PlatformTenant[],
+    ownerRequests: new Map<string, (OwnerRequest & { proposed_by: string })[]>(),
     workspaceOwners: new Map<string, WorkspaceOwner[]>(),
     platformUsageRows: [] as PlatformUsage[],
     platformAuditRows: [] as PlatformAuditEntry[],
@@ -666,7 +668,28 @@ export function fakeApi(
       const target = membersOf(t).members.find((x) => x.user_id === u);
       if (!target) throw new ApiError(404, "not_found", "Not found.");
       if (target.role !== "tenant_admin") throw new ApiError(409, "conflict", "Only an admin can be an owner.");
+      const owners = membersOf(t).members.filter((x) => x.is_owner);
+      if (owner && owners.length >= 2 && !target.is_owner) {
+        const l = extras.ownerRequests.get(t) ?? [];
+        if (!l.some((r) => r.user_id === u))
+          l.push({ user_id: u, email: target.email, proposed_by: me.user_id, proposed_by_email: "you@example.org", created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
+        extras.ownerRequests.set(t, l);
+        return;
+      }
       target.is_owner = owner;
+    },
+    listOwnerRequests: async (t: string) => structuredClone((extras.ownerRequests.get(t) ?? []).map(({ proposed_by: _p, ...r }) => r)),
+    confirmOwnerRequest: async (t: string, u: string) => {
+      const l = extras.ownerRequests.get(t) ?? [];
+      const r = l.find((x) => x.user_id === u);
+      if (!r) throw new ApiError(404, "not_found", "Not found.");
+      if (r.proposed_by === me.user_id) throw new ApiError(409, "conflict", "Another owner has to confirm this request.");
+      const target = membersOf(t).members.find((x) => x.user_id === u);
+      if (target) target.is_owner = true;
+      extras.ownerRequests.set(t, l.filter((x) => x.user_id !== u));
+    },
+    cancelOwnerRequest: async (t: string, u: string) => {
+      extras.ownerRequests.set(t, (extras.ownerRequests.get(t) ?? []).filter((x) => x.user_id !== u));
     },
     setMemberExpiry: async (t: string, u: string, validUntil: string | null) => {
       const target = membersOf(t).members.find((x) => x.user_id === u);

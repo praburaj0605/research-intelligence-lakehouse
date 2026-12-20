@@ -27,6 +27,7 @@ export function AccessPage() {
           <UsageCard tenantId={tenantId} />
           <PolicyCard tenantId={tenantId} />
           <ReviewCard tenantId={tenantId} selfId={me.user_id} />
+          <OwnerRequestsCard tenantId={tenantId} />
           <WorkspaceOwnersCard tenantId={tenantId} />
           <SupportCard tenantId={tenantId} />
           <DomainsCard tenantId={tenantId} />
@@ -408,6 +409,41 @@ function WorkspaceOwnersCard({ tenantId }: { tenantId: string }) {
           </form>
         </>
       )}
+    </Card>
+  );
+}
+
+/** With two or more owners, making another owner needs a second owner to confirm (S2). Owners only. */
+function OwnerRequestsCard({ tenantId }: { tenantId: string }) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const key = ["owner-requests", tenantId];
+  const list = useQuery({ queryKey: key, queryFn: () => api.listOwnerRequests(tenantId), retry: false });
+  const refresh = async () => {
+    await qc.invalidateQueries({ queryKey: key });
+    await qc.invalidateQueries({ queryKey: ["members", tenantId] });
+  };
+  const confirm = useMutation({ mutationFn: (u: string) => api.confirmOwnerRequest(tenantId, u), onSettled: refresh });
+  const cancel = useMutation({ mutationFn: (u: string) => api.cancelOwnerRequest(tenantId, u), onSettled: refresh });
+  if (list.isError || list.isPending || (list.data ?? []).length === 0) return null;
+  return (
+    <Card title="Owner requests">
+      <h2>Owner requests</h2>
+      <p>These people were proposed as owners. A different owner from the one who proposed them has to confirm. Requests lapse after 7 days.</p>
+      <ul aria-label="Owner requests">
+        {(list.data ?? []).map((r) => (
+          <li key={r.user_id}>
+            {r.email ?? r.user_id}, proposed by {r.proposed_by_email ?? "an owner"}{" "}
+            <Button type="button" onClick={() => confirm.mutate(r.user_id)} disabled={confirm.isPending}>
+              Confirm {r.email ?? r.user_id} as owner
+            </Button>{" "}
+            <Button type="button" onClick={() => cancel.mutate(r.user_id)} disabled={cancel.isPending}>
+              Cancel request for {r.email ?? r.user_id}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {confirm.isError && <Alert>{message(confirm.error, "Could not confirm.")}</Alert>}
     </Card>
   );
 }

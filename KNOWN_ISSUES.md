@@ -56,7 +56,7 @@ _2026-12-20_ RESOLVED by AM-1.7 (worker claim skips suspended organisations; tes
 ## KI-048: First platform owner claimed through the API's check
 _2026-12-20_ RESOLVED (S3, migration 0057). The runtime route and the SQL function are gone. The first owner is granted by `rdl-api platform-owner <email>` on the database owner's connection (`RDL_MIGRATE_DATABASE_URL`), after that person has signed in once; the grant is audited with `source: operator_command`. Tests: `platform.rs::bootstrap_roles_and_provisioning`.
 
-## KI-049: Granting ownership needs no second confirmation
+## KI-049 (RESOLVED 2026-12-20, TD-089): Granting ownership needs no second confirmation
 _2026-12-20_ OPEN. One owner can make anyone an admin-owner. A compromised owner account can therefore add an attacker as owner and reach single sign-on and SCIM settings. Mitigation to build: a pending owner grant that a second owner (or the grantee, with recent MFA) confirms; until then the audit log (`membership.owner`) is the control.
 
 ## KI-050: Team grants cover projects only, and SCIM Groups are not mapped

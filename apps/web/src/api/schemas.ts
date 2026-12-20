@@ -1062,6 +1062,15 @@ export const WorkspaceOwner = z.object({
 });
 export type WorkspaceOwner = z.infer<typeof WorkspaceOwner>;
 
+export const OwnerRequest = z.object({
+  user_id: z.string(),
+  email: z.string().nullish(),
+  proposed_by_email: z.string().nullish(),
+  created_at: z.string(),
+  expires_at: z.string(),
+});
+export type OwnerRequest = z.infer<typeof OwnerRequest>;
+
 export const SupportSwitch = z.object({ enabled: z.boolean() });
 export type SupportSwitch = z.infer<typeof SupportSwitch>;
 export const SupportRequest = z.object({

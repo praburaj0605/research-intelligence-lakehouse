@@ -389,3 +389,167 @@ async fn platform_provisioned_first_admin_is_an_owner() {
     .await;
     assert_eq!(st, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn with_two_owners_a_new_owner_needs_a_second_owner_to_confirm() {
+    let (s, t, tid, [bea, amy, rob], [_bea_id, amy_id, rob_id]) = setup().await;
+    let own = |who: &str| format!("/v1/tenants/{tid}/members/{who}/owner");
+    let reqs = format!("/v1/tenants/{tid}/owner-requests");
+    let put = |tok: &str, who: &str, owner: bool| {
+        let (s, url, tok) = (s.clone(), own(who), tok.to_string());
+        async move { call(&s, "PUT", &url, Some(&tok), Some(json!({"owner": owner}))).await }
+    };
+    let owner_count = || async {
+        let (_, l) = call(
+            &s,
+            "GET",
+            &format!("/v1/tenants/{tid}/members"),
+            Some(&bea),
+            None,
+        )
+        .await;
+        l["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["is_owner"] == true)
+            .count()
+    };
+    // One owner: the grant is direct. Rob becomes an admin so he can be proposed later.
+    assert_eq!(put(&bea, &amy_id, true).await.0, StatusCode::OK);
+    call(
+        &s,
+        "PUT",
+        &format!("/v1/tenants/{tid}/members/{rob_id}"),
+        Some(&bea),
+        Some(json!({"role": "tenant_admin"})),
+    )
+    .await;
+    assert_eq!(owner_count().await, 2);
+
+    // Two owners: it is only a request, and nothing changes yet.
+    let (st, m) = put(&bea, &rob_id, true).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{m}");
+    assert_eq!(m["is_owner"], false);
+    assert_eq!(owner_count().await, 2);
+    let (_, l) = call(&s, "GET", &reqs, Some(&amy), None).await;
+    assert_eq!(l.as_array().unwrap().len(), 1);
+    assert_eq!(l[0]["proposed_by_email"], "bea@example.org");
+
+    // The proposer cannot confirm; a non-owner admin cannot even see the request.
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("{reqs}/{rob_id}/confirm"),
+            Some(&bea),
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("{reqs}/{rob_id}/confirm"),
+            Some(&rob),
+            None
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&s, "GET", &reqs, Some(&rob), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(owner_count().await, 2);
+
+    // The other owner confirms.
+    let (st, m) = call(
+        &s,
+        "POST",
+        &format!("{reqs}/{rob_id}/confirm"),
+        Some(&amy),
+        None,
+    )
+    .await;
+    assert_eq!((st, &m["is_owner"]), (StatusCode::OK, &json!(true)), "{m}");
+    assert_eq!(owner_count().await, 3);
+    assert!(
+        call(&s, "GET", &reqs, Some(&amy), None)
+            .await
+            .1
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("{reqs}/{rob_id}/confirm"),
+            Some(&amy),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // A request can be cancelled, and a stale one (over 7 days) cannot be confirmed.
+    assert_eq!(put(&bea, &rob_id, false).await.0, StatusCode::OK);
+    assert_eq!(put(&bea, &rob_id, true).await.0, StatusCode::ACCEPTED);
+    assert_eq!(
+        call(&s, "DELETE", &format!("{reqs}/{rob_id}"), Some(&amy), None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("{reqs}/{rob_id}/confirm"),
+            Some(&amy),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&s, "DELETE", &format!("{reqs}/{rob_id}"), Some(&amy), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(put(&bea, &rob_id, true).await.0, StatusCode::ACCEPTED);
+    sqlx::query("UPDATE owner_requests SET created_at = now() - interval '8 days'")
+        .execute(t.admin.pool())
+        .await
+        .unwrap();
+    assert!(
+        call(&s, "GET", &reqs, Some(&amy), None)
+            .await
+            .1
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        call(
+            &s,
+            "POST",
+            &format!("{reqs}/{rob_id}/confirm"),
+            Some(&amy),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(owner_count().await, 2);
+}

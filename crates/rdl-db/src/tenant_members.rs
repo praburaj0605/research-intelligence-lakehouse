@@ -10,6 +10,16 @@ use rdl_core::{Role, TenantScope};
 use serde::Serialize;
 use uuid::Uuid;
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct OwnerRequest {
+    pub user_id: Uuid,
+    pub email: Option<String>,
+    pub proposed_by_email: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TenantMember {
@@ -289,7 +299,7 @@ impl Db {
     /// Give or take ownership (AM-2.1, AM-2.2). The caller must be an owner (checked by the API).
     /// Only admins can be owners, an owner never has an end date, and the last
     /// owner can not give up ownership: hand it to someone else first.
-    pub async fn set_member_owner(
+    async fn apply_owner(
         &self,
         scope: &TenantScope,
         user_id: Uuid,
@@ -348,6 +358,139 @@ impl Db {
             .await?;
         tx.commit().await?;
         Ok(m)
+    }
+
+    /// Make someone an owner, or stop them being one. With two or more owners,
+    /// making an owner is only a request until another owner confirms it (S2).
+    /// Returns the member and whether the change is still pending.
+    pub async fn set_member_owner(
+        &self,
+        scope: &TenantScope,
+        user_id: Uuid,
+        owner: bool,
+    ) -> DbResult<(TenantMember, bool)> {
+        if !owner {
+            return Ok((self.apply_owner(scope, user_id, false).await?, false));
+        }
+        let mut tx = self.tenant_tx(scope).await?;
+        let owners: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM memberships WHERE tenant_id = $1 AND is_owner",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+        if owners < 2 {
+            tx.commit().await?;
+            return Ok((self.apply_owner(scope, user_id, true).await?, false));
+        }
+        let role: Option<(String, bool)> = sqlx::query_as(
+            "SELECT role, is_owner FROM memberships WHERE tenant_id = $1 AND user_id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (role, already) = role.ok_or(DbError::NotFound)?;
+        if role != Role::TenantAdmin.as_str() {
+            return Err(DbError::Conflict(
+                "Only admins can be owners. Make them an admin first.".into(),
+            ));
+        }
+        if !already {
+            sqlx::query(
+                "INSERT INTO owner_requests (tenant_id, user_id, proposed_by) VALUES ($1, $2, $3)
+                 ON CONFLICT (tenant_id, user_id) DO UPDATE SET proposed_by = $3, created_at = now()",
+            )
+            .bind(scope.tenant_id.as_uuid())
+            .bind(user_id)
+            .bind(scope.actor.as_uuid())
+            .execute(&mut *tx)
+            .await?;
+            let ev = AuditEvent::success("membership.owner_requested", "user", user_id);
+            audit::record(
+                &mut tx,
+                scope.tenant_id.as_uuid(),
+                scope.actor.as_uuid(),
+                &ev,
+            )
+            .await?;
+        }
+        let m: TenantMember = sqlx::query_as(concat!(select_member!(), " AND m.user_id = $2"))
+            .bind(scope.tenant_id.as_uuid())
+            .bind(user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok((m, !already))
+    }
+
+    /// Open owner requests that have not lapsed.
+    pub async fn list_owner_requests(&self, scope: &TenantScope) -> DbResult<Vec<OwnerRequest>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let r = sqlx::query_as(
+            "SELECT r.user_id, u.email, p.email AS proposed_by_email, r.created_at,
+                    r.created_at + interval '7 days' AS expires_at
+               FROM owner_requests r JOIN users u ON u.id = r.user_id JOIN users p ON p.id = r.proposed_by
+              WHERE r.tenant_id = $1 AND r.created_at > now() - interval '7 days' ORDER BY r.created_at",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(r)
+    }
+
+    /// A second owner confirms. The proposer cannot confirm their own request.
+    pub async fn confirm_owner_request(
+        &self,
+        scope: &TenantScope,
+        user_id: Uuid,
+    ) -> DbResult<TenantMember> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let req: Option<(Uuid,)> = sqlx::query_as(
+            "SELECT proposed_by FROM owner_requests WHERE tenant_id = $1 AND user_id = $2
+               AND created_at > now() - interval '7 days' FOR UPDATE",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (proposer,) = req.ok_or(DbError::NotFound)?;
+        if proposer == scope.actor.as_uuid() {
+            return Err(DbError::Conflict(
+                "Another owner has to confirm this request.".into(),
+            ));
+        }
+        sqlx::query("DELETE FROM owner_requests WHERE tenant_id = $1 AND user_id = $2")
+            .bind(scope.tenant_id.as_uuid())
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        self.apply_owner(scope, user_id, true).await
+    }
+
+    pub async fn cancel_owner_request(&self, scope: &TenantScope, user_id: Uuid) -> DbResult<()> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let n = sqlx::query("DELETE FROM owner_requests WHERE tenant_id = $1 AND user_id = $2")
+            .bind(scope.tenant_id.as_uuid())
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        if n == 0 {
+            return Err(DbError::NotFound);
+        }
+        let ev = AuditEvent::success("membership.owner_request_cancelled", "user", user_id);
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Set or clear (`None`) when a member's access ends (AM-2.4). Owners never expire.

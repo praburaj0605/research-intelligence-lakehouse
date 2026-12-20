@@ -113,5 +113,8 @@ pub async fn call(
 /// does: on the database owner's connection, never through the API.
 #[allow(dead_code)]
 pub async fn grant_platform_owner(admin: &rdl_db::Db, email: &str) {
-    assert!(admin.grant_platform_owner_by_email(email).await.unwrap(), "{email} has not signed in");
+    assert!(
+        admin.grant_platform_owner_by_email(email).await.unwrap(),
+        "{email} has not signed in"
+    );
 }

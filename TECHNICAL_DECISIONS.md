@@ -693,3 +693,10 @@ A `workspace_owners` table (tenant, workspace, user), set only by organisation a
 
 ## TD-088: No runtime claim of the first platform owner (S3), 2026-12-20
 The route, the config list and the SQL function `platform_bootstrap_owner()` are removed (migration 0057). An operator runs `rdl-api platform-owner <email>` with the database owner connection. Chosen over a seeded migration because the person must exist first and the grant must be repeatable and audited.
+
+## TD-089: Owner grants need a second owner once an organisation has two or more owners (S2), 2026-12-20
+- `PUT .../members/{user}/owner` grants directly while the organisation has fewer than 2 owners. With 2 or more it returns 202 and stores a row in `owner_requests` (migration 0058, forced RLS, eraser grant).
+- A different owner confirms (`POST /v1/tenants/{t}/owner-requests/{user}/confirm`) or anyone who is an owner cancels (`DELETE`). The proposer cannot confirm their own request (409). Requests lapse after 7 days. Removing an owner stays direct.
+- Both steps are audited (`membership.owner_requested`, cancel, grant). Web: Owner requests card on the Access page, shown to owners only when requests exist.
+- Not covered: platform membership grants (separate follow-up).
+- Tests: `owners.rs::with_two_owners_a_new_owner_needs_a_second_owner_to_confirm` (4 mutants killed), `access.test.tsx` Owner requests.

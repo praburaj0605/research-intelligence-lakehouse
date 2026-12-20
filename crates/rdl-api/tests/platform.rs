@@ -52,7 +52,10 @@ async fn bootstrap_roles_and_provisioning() {
     let (_, me) = call(&s, "GET", "/v1/platform/me", Some(&eve), None).await;
     assert_eq!(me["role"], Value::Null);
     let (st, _) = call(&s, "POST", "/v1/platform/bootstrap", Some(&eve), None).await;
-    assert!(st == StatusCode::NOT_FOUND || st == StatusCode::METHOD_NOT_ALLOWED, "{st}");
+    assert!(
+        st == StatusCode::NOT_FOUND || st == StatusCode::METHOD_NOT_ALLOWED,
+        "{st}"
+    );
     let (st, _) = call(&s, "GET", "/v1/platform/tenants", Some(&eve), None).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
     // The application role cannot grant it either, even with SQL of its own.
@@ -61,7 +64,12 @@ async fn bootstrap_roles_and_provisioning() {
         .await;
     assert!(app_role_grant.is_err());
     // Nobody who has not signed in can be made an owner by the operator command.
-    assert!(!admin.grant_platform_owner_by_email("ghost@example.org").await.unwrap());
+    assert!(
+        !admin
+            .grant_platform_owner_by_email("ghost@example.org")
+            .await
+            .unwrap()
+    );
 
     // The operator command makes the first owner. It can be run again (idempotent).
     common::grant_platform_owner(&admin, "root@example.org").await;

@@ -228,3 +228,31 @@ describe("Workspace owners", () => {
     expect(await within(card).findByText("No owners named. Organisation admins manage this workspace.")).toBeInTheDocument();
   });
 });
+
+describe("Owner requests", () => {
+  it("lists a request from another owner, confirms it, and refuses your own", async () => {
+    const api = fakeApi();
+    await inOrg(api);
+    const orgId = [...api.orgMembers.keys()].at(-1)!;
+    const base = { display_name: null, source: "invitation" as const, joined_at: "2026-12-01T00:00:00Z", role: "tenant_admin" as const };
+    api.orgMembers.get(orgId)!.members.push(
+      { ...base, user_id: "bbbb1111-1111-4111-8111-111111111111", email: "second@x.org", is_owner: true },
+      { ...base, user_id: "bbbb2222-2222-4222-8222-222222222222", email: "third@x.org" },
+      { ...base, user_id: "bbbb3333-3333-4333-8333-333333333333", email: "fourth@x.org" },
+    );
+    const mk = (user_id: string, email: string, proposed_by: string) => ({ user_id, email, proposed_by, proposed_by_email: proposed_by === "other" ? "second@x.org" : "you@example.org", created_at: "2026-12-20T00:00:00Z", expires_at: "2026-12-27T00:00:00Z" });
+    api.ownerRequests.set(orgId, [mk("bbbb2222-2222-4222-8222-222222222222", "third@x.org", "other"), mk("bbbb3333-3333-4333-8333-333333333333", "fourth@x.org", "11111111-1111-4111-8111-111111111111")]);
+    await userEvent.click(screen.getByRole("link", { name: "Access" }));
+    const list = await screen.findByRole("list", { name: "Owner requests" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    // Your own proposal is refused by the server.
+    await userEvent.click(within(list).getByRole("button", { name: "Confirm fourth@x.org as owner" }));
+    expect(await screen.findByText("Another owner has to confirm this request.")).toBeInTheDocument();
+    // Someone else's is confirmed and becomes an owner.
+    await userEvent.click(within(list).getByRole("button", { name: "Confirm third@x.org as owner" }));
+    await vi.waitFor(() => expect(api.orgMembers.get(orgId)!.members.find((m) => m.email === "third@x.org")!.is_owner).toBe(true));
+    // Cancelling removes the request.
+    await userEvent.click(await within(list).findByRole("button", { name: "Cancel request for fourth@x.org" }));
+    await vi.waitFor(() => expect(screen.queryByRole("list", { name: "Owner requests" })).not.toBeInTheDocument());
+  });
+});

@@ -48,6 +48,7 @@ import {
   PlatformMe,
   PlatformTenant,
   PlatformUsage,
+  OwnerRequest,
   WorkspaceOwner,
   PlatformAuditEntry,
   DataConnection,
@@ -127,6 +128,9 @@ export interface ApiClient {
   getTeamSource(tenantId: string): Promise<TeamSource>;
   inviteGuest(tenantId: string, email: string, role: TenantRole, validUntil: string): Promise<void>;
   setMemberOwner(tenantId: string, userId: string, owner: boolean): Promise<void>;
+  listOwnerRequests(tenantId: string): Promise<OwnerRequest[]>;
+  confirmOwnerRequest(tenantId: string, userId: string): Promise<void>;
+  cancelOwnerRequest(tenantId: string, userId: string): Promise<void>;
   setMemberExpiry(tenantId: string, userId: string, validUntil: string | null): Promise<void>;
   offboardMember(tenantId: string, userId: string, transferTo: string | null): Promise<void>;
   getSupportSwitch(tenantId: string): Promise<SupportSwitch>;
@@ -430,6 +434,13 @@ export function createApiClient(
     },
     setMemberOwner: async (t, u, owner) => {
       await request(z.unknown(), `/v1/tenants/${t}/members/${u}/owner`, { method: "PUT", body: JSON.stringify({ owner }) });
+    },
+    listOwnerRequests: (t) => request(z.array(OwnerRequest), `/v1/tenants/${t}/owner-requests`),
+    confirmOwnerRequest: async (t, u) => {
+      await request(z.unknown(), `/v1/tenants/${t}/owner-requests/${u}/confirm`, { method: "POST" });
+    },
+    cancelOwnerRequest: async (t, u) => {
+      await request(z.unknown(), `/v1/tenants/${t}/owner-requests/${u}`, { method: "DELETE" });
     },
     setMemberExpiry: async (t, u, validUntil) => {
       await request(z.unknown(), `/v1/tenants/${t}/members/${u}/expiry`, { method: "PUT", body: JSON.stringify({ valid_until: validUntil }) });

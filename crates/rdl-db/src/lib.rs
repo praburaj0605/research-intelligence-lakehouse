@@ -83,7 +83,7 @@ pub use tables::{
     NewTableVersion, SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,
 };
 pub use teams::{TEAM_GRANT_ROLES, Team, TeamGrant, TeamMemberRow};
-pub use tenant_members::{PendingInvitation, TenantMember, TenantMembers};
+pub use tenant_members::{OwnerRequest, PendingInvitation, TenantMember, TenantMembers};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 pub use workspace_owners::WorkspaceOwner;
 

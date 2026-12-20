@@ -9,7 +9,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::routes::{enqueue_invitation_email, scope_for, scope_owner};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use rdl_core::{Action, Role};
@@ -62,6 +62,18 @@ pub fn router() -> Router<AppState> {
         .route(
             "/v1/tenants/{tenant_id}/members/{user_id}/owner",
             put(set_member_owner),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/owner-requests",
+            get(list_owner_requests),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/owner-requests/{user_id}",
+            delete(cancel_owner_request),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/owner-requests/{user_id}/confirm",
+            post(confirm_owner_request),
         )
         .route(
             "/v1/tenants/{tenant_id}/members/{user_id}/expiry",
@@ -161,6 +173,7 @@ pub struct SetOwner {
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("user_id" = Uuid, Path, description = "Member's user id")),
     request_body = SetOwner,
     responses((status = 200, description = "Ownership set (audited `membership.owner`)", body = TenantMember),
+              (status = 202, description = "Another owner has to confirm (audited `membership.owner_requested`); the body is the member as it stands", body = TenantMember),
               (status = 403, description = "Caller is not an owner", body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
               (status = 409, description = "Target is not an admin, or this is the last owner", body = crate::error::ErrorBody)))]
 pub async fn set_member_owner(
@@ -168,9 +181,56 @@ pub async fn set_member_owner(
     u: AuthUser,
     Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
     Json(b): Json<SetOwner>,
+) -> ApiResult<(StatusCode, Json<TenantMember>)> {
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    let (m, pending) = s.db.set_member_owner(&scope, user_id, b.owner).await?;
+    Ok((
+        if pending {
+            StatusCode::ACCEPTED
+        } else {
+            StatusCode::OK
+        },
+        Json(m),
+    ))
+}
+
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/owner-requests", operation_id = "owner_requests_list", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")),
+    responses((status = 200, body = Vec<rdl_db::OwnerRequest>), (status = 403, body = crate::error::ErrorBody)))]
+pub async fn list_owner_requests(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+) -> ApiResult<Json<Vec<rdl_db::OwnerRequest>>> {
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    Ok(Json(s.db.list_owner_requests(&scope).await?))
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/owner-requests/{user_id}/confirm", operation_id = "owner_requests_confirm", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("user_id" = Uuid, Path, description = "Requested owner's user id")),
+    responses((status = 200, description = "Confirmed (audited `membership.owner`)", body = TenantMember),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, description = "No open request", body = crate::error::ErrorBody),
+              (status = 409, description = "The proposer cannot confirm their own request", body = crate::error::ErrorBody)))]
+pub async fn confirm_owner_request(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<TenantMember>> {
     let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
-    Ok(Json(s.db.set_member_owner(&scope, user_id, b.owner).await?))
+    Ok(Json(s.db.confirm_owner_request(&scope, user_id).await?))
+}
+
+#[utoipa::path(delete, path = "/v1/tenants/{tenant_id}/owner-requests/{user_id}", operation_id = "owner_requests_cancel", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("user_id" = Uuid, Path, description = "Requested owner's user id")),
+    responses((status = 204, description = "Cancelled (audited)"), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn cancel_owner_request(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
+) -> ApiResult<StatusCode> {
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    s.db.cancel_owner_request(&scope, user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize, ToSchema)]

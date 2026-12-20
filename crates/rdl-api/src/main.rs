@@ -18,7 +18,9 @@ async fn main() -> anyhow::Result<()> {
         })?;
         let owner = Db::connect(url, 1).await?;
         if !owner.grant_platform_owner_by_email(&email).await? {
-            anyhow::bail!("nobody with that email has signed in yet; sign in once, then run this again");
+            anyhow::bail!(
+                "nobody with that email has signed in yet; sign in once, then run this again"
+            );
         }
         tracing::info!("platform owner granted");
         return Ok(());

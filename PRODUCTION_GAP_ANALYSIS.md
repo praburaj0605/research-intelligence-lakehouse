@@ -68,7 +68,7 @@ What this does **not** prove: behaviour on real clouds, real identity providers,
 | ID | Gap | Sev | Close | Fix |
 |---|---|---|---|---|
 | S1 | No external penetration test (DG-7). Brief and accounts list ready | B | 3rd | Engage a tester; fix findings; add a regression test per finding |
-| S2 | Granting ownership and platform membership needs no second confirmation (KI-049) | H | Me | Pending grant confirmed by a second owner or by the grantee with fresh MFA |
+| S2 | **DONE for organisation owners (TD-089).** Platform membership grants still direct | H | Me | Pending grant confirmed by a second owner or by the grantee with fresh MFA |
 | S3 | First platform owner is claimed by an API allow-list (KI-048) | H | Me | Seed through a one-time operator command; remove the runtime route |
 | S4 | No fresh-MFA step-up for sensitive actions (SSO and SCIM changes, ownership, deletion request, exports). MFA is a coarse organisation or platform switch | H | Me | Require a recent `auth_time` or `acr` claim on those routes |
 | S5 | Audit chain has no external sink; someone controlling the database and the verifier could rewrite it (KI-053) | M | Me, then You | Worker job shipping pages and the head hash to object-locked storage or a SIEM |

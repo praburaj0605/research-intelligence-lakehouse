@@ -473,16 +473,32 @@ mod tests {
         // KI-039(a): a plain-http name is sent to the address that was checked;
         // https keeps the name (its certificate is checked against it).
         let local = Policy {
-            allowed_networks: vec![Network::parse("127.0.0.0/8").unwrap()],
+            // `localhost` resolves to ::1 as well as 127.0.0.1 on some machines (CI runners).
+            allowed_networks: vec![
+                Network::parse("127.0.0.0/8").unwrap(),
+                Network::parse("::1/128").unwrap(),
+            ],
             allow_plaintext: true,
             ..Policy::default()
         };
+        let loopback = |e: &str, port: &str| {
+            [
+                format!("http://127.0.0.1{port}"),
+                format!("http://[::1]{port}"),
+            ]
+            .contains(&e.to_string())
+        };
         let pinned = checked_storage_props(&local, props("http://localhost:9000")).unwrap();
-        assert_eq!(pinned[S3_ENDPOINT], "http://127.0.0.1:9000");
+        assert!(
+            loopback(&pinned[S3_ENDPOINT], ":9000"),
+            "{}",
+            pinned[S3_ENDPOINT]
+        );
         let pinned = checked_storage_props(&local, props("http://localhost")).unwrap();
-        assert_eq!(
-            pinned[S3_ENDPOINT], "http://127.0.0.1",
-            "port 80 stays the default"
+        assert!(
+            loopback(&pinned[S3_ENDPOINT], ""),
+            "port 80 stays the default: {}",
+            pinned[S3_ENDPOINT]
         );
         let named = checked_storage_props(&strict, props("https://8.8.8.8")).unwrap();
         assert_eq!(named[S3_ENDPOINT], "https://8.8.8.8");

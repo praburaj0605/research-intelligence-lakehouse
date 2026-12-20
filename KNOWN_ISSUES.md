@@ -100,3 +100,9 @@ Found by CI (the per-package clippy step). A whole-workspace build hid it becaus
 
 ## KI-063 (FIXED, awaiting CI proof): Terraform job failed validate and fmt
 Found by CI on 2026-12-20, the first real run. (1) `ssh_public_key` was marked `sensitive`, and Terraform refuses a sensitive value in `for_each` (AWS and Azure dynamic blocks); a public key is not secret, so the flag is removed on all three clouds. (2) GCP `replication { auto {} }` put a nested block on one line, which HCL rejects. Terraform is not installed in my workspace, so the proof is the CI `terraform` job on the next run.
+
+## KI-064 (FIX PUSHED, awaiting CI proof): engine sandbox blocked the real Python in CI; loopback test assumed IPv4 only
+First green-field CI run of the full Rust suite (2026-12-20) showed five failures, all from environment differences my workspace did not have:
+- Statistics engine tests (`rdl-stats`, `rdl-api` stats and reports, `rdl-ai` copilot) failed with `engine_failed`. Locally the interpreter lives under `/usr`, which the Landlock sandbox always allows. In CI the venv's `python` links to `/opt/hostedtoolcache/...`, which it did not. Fix: `sandbox::read_roots` now also allows the resolved interpreter's prefix (unit test, one mutant killed). Not yet proved on the runner; a CI step now prints the kernel, the Linux security-module list and the interpreter link, so if Landlock itself is off on the runner, the next run says so.
+- `rdl-lake external::tests::storage_props_are_checked_and_stripped` assumed `localhost` is only 127.0.0.1; runners also resolve `::1`. The test now allows both loopback networks.
+- Lesson: my local regression skipped the engine tests silently because `RDL_TEST_STATS_PYTHON` was unset. A local venv at `/tmp/statsenv` now exists and the engine tests pass here with it.

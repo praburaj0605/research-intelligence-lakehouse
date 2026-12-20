@@ -61,6 +61,17 @@ pub fn read_roots(python: &str) -> Vec<std::path::PathBuf> {
     if let Some(prefix) = Path::new(python).parent().and_then(Path::parent) {
         v.push(prefix.to_path_buf());
     }
+    // A venv's interpreter is a link to the real installation, which holds the
+    // standard library (CI's setup-python keeps it under /opt/hostedtoolcache).
+    if let Some(prefix) = std::fs::canonicalize(python)
+        .ok()
+        .as_deref()
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        && !v.iter().any(|r| r == prefix)
+    {
+        v.push(prefix.to_path_buf());
+    }
     v
 }
 
@@ -275,5 +286,29 @@ print(" ".join(out))
             .unwrap();
         assert!(String::from_utf8_lossy(&out.stdout).contains("secret:allowed"));
         drop(listener);
+    }
+}
+
+#[cfg(test)]
+mod roots_tests {
+    use super::read_roots;
+
+    /// CI keeps the real Python outside /usr and links a venv to it; the engine must be able
+    /// to read the real installation (its standard library), not just the venv.
+    #[test]
+    fn a_venv_link_adds_the_real_installation_to_the_read_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().canonicalize().unwrap().join("hosted/3.13/x64");
+        std::fs::create_dir_all(real.join("bin")).unwrap();
+        std::fs::write(real.join("bin/python3"), b"").unwrap();
+        let venv = dir.path().canonicalize().unwrap().join("venv");
+        std::fs::create_dir_all(venv.join("bin")).unwrap();
+        std::os::unix::fs::symlink(real.join("bin/python3"), venv.join("bin/python")).unwrap();
+        let roots = read_roots(venv.join("bin/python").to_str().unwrap());
+        assert!(roots.contains(&venv), "the venv itself: {roots:?}");
+        assert!(roots.contains(&real), "the real installation: {roots:?}");
+        // A plain interpreter adds one root, not a duplicate.
+        let plain = read_roots(real.join("bin/python3").to_str().unwrap());
+        assert_eq!(plain.iter().filter(|r| **r == real).count(), 1, "{plain:?}");
     }
 }

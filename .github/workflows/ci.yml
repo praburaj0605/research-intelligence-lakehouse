@@ -95,6 +95,13 @@ jobs:
           # setup-python builds Python as a shared library; the directory is not
           # on the default loader path in the next step.
           echo "STATS_LIBDIR=$(/tmp/statsenv/bin/python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')" >> "$GITHUB_ENV"
+      - name: Sandbox diagnostics
+        run: |
+          # Landlock must be on the kernel's security-module list for the engine sandbox.
+          uname -r
+          cat /sys/kernel/security/lsm || true
+          ls -l /tmp/statsenv/bin/python
+          readlink -f /tmp/statsenv/bin/python
       - run: cargo test --workspace --locked --no-fail-fast
         env:
           RDL_TEST_STATS_PYTHON: /tmp/statsenv/bin/python

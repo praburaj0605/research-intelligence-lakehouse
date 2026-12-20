@@ -173,3 +173,65 @@ impl Db {
         Ok(rows)
     }
 }
+
+/// An audit event with its place in the tamper-evidence chain (AM-5.5).
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ChainedAuditRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub actor_id: Option<Uuid>,
+    pub action: String,
+    pub resource_type: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub resource_id: Option<Uuid>,
+    pub outcome: String,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub request_id: Option<String>,
+    #[cfg_attr(feature = "openapi", schema(value_type = std::collections::HashMap<String, serde_json::Value>))]
+    pub metadata: serde_json::Value,
+    pub occurred_at: DateTime<Utc>,
+    /// Position in the organisation's chain, starting at 1.
+    pub seq: i64,
+    /// Lower-case hex of the previous event's hash (`00` for the first).
+    pub prev_hash: String,
+    /// Lower-case hex of `sha256(prev_hash || canonical event)`.
+    pub row_hash: String,
+}
+
+impl Db {
+    /// Up to `limit` events after position `after_seq`, oldest first, with their hashes.
+    pub async fn audit_export(
+        &self,
+        scope: &TenantScope,
+        after_seq: i64,
+        limit: i64,
+    ) -> DbResult<Vec<ChainedAuditRecord>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let rows = sqlx::query_as::<_, ChainedAuditRecord>(
+            "SELECT id, tenant_id, actor_id, action, resource_type, resource_id, outcome, request_id,
+                    metadata, occurred_at, seq, encode(prev_hash, 'hex') AS prev_hash,
+                    encode(row_hash, 'hex') AS row_hash
+               FROM audit_events WHERE tenant_id = $1 AND seq > $2 ORDER BY seq LIMIT $3",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(after_seq.max(0))
+        .bind(limit.clamp(1, 1000))
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(rows)
+    }
+
+    /// Recompute the organisation's chain. `None` when intact, else the first
+    /// position that does not match.
+    pub async fn audit_verify(&self, scope: &TenantScope) -> DbResult<Option<i64>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let broken: Option<i64> = sqlx::query_scalar("SELECT audit_chain_verify()")
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(broken)
+    }
+}

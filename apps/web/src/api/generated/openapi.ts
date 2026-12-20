@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/v1/tenants/{tenant_id}/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["verify"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/teams": {
         parameters: {
             query?: never;
@@ -2023,6 +2055,44 @@ export interface components {
             invited: number;
             rejected: components["schemas"]["BulkRejected"][];
         };
+        ChainStatus: {
+            /** @description True when every event matches its hash and position. */
+            intact: boolean;
+            /**
+             * Format: int64
+             * @description The first position that does not match, when not intact.
+             */
+            first_broken_seq?: number | null;
+        };
+        /** @description An audit event with its place in the tamper-evidence chain (AM-5.5). */
+        ChainedAuditRecord: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: uuid */
+            actor_id: string | null;
+            action: string;
+            resource_type: string;
+            /** Format: uuid */
+            resource_id: string | null;
+            outcome: string;
+            request_id: string | null;
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            occurred_at: string;
+            /**
+             * Format: int64
+             * @description Position in the organisation's chain, starting at 1.
+             */
+            seq: number;
+            /** @description Lower-case hex of the previous event's hash (`00` for the first). */
+            prev_hash: string;
+            /** @description Lower-case hex of `sha256(prev_hash || canonical event)`. */
+            row_hash: string;
+        };
         ClassificationView: {
             table: components["schemas"]["DatasetTable"];
             /** @description A label suggested from column names; a steward decides. */
@@ -2525,6 +2595,14 @@ export interface components {
         ExplainResponse: {
             /** @description Logical and physical plans as text. */
             plan: string;
+        };
+        ExportPage: {
+            events: components["schemas"]["ChainedAuditRecord"][];
+            /**
+             * Format: int64
+             * @description Pass as `after_seq` for the next page; absent at the end.
+             */
+            next_after_seq?: number | null;
         };
         /** @description What this deployment runs (US-1.5): the UI hides what is off. */
         Features: {
@@ -3368,6 +3446,72 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    export: {
+        parameters: {
+            query?: {
+                /** @description Return events after this chain position (default 0). */
+                after_seq?: number | null;
+                /** @description At most this many events (1-1000, default 500). */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events oldest first, with chain hashes, for an external archive or SIEM */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChainStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_teams: {
         parameters: {
             query?: never;

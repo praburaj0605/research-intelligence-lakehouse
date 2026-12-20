@@ -10,6 +10,113 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/tenants/{tenant_id}/audit/export": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after_seq",
+            "in": "query",
+            "description": "Return events after this chain position (default 0).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many events (1-1000, default 500).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events oldest first, with chain hashes, for an external archive or SIEM",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/audit/verify": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "operationId": "verify",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChainStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/teams": {
       "get": {
         "tags": [
@@ -9982,6 +10089,108 @@
           }
         }
       },
+      "ChainStatus": {
+        "type": "object",
+        "required": [
+          "intact"
+        ],
+        "properties": {
+          "intact": {
+            "type": "boolean",
+            "description": "True when every event matches its hash and position."
+          },
+          "first_broken_seq": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The first position that does not match, when not intact."
+          }
+        }
+      },
+      "ChainedAuditRecord": {
+        "type": "object",
+        "description": "An audit event with its place in the tamper-evidence chain (AM-5.5).",
+        "required": [
+          "id",
+          "tenant_id",
+          "actor_id",
+          "action",
+          "resource_type",
+          "resource_id",
+          "outcome",
+          "request_id",
+          "metadata",
+          "occurred_at",
+          "seq",
+          "prev_hash",
+          "row_hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "resource_type": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position in the organisation's chain, starting at 1."
+          },
+          "prev_hash": {
+            "type": "string",
+            "description": "Lower-case hex of the previous event's hash (`00` for the first)."
+          },
+          "row_hash": {
+            "type": "string",
+            "description": "Lower-case hex of `sha256(prev_hash || canonical event)`."
+          }
+        }
+      },
       "ClassificationView": {
         "type": "object",
         "required": [
@@ -11364,6 +11573,28 @@
           "plan": {
             "type": "string",
             "description": "Logical and physical plans as text."
+          }
+        }
+      },
+      "ExportPage": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChainedAuditRecord"
+            }
+          },
+          "next_after_seq": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `after_seq` for the next page; absent at the end."
           }
         }
       },

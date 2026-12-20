@@ -3,6 +3,7 @@
 pub mod activity;
 pub mod agents;
 pub mod ai;
+pub mod audit_chain;
 pub mod auth;
 pub mod config;
 pub mod connectors;
@@ -116,6 +117,7 @@ pub fn app(state: AppState) -> Router {
         .merge(settings::router())
         .merge(tenant_members::router())
         .merge(teams::router())
+        .merge(audit_chain::router())
         .merge(platform::router())
         .merge(connectors::router())
         .merge(scim::router())

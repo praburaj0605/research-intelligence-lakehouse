@@ -67,3 +67,6 @@ _2026-12-20_ OPEN. TD-076 erases rows, lake tables and objects. Per-tenant key d
 
 ## KI-052: Platform API operation ids collided with other routes
 _2026-12-20_ RESOLVED. The platform handlers shared names with project and tenant handlers (`list_members`, `set_member`, `list_tenants`, `create_tenant`, `list_audit`), so the generated TypeScript types had duplicate identifiers and failed to compile. They now carry unique `operation_id`s (`platform_*`). The Rust drift test did not catch this; the web typecheck did. Consider a test that fails on duplicate operation ids.
+
+## KI-053: No push sink for audit events
+_2026-12-20_ OPEN. The chain and a pull export exist (TD-078). Writing the chain head to storage the database cannot rewrite (object lock, SIEM) is deployment work and is not configured; without it, someone who controls both the database and the verifier could rewrite the whole chain. Schedule a worker job that ships export pages and the latest `row_hash` to WORM storage.

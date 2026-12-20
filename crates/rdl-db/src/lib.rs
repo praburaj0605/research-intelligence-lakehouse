@@ -41,7 +41,7 @@ pub use agents::{AgentOwner, AgentTask, ConnectionAgent, NewAgentTask};
 pub use ai::{
     AI_EXECUTE_JOB, AI_INTERPRET_JOB, AI_PLAN_JOB, AiPolicy, AiRun, AiStep, AiUsage, NewAiStep,
 };
-pub use audit::{AuditEvent, AuditRecord, Outcome, with_request_id};
+pub use audit::{AuditEvent, AuditRecord, ChainedAuditRecord, Outcome, with_request_id};
 pub use branding::Branding;
 pub use connections::{
     ConnectionInput, DataConnection, DataImport, ICEBERG_REST, ImportFile, ImportTarget,

@@ -36,7 +36,7 @@ Which of these a customer actually has depends on their deployment. The subproce
 
 | Data | Behaviour |
 |---|---|
-| Project deleted by an owner | Soft-deleted, then removed after the organisation's retention period (`retention.rs`) |
+| Project archive and deletion | An owner archives a project (read-only); an archived project is erased by the worker once the organisation's retention period has passed, or when an owner requests deletion (`retention.rs`) |
 | Organisation deletion | Requested by an owner, grace period, then erased by the worker; audit events are kept (`tenant_erasure.rs`) |
 | Query runs and results | Kept until the project or organisation is removed; result files follow the retention setting |
 | Audit and security events | Kept indefinitely today; no archive or expiry (gap C4) |

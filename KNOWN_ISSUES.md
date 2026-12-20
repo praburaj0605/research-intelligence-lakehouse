@@ -64,3 +64,6 @@ _2026-12-20_ OPEN. Teams grant access to projects (TD-074); a team cannot yet be
 
 ## KI-051: Erasure does not yet cover per-organisation encryption keys or backups
 _2026-12-20_ OPEN. TD-076 erases rows, lake tables and objects. Per-tenant key destruction and expiry of copies in database backups (retention window) are not handled; document the backup window in the privacy notice and add key destruction when per-tenant keys exist.
+
+## KI-052: Platform API operation ids collided with other routes
+_2026-12-20_ RESOLVED. The platform handlers shared names with project and tenant handlers (`list_members`, `set_member`, `list_tenants`, `create_tenant`, `list_audit`), so the generated TypeScript types had duplicate identifiers and failed to compile. They now carry unique `operation_id`s (`platform_*`). The Rust drift test did not catch this; the web typecheck did. Consider a test that fails on duplicate operation ids.

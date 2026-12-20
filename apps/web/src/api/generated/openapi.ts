@@ -219,8 +219,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_members"];
-        put: operations["set_member"];
+        get: operations["platform_list_members"];
+        put: operations["platform_set_member"];
         post?: never;
         delete?: never;
         options?: never;
@@ -235,9 +235,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_tenants"];
+        get: operations["platform_list_tenants"];
         put?: never;
-        post: operations["create_tenant"];
+        post: operations["platform_create_tenant"];
         delete?: never;
         options?: never;
         head?: never;
@@ -267,7 +267,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_audit"];
+        get: operations["platform_list_audit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4105,7 +4105,7 @@ export interface operations {
             };
         };
     };
-    list_members: {
+    platform_list_members: {
         parameters: {
             query?: never;
             header?: never;
@@ -4132,7 +4132,7 @@ export interface operations {
             };
         };
     };
-    set_member: {
+    platform_set_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -4188,7 +4188,7 @@ export interface operations {
             };
         };
     };
-    list_tenants: {
+    platform_list_tenants: {
         parameters: {
             query?: never;
             header?: never;
@@ -4216,7 +4216,7 @@ export interface operations {
             };
         };
     };
-    create_tenant: {
+    platform_create_tenant: {
         parameters: {
             query?: never;
             header?: never;
@@ -4315,7 +4315,7 @@ export interface operations {
             };
         };
     };
-    list_audit: {
+    platform_list_audit: {
         parameters: {
             query?: {
                 limit?: number | null;

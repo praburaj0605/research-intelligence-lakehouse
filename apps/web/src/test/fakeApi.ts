@@ -1,7 +1,7 @@
 import type { ApiClient } from "../api/client";
 import { ReportShare } from "../api/schemas";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, PlatformTenant, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -12,6 +12,10 @@ export const W1 = "22222222-2222-4222-8222-222222222222";
 
 /** In-memory API with the same tenant scoping rules as the server. */
 export interface FakeExtras {
+  teams: Team[];
+  teamMembers: Record<string, TeamMemberRow[]>;
+  platformRole: string | null;
+  platformOrgs: PlatformTenant[];
   projects: Project[];
   files: DatasetFile[];
   profiles: Map<string, DatasetProfile>;
@@ -145,6 +149,10 @@ export function fakeApi(
     access: { visibility: "tenant", my_role: null, can_manage: true, members: [] } as ProjectAccessView,
     canClassify: true,
     quotas: { queries_per_day: null, max_concurrent_queries: null, max_interactive_rows: null, max_job_rows: null, query_memory_mb: null, allow_export: true, archive_retention_days: null } as TenantQuotas,
+    teams: [] as Team[],
+    teamMembers: {} as Record<string, TeamMemberRow[]>,
+    platformRole: null as string | null,
+    platformOrgs: [] as PlatformTenant[],
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
     settingsForbidden: false,
     projectEditForbidden: false,
@@ -598,6 +606,40 @@ export function fakeApi(
       me.tenants = [...me.tenants, { id, kind: "organization", name, role: "tenant_admin" }];
       orgMembers.set(id, { members: [{ ...self, role: "tenant_admin" }], invitations: [] });
       return { id, kind: "organization" as const, name };
+    },
+    listTeams: async (_t: string) => structuredClone(extras.teams),
+    createTeam: async (_t: string, name: string) => {
+      if (extras.teams.some((x) => x.name.toLowerCase() === name.trim().toLowerCase())) throw new ApiError(409, "conflict", "a team with that name exists");
+      const team = { id: crypto.randomUUID(), name: name.trim(), source: "local" as const, external_group: null, member_count: 0 };
+      extras.teams.push(team);
+      return structuredClone(team);
+    },
+    deleteTeam: async (_t: string, id: string) => {
+      extras.teams = extras.teams.filter((x) => x.id !== id);
+    },
+    listTeamMembers: async (_t: string, id: string) => structuredClone(extras.teamMembers[id] ?? []),
+    addTeamMember: async (_t: string, id: string, userId: string) => {
+      extras.teamMembers[id] = [...(extras.teamMembers[id] ?? []), { user_id: userId, email: "member@example.org", display_name: null, source: "manual" as const }];
+      const team = extras.teams.find((x) => x.id === id);
+      if (team) team.member_count = extras.teamMembers[id].length;
+    },
+    removeTeamMember: async (_t: string, id: string, userId: string) => {
+      extras.teamMembers[id] = (extras.teamMembers[id] ?? []).filter((m) => m.user_id !== userId);
+      const team = extras.teams.find((x) => x.id === id);
+      if (team) team.member_count = extras.teamMembers[id].length;
+    },
+    getTeamSource: async (_t: string) => ({ team_source: "both" as const }),
+    platformMe: async () => ({ role: extras.platformRole }),
+    platformTenants: async () => structuredClone(extras.platformOrgs),
+    platformCreateTenant: async (name: string, plan: string, _owner: string) => {
+      extras.platformOrgs.push({ id: crypto.randomUUID(), name, plan, status: "active", status_reason: null, created_at: "2026-12-20T00:00:00Z", status_changed_at: "2026-12-20T00:00:00Z", deletion_scheduled_at: null, deletion_requested_at: null, members: 0, workspaces: 0 });
+    },
+    platformSetStatus: async (id: string, status: string, reason: string | null) => {
+      const t = extras.platformOrgs.find((x) => x.id === id);
+      if (!t) throw new ApiError(404, "not_found", "not found");
+      if (status !== "active" && !reason) throw new ApiError(422, "invalid", "a reason is required");
+      t.status = status as typeof t.status;
+      t.status_reason = reason;
     },
     listTenantMembers: async (t: string) => structuredClone(membersOf(t)),
     inviteMember: async (t: string, email: string, role: TenantRole) => {

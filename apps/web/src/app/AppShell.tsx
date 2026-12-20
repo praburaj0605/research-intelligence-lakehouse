@@ -37,12 +37,16 @@ const NAV: [string, string, IconName][] = [
   ["/projects", "Projects", "projects"],
   ["/search", "Find datasets", "search"],
   ["/members", "Members", "members"],
+  ["/teams", "Teams", "members"],
   ["/audit", "Audit log", "audit"],
   ["/settings", "Settings", "settings"],
 ];
 
 function Header({ onSignOut }: { onSignOut?: () => void }) {
   const { me, tenantId, setTenantId } = useTenant();
+  const api = useApi();
+  const platform = useQuery({ queryKey: ["platform-me"], queryFn: () => api.platformMe(), staleTime: 5 * 60_000, retry: false });
+  const nav: [string, string, IconName][] = platform.data?.role ? [...NAV, ["/platform", "Platform", "settings"]] : NAV;
   return (
     <header className="shell-header">
       <span className="shell-brand" title="Research Lakehouse">
@@ -52,7 +56,7 @@ function Header({ onSignOut }: { onSignOut?: () => void }) {
         <span className="shell-brand-name">Research Lakehouse</span>
       </span>
       <nav className="shell-nav" aria-label="Main">
-        {NAV.map(([to, label, icon]) => (
+        {nav.map(([to, label, icon]) => (
           <NavLink key={to} to={to} title={label}>
             <Icon name={icon} />
             <span className="nav-label">{label}</span>

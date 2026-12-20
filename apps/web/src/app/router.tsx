@@ -21,6 +21,8 @@ const MembersPage = lazy(() => import("../features/members/MembersPage").then((m
 const NewOrganisationPage = lazy(() =>
   import("../features/members/NewOrganisationPage").then((m) => ({ default: m.NewOrganisationPage })),
 );
+const TeamsPage = lazy(() => import("../features/teams/TeamsPage").then((m) => ({ default: m.TeamsPage })));
+const PlatformPage = lazy(() => import("../features/platform/PlatformPage").then((m) => ({ default: m.PlatformPage })));
 const AuditPage = lazy(() => import("../features/audit/AuditPage").then((m) => ({ default: m.AuditPage })));
 
 function Page({ children }: { children: ReactNode }) {
@@ -67,6 +69,8 @@ export function AppRouter({ onSignOut }: { onSignOut?: () => void }) {
             { path: "settings", element: <Page><SettingsPage /></Page> },
             { path: "members", element: <Page><MembersPage /></Page> },
             { path: "organisations/new", element: <Page><NewOrganisationPage /></Page> },
+            { path: "teams", element: <Page><TeamsPage /></Page> },
+            { path: "platform", element: <Page><PlatformPage /></Page> },
             { path: "audit", element: <Page><AuditPage /></Page> },
             { path: "*", element: <NotFound /> },
           ],

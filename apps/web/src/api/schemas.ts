@@ -998,3 +998,38 @@ export const ActivityPage = z.object({
   next_before: z.string().nullable(),
 });
 export type ActivityPage = z.infer<typeof ActivityPage>;
+
+// Teams (AM-3) and the platform console (AM-1).
+export const Team = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  source: z.enum(["local", "idp"]),
+  external_group: z.string().nullish(),
+  member_count: z.number(),
+});
+export type Team = z.infer<typeof Team>;
+export const TeamMemberRow = z.object({
+  user_id: z.string().uuid(),
+  email: z.string().nullish(),
+  display_name: z.string().nullish(),
+  source: z.enum(["manual", "idp"]),
+});
+export type TeamMemberRow = z.infer<typeof TeamMemberRow>;
+export const TeamSource = z.object({ team_source: z.enum(["idp", "local", "both"]) });
+export type TeamSource = z.infer<typeof TeamSource>;
+export const PlatformMe = z.object({ role: z.string().nullish() });
+export type PlatformMe = z.infer<typeof PlatformMe>;
+export const PlatformTenant = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  plan: z.string(),
+  status: z.enum(["active", "suspended", "pending_deletion", "erased"]),
+  status_reason: z.string().nullish(),
+  created_at: z.string(),
+  status_changed_at: z.string(),
+  deletion_scheduled_at: z.string().nullish(),
+  deletion_requested_at: z.string().nullish(),
+  members: z.number(),
+  workspaces: z.number(),
+});
+export type PlatformTenant = z.infer<typeof PlatformTenant>;

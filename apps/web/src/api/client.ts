@@ -33,6 +33,11 @@ import {
   Branding,
   CreatedTenant,
   TenantMembers,
+  Team,
+  TeamMemberRow,
+  TeamSource,
+  PlatformMe,
+  PlatformTenant,
   DataConnection,
   ConnectionTest,
   SourceTable,
@@ -101,6 +106,17 @@ export interface ApiClient {
   setTenantMemberRole(tenantId: string, userId: string, role: TenantRole): Promise<void>;
   removeTenantMember(tenantId: string, userId: string): Promise<void>;
   revokeInvitation(tenantId: string, email: string): Promise<void>;
+  listTeams(tenantId: string): Promise<Team[]>;
+  createTeam(tenantId: string, name: string): Promise<Team>;
+  deleteTeam(tenantId: string, teamId: string): Promise<void>;
+  listTeamMembers(tenantId: string, teamId: string): Promise<TeamMemberRow[]>;
+  addTeamMember(tenantId: string, teamId: string, userId: string): Promise<void>;
+  removeTeamMember(tenantId: string, teamId: string, userId: string): Promise<void>;
+  getTeamSource(tenantId: string): Promise<TeamSource>;
+  platformMe(): Promise<PlatformMe>;
+  platformTenants(): Promise<PlatformTenant[]>;
+  platformCreateTenant(name: string, plan: string, ownerEmail: string): Promise<void>;
+  platformSetStatus(tenantId: string, status: string, reason: string | null): Promise<void>;
   listConnections(tenantId: string): Promise<DataConnection[]>;
   createConnection(tenantId: string, c: ConnectionInput): Promise<DataConnection>;
   updateConnection(tenantId: string, id: string, c: ConnectionInput): Promise<DataConnection>;
@@ -354,6 +370,27 @@ export function createApiClient(
     },
     removeTenantMember: async (t, u) => {
       await request(z.unknown(), `/v1/tenants/${t}/members/${u}`, { method: "DELETE" });
+    },
+    listTeams: (t) => request(z.array(Team), `/v1/tenants/${t}/teams`),
+    createTeam: (t, name) => request(Team, `/v1/tenants/${t}/teams`, { method: "POST", body: JSON.stringify({ name }) }),
+    deleteTeam: async (t, id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/teams/${id}`, { method: "DELETE" });
+    },
+    listTeamMembers: (t, id) => request(z.array(TeamMemberRow), `/v1/tenants/${t}/teams/${id}/members`),
+    addTeamMember: async (t, id, user_id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/teams/${id}/members`, { method: "POST", body: JSON.stringify({ user_id }) });
+    },
+    removeTeamMember: async (t, id, u) => {
+      await request(z.unknown(), `/v1/tenants/${t}/teams/${id}/members/${u}`, { method: "DELETE" });
+    },
+    getTeamSource: (t) => request(TeamSource, `/v1/tenants/${t}/team-source`),
+    platformMe: () => request(PlatformMe, "/v1/platform/me"),
+    platformTenants: () => request(z.array(PlatformTenant), "/v1/platform/tenants"),
+    platformCreateTenant: async (name, plan, owner_email) => {
+      await request(z.unknown(), "/v1/platform/tenants", { method: "POST", body: JSON.stringify({ name, plan, owner_email }) });
+    },
+    platformSetStatus: async (t, status, reason) => {
+      await request(z.unknown(), `/v1/platform/tenants/${t}/status`, { method: "POST", body: JSON.stringify({ status, reason }) });
     },
     listConnections: (t) => request(z.array(DataConnection), `/v1/tenants/${t}/connections`),
     createConnection: (t, c) => request(DataConnection, `/v1/tenants/${t}/connections`, { method: "POST", body: JSON.stringify(c) }),

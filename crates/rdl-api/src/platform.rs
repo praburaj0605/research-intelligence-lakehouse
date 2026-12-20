@@ -78,7 +78,7 @@ pub async fn platform_bootstrap(
     }))
 }
 
-#[utoipa::path(get, path = "/v1/platform/members", tag = "platform",
+#[utoipa::path(get, path = "/v1/platform/members", operation_id = "platform_list_members", tag = "platform",
     responses((status = 200, body = [PlatformMember]), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn list_members(
     State(s): State<AppState>,
@@ -94,7 +94,7 @@ pub struct SetPlatformMember {
     role: Option<String>,
 }
 
-#[utoipa::path(put, path = "/v1/platform/members", tag = "platform", request_body = SetPlatformMember,
+#[utoipa::path(put, path = "/v1/platform/members", operation_id = "platform_set_member", tag = "platform", request_body = SetPlatformMember,
     responses((status = 204, description = "Set (audited `platform_member.set`)"),
               (status = 403, body = crate::error::ErrorBody), (status = 404, description = "No such user", body = crate::error::ErrorBody),
               (status = 409, description = "Would remove the last platform owner", body = crate::error::ErrorBody),
@@ -110,7 +110,7 @@ pub async fn set_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(get, path = "/v1/platform/tenants", tag = "platform",
+#[utoipa::path(get, path = "/v1/platform/tenants", operation_id = "platform_list_tenants", tag = "platform",
     responses((status = 200, description = "Organisations with plan, status and counts; no research data", body = [PlatformTenant]),
               (status = 403, body = crate::error::ErrorBody)))]
 pub async fn list_tenants(
@@ -134,7 +134,7 @@ pub struct Created {
     id: Uuid,
 }
 
-#[utoipa::path(post, path = "/v1/platform/tenants", tag = "platform", request_body = CreatePlatformTenant,
+#[utoipa::path(post, path = "/v1/platform/tenants", operation_id = "platform_create_tenant", tag = "platform", request_body = CreatePlatformTenant,
     responses((status = 201, description = "Organisation created, first admin invited (audited `tenant.provision` in both logs)", body = Created),
               (status = 403, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
 pub async fn create_tenant(
@@ -191,7 +191,7 @@ pub struct AuditQuery {
     before: Option<DateTime<Utc>>,
 }
 
-#[utoipa::path(get, path = "/v1/platform/audit", tag = "platform", params(AuditQuery),
+#[utoipa::path(get, path = "/v1/platform/audit", operation_id = "platform_list_audit", tag = "platform", params(AuditQuery),
     responses((status = 200, body = [PlatformAuditEntry]), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn list_audit(
     State(s): State<AppState>,

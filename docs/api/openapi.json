@@ -1034,7 +1034,7 @@
         "tags": [
           "platform"
         ],
-        "operationId": "list_members",
+        "operationId": "platform_list_members",
         "responses": {
           "200": {
             "content": {
@@ -1063,7 +1063,7 @@
         "tags": [
           "platform"
         ],
-        "operationId": "set_member",
+        "operationId": "platform_set_member",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1124,7 +1124,7 @@
         "tags": [
           "platform"
         ],
-        "operationId": "list_tenants",
+        "operationId": "platform_list_tenants",
         "responses": {
           "200": {
             "description": "Organisations with plan, status and counts; no research data",
@@ -1154,7 +1154,7 @@
         "tags": [
           "platform"
         ],
-        "operationId": "create_tenant",
+        "operationId": "platform_create_tenant",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1280,7 +1280,7 @@
         "tags": [
           "platform"
         ],
-        "operationId": "list_audit",
+        "operationId": "platform_list_audit",
         "parameters": [
           {
             "name": "limit",

@@ -88,3 +88,6 @@ Verification is one-shot: once verified, a domain is not re-checked if the TXT r
 
 ## KI-059: Workspace owners (AM-3.4) are deliberately narrow (resolved by TD-087)
 Workspaces have no membership of their own, so a workspace owner is a named organisation member (not a guest, not read-only or auditor) who manages the member lists and team grants of that workspace's projects and can see them, restricted ones included. They cannot write content they are not a member of, change organisation settings, or reach other workspaces. A workspace owner could add themselves to a project and so read its data; this is the delegated power and every change is audited. Not built: workspace-level quotas or roles beyond owner.
+
+## KI-060: CI is down again (KI-034 reopened)
+_2026-12-20_ OPEN. Every GitHub Actions job fails to start with the billing message; the 2026-12-19 fix did not hold. No commit since has a CI result. Needs the account owner to fix billing or the spending limit, then re-run `ci`.

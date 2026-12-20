@@ -22,7 +22,7 @@ _Last updated: 2026-11-28 (Session 6)_
 | Deployment | 🟡 Packaged, not yet applied | Kustomize overlays (staging/production/dedicated/small), validated in CI; Helm chart (TD-060); Terraform modules for AWS/Azure/GCP with up.sh/down.sh (TD-071); migration Job; runbook (`deploy/k8s/README.md`). Needs the user's cluster or a real-cloud run with the new Terraform modules |
 | Observability | 🟢 | OTLP traces + metrics for the API and jobs (`rdl.job.duration`, `rdl.job.queue_wait`), W3C propagation |
 | Secrets | 🟡 | Mounted files (`*_FILE`), redacted in logs; connection secrets sealed with AES-256-GCM; the connector key can be wrapped by AWS KMS, Google Cloud KMS or Azure Key Vault (TD-059, not yet run against real KMS, KI-040). Cloud secret managers fill the mounted files through the CSI driver or External Secrets (documented, not built) |
-| Backups / DR | 🔴 | Not started |
+| Backups / DR | 🔴 | No backup, restore or failover drilled (R2, R3) |
 | Threat model / pentest | 🟡 Threat model v2 done; pentest open | `docs/security/threat-model.md`, updated for Phase I (T27–T40); KI-027, KI-028 and KI-033 are mitigated or resolved, KI-039 (a) fixed. The external pentest (DG-7) needs a tester |
 
 ## Threat model (DG-7), 2026-11-27
@@ -32,7 +32,7 @@ _Last updated: 2026-11-28 (Session 6)_
 
 Next, run the external penetration test from the plan in §6 of the threat model.
 
-See PRODUCTION_GAP_ANALYSIS.md (2026-12-20) for the current gap list; blockers: C1, R1, R2, S1.
+See PRODUCTION_GAP_ANALYSIS.md (2026-12-20, full) for the current gap list; blockers: D1 (CI down, billing), R1, R2, S1.
 
 ## 2026-12-20
 Access model complete for pilot: see PRODUCTION_GAP_ANALYSIS.md update. Blockers unchanged: pen test, drills, real-cloud runs.

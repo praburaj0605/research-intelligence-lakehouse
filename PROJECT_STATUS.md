@@ -24,3 +24,6 @@ _Last updated: 2026-12-04 (Session 7)_
 
 ## 2026-12-20 Access management
 AM-1, AM-2, AM-3 and AM-4.1 are built and verified (TD-072 to TD-075). Remaining backlog and the production gap analysis: BACKLOG_TRACKER.md and PRODUCTION_GAP_ANALYSIS.md.
+
+## 2026-12-20 backlog finished
+AM-1 to AM-6 done except AM-3.4 (deferred, KI-059) and the platform usage/audit UI (AM-6.1 partial). Full regression green: 41 Rust test files, 130 web tests.

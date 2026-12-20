@@ -585,3 +585,4 @@ Real defect found: email squatting via unverified emails in the unique `users.em
 
 ## 2026-12-20 web
 Full web suite: 25 files, 130 tests pass; typecheck and lint clean. New `features/access/access.test.tsx` (8 tests); a UI mutant (fair-share value off by one) was killed.
+Backend regression 2026-12-20: all 41 rdl-api integration test files pass, run one at a time.

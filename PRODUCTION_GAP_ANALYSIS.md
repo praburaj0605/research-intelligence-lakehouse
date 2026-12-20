@@ -10,7 +10,7 @@ Scope: the platform after AM-1 (platform admin), AM-2 (owners, expiry), AM-3 (te
 | S3 | First platform owner is claimed through the API's allow-list (KI-048) | H | Seed through a migration or one-time operator command; remove runtime route |
 | S4 | No MFA step-up on sensitive actions (SSO/SCIM changes, ownership, deletion request, export) | H | Require fresh MFA claim (`acr`/`auth_time`) on those routes |
 | S5 | Support break-glass not built (AM-5.1); until then, support has no sanctioned path | M | Per-organisation switch, owner approval, time-boxed read-only access |
-| S6 | Audit logs are append-only but have no hash chain or external sink (AM-5.5) | H | Chain hashes, ship to WORM storage/SIEM |
+| S6 | PARTLY DONE: hash chain built (0047); no external WORM/SIEM sink yet | M | Ship chained audit to WORM storage or a SIEM |
 | S7 | Secrets via environment variables; no rotation procedure tested | M | Secret manager, documented rotation drill |
 | S8 | RLS is strong but only the suites we wrote prove it; no fuzz or property tests across all tables | M | Table-by-table policy audit test generated from the catalogue |
 
@@ -51,3 +51,9 @@ Scope: the platform after AM-1 (platform admin), AM-2 (owners, expiry), AM-3 (te
 1. C1 erasure, R1 and R2 drills, S1 pen test (blockers).
 2. S2, S3, S4, S6, U1, U2, R5, R6, C4 (before first customer).
 3. AM-4.2 to 4.4, AM-5.x, C2, C3, C5, R3, R4, R7, R8, S5, S7, S8.
+
+
+## Update (2026-12-20, access-management backlog finished)
+Built and verified: guests with expiry, offboarding and successor, owners, access reviews (KI-055), support break-glass (TD-081), budgets and fair share (KI-056), layered platform policy with MFA (KI-057), SCIM Groups to teams, verified domains (KI-058), Access page and platform console additions. Full backend regression (41 test files) and 130 web tests pass; clippy, typecheck and lint are clean.
+
+Still open: KI-048/049/051 (erasure keys, backup expiry), KI-053/054, KI-059 (per-workspace delegation, deferred by design), a platform usage and audit view (no UI), an external audit sink, the external pen test (S1), restore and failover drills (R1/R2), and real-service runs of the cloud deployments.

@@ -97,7 +97,13 @@ impl Db {
         .await?;
         let ev = AuditEvent::success("workspace.owner_add", "workspace", workspace)
             .with_metadata(serde_json::json!({ "user_id": user }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -123,7 +129,13 @@ impl Db {
         }
         let ev = AuditEvent::success("workspace.owner_remove", "workspace", workspace)
             .with_metadata(serde_json::json!({ "user_id": user }));
-        audit::record(&mut tx, scope.tenant_id.as_uuid(), scope.actor.as_uuid(), &ev).await?;
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }

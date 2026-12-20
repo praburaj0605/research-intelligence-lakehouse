@@ -36,7 +36,9 @@ pub async fn list(
     Path((tenant_id, workspace_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<Vec<WorkspaceOwner>>> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
-    Ok(Json(s.db.list_workspace_owners(&scope, workspace_id).await?))
+    Ok(Json(
+        s.db.list_workspace_owners(&scope, workspace_id).await?,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -57,7 +59,8 @@ pub async fn add(
     Json(b): Json<AddWorkspaceOwner>,
 ) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
-    s.db.add_workspace_owner(&scope, workspace_id, b.user_id).await?;
+    s.db.add_workspace_owner(&scope, workspace_id, b.user_id)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -71,6 +74,7 @@ pub async fn remove(
     Path((tenant_id, workspace_id, user_id)): Path<(Uuid, Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
-    s.db.remove_workspace_owner(&scope, workspace_id, user_id).await?;
+    s.db.remove_workspace_owner(&scope, workspace_id, user_id)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }

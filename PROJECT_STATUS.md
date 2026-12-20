@@ -27,3 +27,6 @@ AM-1, AM-2, AM-3 and AM-4.1 are built and verified (TD-072 to TD-075). Remaining
 
 ## 2026-12-20 backlog finished
 AM-1 to AM-6 done except AM-3.4 (deferred, KI-059) and the platform usage/audit UI (AM-6.1 partial). Full regression green: 41 Rust test files, 130 web tests.
+
+## 2026-12-20 later
+AM-3.4 (workspace owners, TD-087) and AM-6.1 (platform usage and audit views) done. DG-7: route sweep, threat model T43 to T49 and tester brief done; the external test is outstanding. M7: pilot plan, runbook and synthetic data prepared; start needs the entry checklist. Regression: 42 Rust test files and 133 web tests pass.

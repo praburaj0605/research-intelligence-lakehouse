@@ -29,9 +29,9 @@ pub mod stats;
 pub mod suggestions;
 pub mod support;
 pub mod teams;
-pub mod workspace_owners;
 pub mod tenant_members;
 pub mod uploads;
+pub mod workspace_owners;
 pub use routes::ApiDoc;
 pub mod telemetry;
 

@@ -588,3 +588,4 @@ Full web suite: 25 files, 130 tests pass; typecheck and lint clean. New `feature
 Backend regression 2026-12-20: all 41 rdl-api integration test files pass, run one at a time.
 
 2026-12-20: new route sweep over the whole contract (anonymous and foreign member): no leak; mutant (readiness probe not listed public) killed. workspace_owners and platform usage tests added.
+Backend regression 2026-12-20 (after 0055, 0056): all 42 rdl-api test files pass; web 133 tests; clippy and fmt clean.

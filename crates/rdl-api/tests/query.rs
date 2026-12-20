@@ -1549,7 +1549,11 @@ async fn platform_usage_counts_each_organisation_for_platform_roles_only() {
         .await
         .unwrap();
     let (st0, me) = call(&e.s, "GET", "/v1/platform/me", Some(&tok), None).await;
-    assert_eq!((st0, me["role"].clone()), (StatusCode::OK, json!("platform_auditor")), "{me}");
+    assert_eq!(
+        (st0, me["role"].clone()),
+        (StatusCode::OK, json!("platform_auditor")),
+        "{me}"
+    );
     let (st, u) = call(&e.s, "GET", "/v1/platform/usage", Some(&tok), None).await;
     assert_eq!(st, StatusCode::OK, "{u}");
     let row = |t: &str| {

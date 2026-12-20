@@ -61,7 +61,9 @@ pub use domains::TenantDomain;
 pub use embeddings::{NewTableEmbedding, TableForSearch};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
-pub use platform::{PLANS, PLATFORM_ROLES, PlatformAuditEntry, PlatformMember, PlatformTenant, PlatformUsage};
+pub use platform::{
+    PLANS, PLATFORM_ROLES, PlatformAuditEntry, PlatformMember, PlatformTenant, PlatformUsage,
+};
 pub use policy::{EffectivePolicy, PlatformPolicy, PolicyItem};
 pub use profiles::{DatasetProfile, NewProfile};
 pub use project_members::{PROJECT_ROLES, ProjectAccess, ProjectMember};
@@ -81,9 +83,9 @@ pub use tables::{
     NewTableVersion, SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,
 };
 pub use teams::{TEAM_GRANT_ROLES, Team, TeamGrant, TeamMemberRow};
-pub use workspace_owners::WorkspaceOwner;
 pub use tenant_members::{PendingInvitation, TenantMember, TenantMembers};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
+pub use workspace_owners::WorkspaceOwner;
 
 use rdl_core::{TenantScope, UserId};
 use sqlx::postgres::{PgPool, PgPoolOptions};

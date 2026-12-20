@@ -40,7 +40,11 @@ fn fill(path: &str, ids: &std::collections::HashMap<&str, String>) -> String {
         out.push_str(&rest[..i]);
         let j = rest[i..].find('}').unwrap() + i;
         let name = &rest[i + 1..j];
-        out.push_str(ids.get(name).map(String::as_str).unwrap_or("00000000-0000-4000-8000-0000000000aa"));
+        out.push_str(
+            ids.get(name)
+                .map(String::as_str)
+                .unwrap_or("00000000-0000-4000-8000-0000000000aa"),
+        );
         rest = &rest[j + 1..];
     }
     out.push_str(rest);
@@ -52,11 +56,51 @@ async fn no_route_answers_strangers_or_foreign_members_and_none_fail_with_a_serv
     let (s, _t) = common::state_and_db(dev_auth()).await;
     let (alice, mallory) = (token("rs-alice"), token("rs-mallory"));
     let mk = |v: &Value, k: &str| v[k].as_str().unwrap().to_string();
-    let tid = mk(&call(&s, "POST", "/v1/tenants", Some(&alice), Some(json!({"name": "Lab"}))).await.1, "id");
+    let tid = mk(
+        &call(
+            &s,
+            "POST",
+            "/v1/tenants",
+            Some(&alice),
+            Some(json!({"name": "Lab"})),
+        )
+        .await
+        .1,
+        "id",
+    );
     call(&s, "GET", "/v1/me", Some(&mallory), None).await;
-    call(&s, "POST", "/v1/tenants", Some(&mallory), Some(json!({"name": "Other"}))).await;
-    let ws = mk(&call(&s, "POST", &format!("/v1/tenants/{tid}/workspaces"), Some(&alice), Some(json!({"name": "Main"}))).await.1, "id");
-    let pr = mk(&call(&s, "POST", &format!("/v1/tenants/{tid}/workspaces/{ws}/projects"), Some(&alice), Some(json!({"title": "P"}))).await.1, "id");
+    call(
+        &s,
+        "POST",
+        "/v1/tenants",
+        Some(&mallory),
+        Some(json!({"name": "Other"})),
+    )
+    .await;
+    let ws = mk(
+        &call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/workspaces"),
+            Some(&alice),
+            Some(json!({"name": "Main"})),
+        )
+        .await
+        .1,
+        "id",
+    );
+    let pr = mk(
+        &call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/workspaces/{ws}/projects"),
+            Some(&alice),
+            Some(json!({"title": "P"})),
+        )
+        .await
+        .1,
+        "id",
+    );
     let me = call(&s, "GET", "/v1/me", Some(&alice), None).await.1;
     let ids: std::collections::HashMap<&str, String> = [
         ("tenant_id", tid.clone()),
@@ -87,17 +131,28 @@ async fn no_route_answers_strangers_or_foreign_members_and_none_fail_with_a_serv
                 let leaks = st.is_success() && who == "anonymous";
                 // A foreign member may succeed only on routes that name no organisation
                 // (their own account, their own organisations); never on this one's ids.
-                let foreign_ok = st.is_success() && who == "foreign" && path.contains("{tenant_id}");
+                let foreign_ok =
+                    st.is_success() && who == "foreign" && path.contains("{tenant_id}");
                 // A feature switched off on this deployment answers 503 `*_unavailable`
                 // before any lookup, so it says nothing about anyone's data.
                 let off = st == StatusCode::SERVICE_UNAVAILABLE
-                    && v["error"]["code"].as_str().is_some_and(|c| c.ends_with("_unavailable"));
+                    && v["error"]["code"]
+                        .as_str()
+                        .is_some_and(|c| c.ends_with("_unavailable"));
                 if (st.is_server_error() && !off) || leaks || foreign_ok {
                     bad.push(format!("{who} {} {url}: {st} {v}", method.to_uppercase()));
                 }
             }
         }
     }
-    assert!(tried > 300, "the sweep should cover the whole contract, tried {tried}");
-    assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
+    assert!(
+        tried > 300,
+        "the sweep should cover the whole contract, tried {tried}"
+    );
+    assert!(
+        bad.is_empty(),
+        "{} problems:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
 }

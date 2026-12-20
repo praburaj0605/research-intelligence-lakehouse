@@ -32,7 +32,14 @@ async fn ok(s: &AppState, method: &str, path: &str, tok: &str, body: Option<Valu
 async fn workspace_owners_manage_their_workspace_projects_and_nothing_else() {
     let (s, _t) = common::state_and_db(dev_auth()).await;
     let alice = token("wo-alice");
-    let tid = ok(&s, "POST", "/v1/tenants", &alice, Some(json!({"name": "Lab"}))).await["id"]
+    let tid = ok(
+        &s,
+        "POST",
+        "/v1/tenants",
+        &alice,
+        Some(json!({"name": "Lab"})),
+    )
+    .await["id"]
         .as_str()
         .unwrap()
         .to_string();
@@ -43,8 +50,14 @@ async fn workspace_owners_manage_their_workspace_projects_and_nothing_else() {
         ("wo-carol", "researcher"),
         ("wo-dave", "read_only"),
     ] {
-        call(&s, "POST", &format!("/v1/tenants/{tid}/members"), Some(&alice),
-            Some(json!({"email": format!("{who}@example.org"), "role": role}))).await;
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/members"),
+            Some(&alice),
+            Some(json!({"email": format!("{who}@example.org"), "role": role})),
+        )
+        .await;
         let t = token(who);
         let me = ok(&s, "GET", "/v1/me", &t, None).await;
         id.insert(who, me["user_id"].as_str().unwrap().to_string());
@@ -54,11 +67,36 @@ async fn workspace_owners_manage_their_workspace_projects_and_nothing_else() {
     let mut ws = vec![];
     let mut pr = vec![];
     for name in ["Alpha", "Beta"] {
-        let w = ok(&s, "POST", &format!("/v1/tenants/{tid}/workspaces"), &alice, Some(json!({"name": name}))).await["id"]
-            .as_str().unwrap().to_string();
-        let p = ok(&s, "POST", &format!("/v1/tenants/{tid}/workspaces/{w}/projects"), &alice, Some(json!({"title": name}))).await["id"]
-            .as_str().unwrap().to_string();
-        ok(&s, "PUT", &format!("/v1/tenants/{tid}/projects/{p}/visibility"), &alice, Some(json!({"visibility": "members"}))).await;
+        let w = ok(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/workspaces"),
+            &alice,
+            Some(json!({"name": name})),
+        )
+        .await["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let p = ok(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/workspaces/{w}/projects"),
+            &alice,
+            Some(json!({"title": name})),
+        )
+        .await["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        ok(
+            &s,
+            "PUT",
+            &format!("/v1/tenants/{tid}/projects/{p}/visibility"),
+            &alice,
+            Some(json!({"visibility": "members"})),
+        )
+        .await;
         ws.push(w);
         pr.push(p);
     }
@@ -68,77 +106,227 @@ async fn workspace_owners_manage_their_workspace_projects_and_nothing_else() {
     let add_carol = json!({"email": "wo-carol@example.org", "role": "researcher"});
 
     // Before: bob cannot even see Alpha's restricted project, let alone manage it.
-    assert_eq!(call(&s, "GET", &proj(0), Some(bob), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&s, "GET", &proj(0), Some(bob), None).await.0,
+        StatusCode::NOT_FOUND
+    );
     assert_ne!(
-        call(&s, "PUT", &format!("{}/members", proj(0)), Some(bob), Some(add_carol.clone())).await.0,
+        call(
+            &s,
+            "PUT",
+            &format!("{}/members", proj(0)),
+            Some(bob),
+            Some(add_carol.clone())
+        )
+        .await
+        .0,
         StatusCode::OK
     );
 
     // Only an organisation admin names owners; the wrong kinds of member are refused.
     assert_eq!(
-        call(&s, "POST", &owners(0), Some(bob), Some(json!({"user_id": id["wo-bob"]}))).await.0,
+        call(
+            &s,
+            "POST",
+            &owners(0),
+            Some(bob),
+            Some(json!({"user_id": id["wo-bob"]}))
+        )
+        .await
+        .0,
         StatusCode::FORBIDDEN
     );
-    for who in [id["wo-dave"].clone(), "00000000-0000-4000-8000-000000000001".to_string()] {
+    for who in [
+        id["wo-dave"].clone(),
+        "00000000-0000-4000-8000-000000000001".to_string(),
+    ] {
         assert_eq!(
-            call(&s, "POST", &owners(0), Some(&alice), Some(json!({"user_id": who}))).await.0,
+            call(
+                &s,
+                "POST",
+                &owners(0),
+                Some(&alice),
+                Some(json!({"user_id": who}))
+            )
+            .await
+            .0,
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }
     assert_eq!(
-        call(&s, "POST", &format!("/v1/tenants/{tid}/workspaces/00000000-0000-4000-8000-000000000002/owners"), Some(&alice),
-             Some(json!({"user_id": id["wo-bob"]}))).await.0,
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/workspaces/00000000-0000-4000-8000-000000000002/owners"),
+            Some(&alice),
+            Some(json!({"user_id": id["wo-bob"]}))
+        )
+        .await
+        .0,
         StatusCode::NOT_FOUND
     );
-    ok(&s, "POST", &owners(0), &alice, Some(json!({"user_id": id["wo-bob"]}))).await;
+    ok(
+        &s,
+        "POST",
+        &owners(0),
+        &alice,
+        Some(json!({"user_id": id["wo-bob"]})),
+    )
+    .await;
     let l = ok(&s, "GET", &owners(0), &alice, None).await;
     assert_eq!(l.as_array().unwrap().len(), 1);
     assert_eq!(l[0]["email"], "wo-bob@example.org");
-    assert!(ok(&s, "GET", &owners(1), &alice, None).await.as_array().unwrap().is_empty());
+    assert!(
+        ok(&s, "GET", &owners(1), &alice, None)
+            .await
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     // Another researcher is not an owner just because someone is.
-    assert_eq!(call(&s, "GET", &proj(0), Some(&tok["wo-carol"]), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&s, "GET", &proj(0), Some(&tok["wo-carol"]), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
 
     // Now bob manages Alpha's project members and team grants...
-    let v = ok(&s, "PUT", &format!("{}/members", proj(0)), bob, Some(add_carol.clone())).await;
+    let v = ok(
+        &s,
+        "PUT",
+        &format!("{}/members", proj(0)),
+        bob,
+        Some(add_carol.clone()),
+    )
+    .await;
     assert_eq!(v["can_manage"], true);
-    assert!(v["members"].as_array().unwrap().iter().any(|m| m["email"] == "wo-carol@example.org"));
-    assert_eq!(call(&s, "GET", &proj(0), Some(&tok["wo-carol"]), None).await.0, StatusCode::OK);
+    assert!(
+        v["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["email"] == "wo-carol@example.org")
+    );
+    assert_eq!(
+        call(&s, "GET", &proj(0), Some(&tok["wo-carol"]), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
     // ...but not Beta's, which he cannot even see.
-    assert_eq!(call(&s, "GET", &proj(1), Some(bob), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&s, "GET", &proj(1), Some(bob), None).await.0,
+        StatusCode::NOT_FOUND
+    );
     assert_ne!(
-        call(&s, "PUT", &format!("{}/members", proj(1)), Some(bob), Some(add_carol.clone())).await.0,
+        call(
+            &s,
+            "PUT",
+            &format!("{}/members", proj(1)),
+            Some(bob),
+            Some(add_carol.clone())
+        )
+        .await
+        .0,
         StatusCode::OK
     );
     // He gains no organisation power: no owners, no organisation member changes.
     assert_eq!(
-        call(&s, "POST", &owners(1), Some(bob), Some(json!({"user_id": id["wo-bob"]}))).await.0,
+        call(
+            &s,
+            "POST",
+            &owners(1),
+            Some(bob),
+            Some(json!({"user_id": id["wo-bob"]}))
+        )
+        .await
+        .0,
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        call(&s, "POST", &format!("/v1/tenants/{tid}/members"), Some(bob),
-            Some(json!({"email": "x@example.org", "role": "researcher"}))).await.0,
+        call(
+            &s,
+            "POST",
+            &format!("/v1/tenants/{tid}/members"),
+            Some(bob),
+            Some(json!({"email": "x@example.org", "role": "researcher"}))
+        )
+        .await
+        .0,
         StatusCode::FORBIDDEN
     );
 
     // Both changes are audited.
-    let audit = ok(&s, "GET", &format!("/v1/tenants/{tid}/audit?limit=50"), &alice, None).await;
-    let actions: Vec<&str> = audit["events"].as_array().unwrap().iter().map(|e| e["action"].as_str().unwrap()).collect();
+    let audit = ok(
+        &s,
+        "GET",
+        &format!("/v1/tenants/{tid}/audit?limit=50"),
+        &alice,
+        None,
+    )
+    .await;
+    let actions: Vec<&str> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["action"].as_str().unwrap())
+        .collect();
     assert!(actions.contains(&"workspace.owner_add"), "{actions:?}");
 
     // Removing the ownership removes the reach; removing twice is not found.
     assert_eq!(
-        call(&s, "DELETE", &format!("{}/{}", owners(0), id["wo-bob"]), Some(&alice), None).await.0,
+        call(
+            &s,
+            "DELETE",
+            &format!("{}/{}", owners(0), id["wo-bob"]),
+            Some(&alice),
+            None
+        )
+        .await
+        .0,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
-        call(&s, "DELETE", &format!("{}/{}", owners(0), id["wo-bob"]), Some(&alice), None).await.0,
+        call(
+            &s,
+            "DELETE",
+            &format!("{}/{}", owners(0), id["wo-bob"]),
+            Some(&alice),
+            None
+        )
+        .await
+        .0,
         StatusCode::NOT_FOUND
     );
-    assert_eq!(call(&s, "GET", &proj(0), Some(bob), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&s, "GET", &proj(0), Some(bob), None).await.0,
+        StatusCode::NOT_FOUND
+    );
     // Demoting an owner to read-only also ends it (the rule checks the role each time).
-    ok(&s, "POST", &owners(0), &alice, Some(json!({"user_id": id["wo-bob"]}))).await;
-    assert_eq!(call(&s, "GET", &proj(0), Some(bob), None).await.0, StatusCode::OK);
-    ok(&s, "PUT", &format!("/v1/tenants/{tid}/members/{}", id["wo-bob"]), &alice, Some(json!({"role": "read_only"}))).await;
-    assert_eq!(call(&s, "GET", &proj(0), Some(bob), None).await.0, StatusCode::NOT_FOUND);
+    ok(
+        &s,
+        "POST",
+        &owners(0),
+        &alice,
+        Some(json!({"user_id": id["wo-bob"]})),
+    )
+    .await;
+    assert_eq!(
+        call(&s, "GET", &proj(0), Some(bob), None).await.0,
+        StatusCode::OK
+    );
+    ok(
+        &s,
+        "PUT",
+        &format!("/v1/tenants/{tid}/members/{}", id["wo-bob"]),
+        &alice,
+        Some(json!({"role": "read_only"})),
+    )
+    .await;
+    assert_eq!(
+        call(&s, "GET", &proj(0), Some(bob), None).await.0,
+        StatusCode::NOT_FOUND
+    );
 }

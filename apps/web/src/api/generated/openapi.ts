@@ -1862,6 +1862,8 @@ export interface components {
              * @description When the access it grants ends (time-boxed access).
              */
             valid_until?: string | null;
+            /** @description An external collaborator: needs `valid_until` (at most 90 days); role collaborator or read_only. */
+            guest?: boolean | null;
         };
         AddTeamMember: {
             /** Format: uuid */
@@ -2045,6 +2047,8 @@ export interface components {
             expires_in_days?: number | null;
             /** Format: date-time */
             valid_until?: string | null;
+            /** @description Invite all as guests (needs `valid_until`). */
+            guest?: boolean | null;
         };
         BulkRejected: {
             /** @description Position in the request, from 0. */
@@ -3340,6 +3344,8 @@ export interface components {
              * @description When this access ends, if it is time-boxed (AM-2.4).
              */
             valid_until?: string | null;
+            /** @description An external collaborator whose access always ends (AM-5.3). */
+            is_guest: boolean;
         };
         TenantMembers: {
             members: components["schemas"]["TenantMember"][];

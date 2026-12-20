@@ -9491,6 +9491,13 @@
             ],
             "format": "date-time",
             "description": "When the access it grants ends (time-boxed access)."
+          },
+          "guest": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "An external collaborator: needs `valid_until` (at most 90 days); role collaborator or read_only."
           }
         }
       },
@@ -10050,6 +10057,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "guest": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Invite all as guests (needs `valid_until`)."
           }
         }
       },
@@ -13706,7 +13720,8 @@
           "role",
           "source",
           "joined_at",
-          "is_owner"
+          "is_owner",
+          "is_guest"
         ],
         "properties": {
           "user_id": {
@@ -13747,6 +13762,10 @@
             ],
             "format": "date-time",
             "description": "When this access ends, if it is time-boxed (AM-2.4)."
+          },
+          "is_guest": {
+            "type": "boolean",
+            "description": "An external collaborator whose access always ends (AM-5.3)."
           }
         }
       },

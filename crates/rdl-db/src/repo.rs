@@ -222,6 +222,21 @@ impl Db {
         if role == Role::PlatformAdmin {
             return Err(DbError::Invalid("role".into()));
         }
+        if opts.guest {
+            let ends = opts.valid_until.ok_or_else(|| {
+                DbError::Invalid("a guest needs valid_until (access always ends)".into())
+            })?;
+            if ends > chrono::Utc::now() + chrono::Duration::days(90) {
+                return Err(DbError::Invalid(
+                    "guest access lasts at most 90 days".into(),
+                ));
+            }
+            if !matches!(role, Role::Collaborator | Role::ReadOnly) {
+                return Err(DbError::Invalid(
+                    "a guest is a collaborator or read-only".into(),
+                ));
+            }
+        }
         let email = email.trim().to_lowercase();
         let valid = email.len() <= 320
             && email.split_once('@').is_some_and(|(l, d)| {
@@ -233,11 +248,11 @@ impl Db {
         }
         let mut tx = self.tenant_tx(scope).await?;
         let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO invitations (id, tenant_id, email, role, invited_by, expires_at, grant_valid_until)
-             VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7)
+            "INSERT INTO invitations (id, tenant_id, email, role, invited_by, expires_at, grant_valid_until, as_guest)
+             VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7, $8)
              ON CONFLICT (tenant_id, email) WHERE accepted_at IS NULL
              DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by, expires_at = EXCLUDED.expires_at,
-                           grant_valid_until = EXCLUDED.grant_valid_until, as_owner = false
+                           grant_valid_until = EXCLUDED.grant_valid_until, as_owner = false, as_guest = EXCLUDED.as_guest
              RETURNING id",
         )
         .bind(Uuid::now_v7())
@@ -247,6 +262,7 @@ impl Db {
         .bind(scope.actor.as_uuid())
         .bind(days as i32)
         .bind(opts.valid_until)
+        .bind(opts.guest)
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -299,7 +315,7 @@ impl Db {
             .execute(&mut *tx)
             .await?;
         let pending: Vec<PendingInvite> = sqlx::query_as(
-            "SELECT id, tenant_id, role, as_owner, grant_valid_until FROM invitations
+            "SELECT id, tenant_id, role, as_owner, as_guest, grant_valid_until FROM invitations
               WHERE email = $1 AND accepted_at IS NULL AND expires_at > now() AND ($2::uuid IS NULL OR tenant_id = $2)
               ORDER BY created_at",
         )
@@ -308,21 +324,22 @@ impl Db {
         .fetch_all(&mut *tx)
         .await?;
         let mut joined = 0;
-        for (inv, tenant, role, as_owner, until) in pending {
+        for (inv, tenant, role, as_owner, as_guest, until) in pending {
             set_context(&mut tx, Some(tenant), Some(user.as_uuid())).await?;
             sqlx::query("SELECT set_config('app.user_email', $1, true)")
                 .bind(&email)
                 .execute(&mut *tx)
                 .await?;
             let added = sqlx::query(
-                "INSERT INTO memberships (tenant_id, user_id, role, source, is_owner, valid_until)
-                 VALUES ($1, $2, $3, 'invitation', $4, $5) ON CONFLICT DO NOTHING",
+                "INSERT INTO memberships (tenant_id, user_id, role, source, is_owner, valid_until, is_guest)
+                 VALUES ($1, $2, $3, 'invitation', $4, $5, $6) ON CONFLICT DO NOTHING",
             )
             .bind(tenant)
             .bind(user.as_uuid())
             .bind(&role)
             .bind(as_owner)
             .bind(if as_owner { None } else { until })
+            .bind(as_guest)
             .execute(&mut *tx)
             .await
             .map_err(DbError::from_sqlx)?
@@ -546,6 +563,7 @@ type PendingInvite = (
     Uuid,
     String,
     bool,
+    bool,
     Option<chrono::DateTime<chrono::Utc>>,
 );
 
@@ -556,6 +574,8 @@ pub struct InviteOptions {
     pub expires_in_days: Option<i64>,
     /// When the access it grants ends. Never set for admins that become owners.
     pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
+    /// An external collaborator (AM-5.3): needs `valid_until` within 90 days; role collaborator or read-only.
+    pub guest: bool,
 }
 
 fn validate_name(s: &str, max: usize) -> DbResult<&str> {

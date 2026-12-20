@@ -24,6 +24,8 @@ pub struct TenantMember {
     pub is_owner: bool,
     /// When this access ends, if it is time-boxed (AM-2.4).
     pub valid_until: Option<DateTime<Utc>>,
+    /// An external collaborator whose access always ends (AM-5.3).
+    pub is_guest: bool,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
@@ -44,7 +46,7 @@ pub struct TenantMembers {
 
 macro_rules! select_member {
     () => {
-        "SELECT m.user_id, u.email, u.display_name, m.role, m.source, m.created_at AS joined_at, m.is_owner, m.valid_until
+        "SELECT m.user_id, u.email, u.display_name, m.role, m.source, m.created_at AS joined_at, m.is_owner, m.valid_until, m.is_guest
            FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE m.tenant_id = $1"
     };

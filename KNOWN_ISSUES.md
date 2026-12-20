@@ -70,3 +70,6 @@ _2026-12-20_ RESOLVED. The platform handlers shared names with project and tenan
 
 ## KI-053: No push sink for audit events
 _2026-12-20_ OPEN. The chain and a pull export exist (TD-078). Writing the chain head to storage the database cannot rewrite (object lock, SIEM) is deployment work and is not configured; without it, someone who controls both the database and the verifier could rewrite the whole chain. Schedule a worker job that ships export pages and the latest `row_hash` to WORM storage.
+
+## KI-054: Guests still see workspace names
+_2026-12-20_ OPEN. Guests are hidden from organisation-wide projects (TD-079) but can list the organisation's workspaces, members and teams, which is more than an external collaborator needs. Restrict those listings for guests.

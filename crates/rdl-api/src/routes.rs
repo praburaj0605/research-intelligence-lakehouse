@@ -206,6 +206,8 @@ pub struct AddMember {
     expires_in_days: Option<i64>,
     /// When the access it grants ends (time-boxed access).
     valid_until: Option<chrono::DateTime<chrono::Utc>>,
+    /// An external collaborator: needs `valid_until` (at most 90 days); role collaborator or read_only.
+    guest: Option<bool>,
 }
 
 /// Queue the invitation email when the deployment sends mail. At most one per
@@ -251,6 +253,7 @@ async fn add_member(
     let opts = rdl_db::InviteOptions {
         expires_in_days: b.expires_in_days,
         valid_until: b.valid_until,
+        guest: b.guest.unwrap_or(false),
     };
     let invitation =
         s.db.invite_member_with(&scope, &b.email, role, opts)

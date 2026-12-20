@@ -176,6 +176,8 @@ pub struct BulkInvite {
     invitations: Vec<BulkEntry>,
     expires_in_days: Option<i64>,
     valid_until: Option<DateTime<Utc>>,
+    /// Invite all as guests (needs `valid_until`).
+    guest: Option<bool>,
 }
 
 #[derive(serde::Serialize, ToSchema)]
@@ -208,6 +210,7 @@ pub async fn bulk_invite(
     let opts = rdl_db::InviteOptions {
         expires_in_days: b.expires_in_days,
         valid_until: b.valid_until,
+        guest: b.guest.unwrap_or(false),
     };
     let (mut invited, mut rejected) = (0, Vec::new());
     for (index, e) in b.invitations.iter().enumerate() {

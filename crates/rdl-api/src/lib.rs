@@ -1,5 +1,6 @@
 //! Research Intelligence Lakehouse API (modular monolith entry point).
 
+pub mod access_reviews;
 pub mod activity;
 pub mod agents;
 pub mod ai;
@@ -119,6 +120,7 @@ pub fn app(state: AppState) -> Router {
         .merge(tenant_members::router())
         .merge(teams::router())
         .merge(support::router())
+        .merge(access_reviews::router())
         .merge(audit_chain::router())
         .merge(platform::router())
         .merge(connectors::router())

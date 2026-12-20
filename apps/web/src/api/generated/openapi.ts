@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/v1/tenants/{tenant_id}/access-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["latest"];
+        put?: never;
+        post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/access-reviews/{id}/items/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/support-access": {
         parameters: {
             query?: never;
@@ -1935,6 +1967,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessReview: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            closed_at?: string | null;
+            items: components["schemas"]["ReviewItem"][];
+        };
         ActivityEvent: {
             /** @description `upload`, `query`, `analysis`, `copilot`, `report`, `design` or `export`. */
             kind: string;
@@ -2647,6 +2688,10 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        Decision: {
+            /** @description `keep` or `remove`. */
+            decision: string;
+        };
         DeleteProject: {
             /** @description The project's exact title, retyped to confirm. */
             confirm_title: string;
@@ -3181,6 +3226,18 @@ export interface components {
             /** Format: int64 */
             total_rows: number;
         };
+        ReviewItem: {
+            /** Format: uuid */
+            user_id: string;
+            email?: string | null;
+            role: string;
+            is_owner: boolean;
+            is_guest: boolean;
+            /** @description `keep`, `remove`, or absent while undecided. */
+            decision?: string | null;
+            /** Format: date-time */
+            decided_at?: string | null;
+        };
         /** @description The email travels in the body, never the URL, so it stays out of access logs. */
         RevokeInvitation: {
             email: string;
@@ -3628,6 +3685,141 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    latest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest review, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReview"] | null;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review started (audited `access_review.start`); lists owners, admins, workspace owners, data stewards and guests */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A review is already open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Review id */
+                id: string;
+                /** @description Person under review */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Decided (audited `access_review.decide`); remove also removes the member. Closes the review when all are decided */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReview"];
+                };
+            };
+            /** @description Not an owner, or deciding on yourself */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_switch: {
         parameters: {
             query?: never;

@@ -73,3 +73,6 @@ _2026-12-20_ OPEN. The chain and a pull export exist (TD-078). Writing the chain
 
 ## KI-054: Guests still see workspace names
 _2026-12-20_ OPEN. Guests are hidden from organisation-wide projects (TD-079) but can list the organisation's workspaces, members and teams, which is more than an external collaborator needs. Restrict those listings for guests.
+
+## KI-055: Access reviews cover organisation roles and guests only
+Project-level grants (project owners, team grants) are not in the review snapshot. Revisit with AM-3.4.

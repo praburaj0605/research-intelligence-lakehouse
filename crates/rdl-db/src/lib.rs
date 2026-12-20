@@ -4,6 +4,7 @@
 //! transaction with `app.tenant_id` / `app.user_id` set so row-level security
 //! applies. Repositories also filter by tenant explicitly (defence in depth).
 
+pub mod access_reviews;
 pub mod activity;
 pub mod agents;
 pub mod ai;
@@ -37,6 +38,7 @@ pub mod tenant_members;
 pub mod testing;
 pub mod uploads;
 
+pub use access_reviews::{AccessReview, ReviewItem};
 pub use activity::ActivityEvent;
 pub use agents::{AgentOwner, AgentTask, ConnectionAgent, NewAgentTask};
 pub use ai::{

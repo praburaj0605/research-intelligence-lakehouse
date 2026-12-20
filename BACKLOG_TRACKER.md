@@ -194,7 +194,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-4.3 | Usage metering and 80 percent alerts | P2 | M | TODO | |
 | AM-4.4 | Layered policy (MFA, export, AI, retention) with inheritance and locks | P2 | M | TODO | |
 | AM-5.1 | Support break-glass: per-organisation switch, request, owner approval, time-box, read-only, revocable, visible | P2 | M | DONE | TD-081; test `support_access`; UI is part of AM-6.2 |
-| AM-5.2 | Access reviews (certify or remove admins, guests, project grants) | P2 | M | TODO | |
+| AM-5.2 | Access reviews (certify or remove admins, guests, project grants) | P2 | M | DONE | TD-082; test `access_reviews`; UI is part of AM-6.2 |
 | AM-5.3 | Guests (external collaborators) with mandatory expiry | P2 | S | DONE-V | TD-079 |
 | AM-5.4 | Offboarding: reassign owned projects and reports | P2 | M | DONE-V | TD-080; projects only (reports keep their author) |
 | AM-5.5 | Audit export and sink; hash chain for tamper evidence | P2 | M | DONE-V | TD-078; export pull API done, push sink is deployment work (KI-053) |

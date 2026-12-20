@@ -17,7 +17,7 @@ Scope: the platform after AM-1 (platform admin), AM-2 (owners, expiry), AM-3 (te
 ## Data protection and compliance
 | ID | Gap | Sev | Fix |
 |---|---|---|---|
-| C1 | Erasure after the deletion grace period is not executed (AM-1.8): `pending_deletion` only blocks use | B | Worker job reusing TD-032 erasure, then `erased` tombstone and certificate |
+| C1 | RESOLVED (TD-076): erasure runs after the grace period; remaining: encryption keys and backup expiry (KI-051) | M | Worker job reusing TD-032 erasure, then `erased` tombstone and certificate |
 | C2 | No access reviews, guest policy or offboarding reassignment (AM-5.2 to 5.4) | M | Build; needed for SOC 2 CC6 evidence |
 | C3 | Verified domains and sign-in routing are operator-edited (AM-2.5) | M | DNS TXT claim flow |
 | C4 | No data-processing records, subprocessor list, retention schedule document | H | Legal/privacy deliverables |
@@ -44,8 +44,8 @@ Scope: the platform after AM-1 (platform admin), AM-2 (owners, expiry), AM-3 (te
 
 ## Known limits of the work verified so far
 - Verified by tests and mutation checks: platform lifecycle, suspension (people and workers), owners, expiry, bulk invites, teams (visibility, capped writes, IdP sync, source rules), plan ceilings.
-- Not re-run after the last change: the complete workspace suite end to end; run it in CI before release.
-- Not built (backlog): AM-1.8, AM-1.9, AM-2.5, AM-3.3 SCIM Groups, AM-3.4, AM-4.2 to 4.4, AM-5.1 to 5.5, AM-6.1 and 6.2.
+- Full backend regression re-run after AM-1.8: all pass (see TEST_RESULTS.md).
+- Not built (backlog): AM-1.9, AM-2.5, AM-3.3 SCIM Groups, AM-3.4, AM-4.2 to 4.4, AM-5.1 to 5.5, AM-6.1 and 6.2.
 
 ## Recommended order
 1. C1 erasure, R1 and R2 drills, S1 pen test (blockers).

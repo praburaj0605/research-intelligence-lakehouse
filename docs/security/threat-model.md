@@ -169,6 +169,18 @@ The "Evidence" column names the test that fails if the control is removed. Where
 | T41 | A shared report leaks data or is found by guessing | Final reports only (frozen); token of 32 random bytes, stored hashed, expiring and revocable; organisation links need membership, views audited; links for anyone off by default, admin/steward only, never for reports that read sensitive or restricted tables (checked again at every view); pages sandboxed, not cached or indexed (TD-067) | `report_shares.rs`, `reports.rs` | A public link can be forwarded: by design, so it is opt-in per deployment |
 | T42 | Search by meaning sends data to the AI provider | Metadata only (never values); restricted tables and sensitive columns left out; only for tenants with AI on and their chosen provider; batches audited by count (TD-068) | `meaning_search.rs` | The search words go to the provider, as copilot questions do |
 
+### 4.12 Platform, access management and delegation (A2, A4, A7, A9)
+
+| ID | Threat | Control | Evidence | Residual |
+|---|---|---|---|---|
+| T43 | Platform staff reading research data | Platform roles reach counts, status and the platform audit log only. Every platform function is a `SECURITY DEFINER` function that checks the role; none returns research rows. Support gets data access only through T44 | `platform.rs::platform_roles_cannot_read_tenant_data`, `query.rs::platform_usage_counts_each_organisation_for_platform_roles_only` | Whoever holds database superuser still reads everything (see 4.11) |
+| T44 | Support break-glass abused or left open | Off by default per organisation. An owner approves each request. Time-boxed, read-only, never owner or guest, revocable, visible to the organisation. Switching it off revokes all open grants. A database CHECK enforces read-only, expiry and not-owner | `support_access.rs` | An owner can approve without reading the reason; the grant is visible in Members and the audit log |
+| T45 | Anyone creating organisations or taking over a domain | Organisation creation is operator-only in staging and production. SSO email-domain routing and mapping work only for domains proved by a DNS TXT record; unverified domains are ignored at sign-in | `platform.rs::closed_creation_...`, `domains.rs` | DNS control is the proof: a hijacked domain is a hijacked claim. Domain checks use one DNS-over-HTTPS resolver by default |
+| T46 | A weaker organisation rule undoing a platform rule | Platform rules (exports, AI, MFA, retention cap) are enforced in the server on every request; an organisation can only be stricter. MFA is checked from the token | `query.rs::platform_rules_beat_the_organisation...` | The MFA claim comes from the IdP; a mis-mapped claim is the operator's to fix |
+| T47 | A delegated manager going beyond their reach | Workspace owners (TD-087) are named by an organisation admin, audited, must stay non-guest and not read-only or auditor, and act only through project member lists and team grants in one workspace. Rules live in RLS, not in handlers | `workspace_owners.rs` (7 mutants killed) | A workspace owner can add themselves to a project and read it: that is the delegated power, and it is audited |
+| T48 | Standing access that nobody reviews | Guests carry an end date. Offboarding hands projects over. Access reviews list admins, guests and support grants; a person cannot decide on themselves | `guests.rs`, `offboarding.rs`, `access_reviews.rs` | Reviews are started by an owner; there is no reminder yet |
+| T49 | Any route answering a stranger or another organisation's member | Every route in the contract is tried anonymously and by a foreign member in a standing test; any success or server error fails it. The readiness probe is the only public route | `route_sweep.rs` | Covers authorization on empty and default bodies only; business-logic abuse still needs the external tester |
+
 ### 4.11 Insider (A7)
 
 Cluster and database operators can read everything. The controls here are organizational:
@@ -211,6 +223,8 @@ The platform's own part is the audit trail, and keeping keys out of the database
 7. **Infrastructure (T22).** From a compromised API pod: what can be reached, and are the network policies enforced?
 8. **Connections (T27–T33).** Point connections at internal addresses, metadata endpoints and names that rebind between checks. Use a hostile catalog (overridden `uri`, storage endpoints, redirects) and a hostile database returning crafted values, and try Delta logs with paths outside the table.
 9. **Agent and SCIM tokens (T34–T37).** With each token, try every other route; try tasks and uploads of another agent, oversized or inconsistent uploads, and promoting a provisioned person to admin.
+
+10. **Platform and delegation (T43–T48).** With each platform role, try every tenant route and every platform route. Try to approve your own support request, extend a grant, or become an owner through SCIM, SSO group mapping, invitations or offboarding. Try a workspace owner reaching another workspace. Claim a domain you do not control, then try to route sign-ins through it.
 
 **Out of scope:** the IdP itself, the AI provider's internals, the cloud provider's control plane, and the host an on-premises agent runs on.
 

@@ -85,3 +85,6 @@ Workspace budgets are not implemented (a project budget is the finer control). T
 
 ## KI-058: Domain verification details
 Verification is one-shot: once verified, a domain is not re-checked if the TXT record is later removed (re-verification on a schedule is future work). The default resolver depends on dns.google being reachable from the API; deployments without that egress must set another resolver in code. The Settings page does not yet show the claim and verify steps (AM-6.2).
+
+## KI-059: Per-workspace delegation deferred (AM-3.4)
+There is no workspace-membership model, so a workspace owner cannot manage members separately from organisation admins. Project owners already manage project members and teams. Doing this needs a workspace-membership table plus policy changes; revisit if organisations ask for it.

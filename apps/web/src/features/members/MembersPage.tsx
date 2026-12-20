@@ -71,6 +71,8 @@ function Members({ tenantId, selfId }: { tenantId: string; selfId: string }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<TenantRole>("researcher");
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [guest, setGuest] = useState(false);
+  const [until, setUntil] = useState("");
   const features = useQuery({
     queryKey: ["features"],
     queryFn: () => api.getFeatures(),
@@ -78,9 +80,11 @@ function Members({ tenantId, selfId }: { tenantId: string; selfId: string }) {
   });
   const invite = useMutation({
     mutationFn: (v: { email: string; role: TenantRole }) =>
-      api.inviteMember(tenantId, v.email, v.role),
+      guest ? api.inviteGuest(tenantId, v.email, v.role, new Date(`${until}T23:59:59Z`).toISOString()) : api.inviteMember(tenantId, v.email, v.role),
     onSuccess: async () => {
       setEmail("");
+      setGuest(false);
+      setUntil("");
       await refresh();
     },
   });
@@ -104,7 +108,7 @@ function Members({ tenantId, selfId }: { tenantId: string; selfId: string }) {
 
   function onInvite(e: FormEvent) {
     e.preventDefault();
-    if (email.trim()) invite.mutate({ email: email.trim(), role });
+    if (email.trim() && (!guest || until)) invite.mutate({ email: email.trim(), role });
   }
 
   if (q.isPending) return <Loading label="Loading members…" />;
@@ -136,6 +140,12 @@ function Members({ tenantId, selfId }: { tenantId: string; selfId: string }) {
               </option>
             ))}
           </SelectField>
+          <label>
+            <input type="checkbox" checked={guest} onChange={(e) => setGuest(e.target.checked)} /> Guest (an outside collaborator whose access ends)
+          </label>
+          {guest && (
+            <TextField label="Guest access ends on" type="date" value={until} onChange={(e) => setUntil(e.target.value)} required />
+          )}
           <p className="field-hint">
             They join the next time they sign in with this email address, once
             their identity provider has verified it. Invitations expire after 14
@@ -193,6 +203,11 @@ function Members({ tenantId, selfId }: { tenantId: string; selfId: string }) {
                       {m.email && m.display_name && (
                         <div className="meta">{m.email}</div>
                       )}
+                      <div>
+                        {m.is_owner && <Badge>Owner</Badge>} {m.is_guest && <Badge>Guest</Badge>}{" "}
+                        {m.source === "support" && <Badge tone="danger">Support (read-only)</Badge>}{" "}
+                        {m.valid_until && <span className="meta">Access ends {day(m.valid_until)}</span>}
+                      </div>
                       {m.source === "sso" && (
                         <div>
                           <Badge>From SSO</Badge>{" "}
@@ -221,7 +236,10 @@ function Members({ tenantId, selfId }: { tenantId: string; selfId: string }) {
                         ))}
                       </SelectField>
                     </td>
-                    <td>{day(m.joined_at)}</td>
+                    <td>
+                      {day(m.joined_at)}
+                      <MemberAccess tenantId={tenantId} member={m} who={who} others={data.members.filter((o) => o.user_id !== m.user_id)} onChanged={() => refresh(m.user_id === selfId)} />
+                    </td>
                     <td>
                       {confirming === m.user_id ? (
                         <span className="brand-row">
@@ -293,5 +311,67 @@ function Members({ tenantId, selfId }: { tenantId: string; selfId: string }) {
         )}
       </Card>
     </>
+  );
+}
+
+type Member = TenantMembers["members"][number];
+
+/** Owner, end date and offboarding for one member (AM-2.4, AM-5.4). */
+function MemberAccess({ tenantId, member, who, others, onChanged }: { tenantId: string; member: Member; who: string; others: Member[]; onChanged: () => void }) {
+  const api = useApi();
+  const [end, setEnd] = useState("");
+  const [successor, setSuccessor] = useState("");
+  const [offboarding, setOffboarding] = useState(false);
+  const owner = useMutation({ mutationFn: (v: boolean) => api.setMemberOwner(tenantId, member.user_id, v), onSuccess: onChanged });
+  const expiry = useMutation({
+    mutationFn: (v: string | null) => api.setMemberExpiry(tenantId, member.user_id, v ? new Date(`${v}T23:59:59Z`).toISOString() : null),
+    onSuccess: () => {
+      setEnd("");
+      onChanged();
+    },
+  });
+  const off = useMutation({
+    mutationFn: () => api.offboardMember(tenantId, member.user_id, successor || null),
+    onSuccess: () => {
+      setOffboarding(false);
+      onChanged();
+    },
+  });
+  const err = [owner.error, expiry.error, off.error].find(Boolean);
+  return (
+    <div className="stack">
+      {member.role === "tenant_admin" && (
+        <Button type="button" onClick={() => owner.mutate(!member.is_owner)} disabled={owner.isPending}>
+          {member.is_owner ? `Remove owner from ${who}` : `Make ${who} an owner`}
+        </Button>
+      )}
+      <form
+        className="form"
+        aria-label={`End date for ${who}`}
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (end) expiry.mutate(end);
+        }}
+      >
+        <TextField label={`Access ends for ${who}`} type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
+        <Button type="submit" disabled={!end || expiry.isPending}>Set end date</Button>
+        {member.valid_until && <Button type="button" onClick={() => expiry.mutate(null)}>Clear end date</Button>}
+      </form>
+      {offboarding ? (
+        <span>
+          <SelectField label={`Who takes over ${who}'s projects`} value={successor} onChange={(e) => setSuccessor(e.target.value)}>
+            <option value="">Nobody (they own none)</option>
+            {others.map((o) => (
+              <option key={o.user_id} value={o.user_id}>{o.email ?? o.user_id}</option>
+            ))}
+          </SelectField>
+          <Button type="button" variant="primary" onClick={() => off.mutate()} disabled={off.isPending}>Confirm: offboard {who}</Button>{" "}
+          <Button type="button" onClick={() => setOffboarding(false)}>Cancel</Button>
+        </span>
+      ) : (
+        <Button type="button" onClick={() => setOffboarding(true)}>Offboard {who}</Button>
+      )}
+      {err && <Alert>{message(err, "Could not change that member. Try again.")}</Alert>}
+    </div>
   );
 }

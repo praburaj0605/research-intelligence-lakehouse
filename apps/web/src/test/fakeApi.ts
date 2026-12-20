@@ -1,7 +1,7 @@
 import type { ApiClient } from "../api/client";
 import { ReportShare } from "../api/schemas";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, PlatformTenant, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, SupportRequest, MySupportRequest, AccessReview, TenantDomain, Usage, EffectivePolicy, PlatformPolicy, PlatformTenant, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -15,6 +15,16 @@ export interface FakeExtras {
   teams: Team[];
   teamMembers: Record<string, TeamMemberRow[]>;
   platformRole: string | null;
+  supportOn: boolean;
+  dnsPublished: Set<string>;
+  supportRequests: SupportRequest[];
+  mySupport: MySupportRequest[];
+  review: AccessReview | null;
+  domains: TenantDomain[];
+  usage: Usage;
+  fairShare: number | null;
+  orgMfa: boolean;
+  platformRules: PlatformPolicy;
   platformOrgs: PlatformTenant[];
   projects: Project[];
   files: DatasetFile[];
@@ -152,6 +162,16 @@ export function fakeApi(
     teams: [] as Team[],
     teamMembers: {} as Record<string, TeamMemberRow[]>,
     platformRole: null as string | null,
+    supportOn: false,
+    dnsPublished: new Set<string>(),
+    supportRequests: [] as SupportRequest[],
+    mySupport: [] as MySupportRequest[],
+    review: null as AccessReview | null,
+    domains: [] as TenantDomain[],
+    usage: { queries: 0, limit: null, percent: null, alert: false, per_user_limit: null, users: [], projects: [] } as Usage,
+    fairShare: null as number | null,
+    orgMfa: false,
+    platformRules: {} as PlatformPolicy,
     platformOrgs: [] as PlatformTenant[],
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
     settingsForbidden: false,
@@ -629,6 +649,112 @@ export function fakeApi(
       if (team) team.member_count = extras.teamMembers[id].length;
     },
     getTeamSource: async (_t: string) => ({ team_source: "both" as const }),
+    inviteGuest: async (t: string, email: string, role: TenantRole, validUntil: string) => {
+      const m = membersOf(t);
+      if (!validUntil) throw new ApiError(422, "invalid", "a guest needs an end date");
+      m.invitations = [...m.invitations, { email: email.trim().toLowerCase(), role, invited_at: "2026-11-28T00:00:00Z", expires_at: validUntil }];
+      orgMembers.set(t, m);
+    },
+    setMemberOwner: async (t: string, u: string, owner: boolean) => {
+      const target = membersOf(t).members.find((x) => x.user_id === u);
+      if (!target) throw new ApiError(404, "not_found", "Not found.");
+      if (target.role !== "tenant_admin") throw new ApiError(409, "conflict", "Only an admin can be an owner.");
+      target.is_owner = owner;
+    },
+    setMemberExpiry: async (t: string, u: string, validUntil: string | null) => {
+      const target = membersOf(t).members.find((x) => x.user_id === u);
+      if (!target) throw new ApiError(404, "not_found", "Not found.");
+      target.valid_until = validUntil;
+    },
+    offboardMember: async (t: string, u: string, _to: string | null) => {
+      const m = membersOf(t);
+      if (!m.members.some((x) => x.user_id === u)) throw new ApiError(404, "not_found", "Not found.");
+      m.members = m.members.filter((x) => x.user_id !== u);
+    },
+    getSupportSwitch: async (_t: string) => ({ enabled: extras.supportOn }),
+    setSupportSwitch: async (_t: string, enabled: boolean) => {
+      extras.supportOn = enabled;
+      if (!enabled) extras.supportRequests = extras.supportRequests.map((r) => (r.status === "pending" || r.status === "approved" ? { ...r, status: "revoked" as const } : r));
+    },
+    listSupportRequests: async (_t: string) => structuredClone(extras.supportRequests),
+    decideSupportRequest: async (_t: string, id: string, decision: "approve" | "deny" | "revoke") => {
+      const r = extras.supportRequests.find((x) => x.id === id);
+      if (!r) throw new ApiError(404, "not_found", "Not found.");
+      const next = { approve: "approved", deny: "denied", revoke: "revoked" } as const;
+      const from = decision === "revoke" ? "approved" : "pending";
+      if (r.status !== from) throw new ApiError(409, "conflict", `the request is ${r.status}`);
+      r.status = next[decision];
+    },
+    latestAccessReview: async (_t: string) => structuredClone(extras.review),
+    startAccessReview: async (t: string) => {
+      if (extras.review && !extras.review.closed_at) throw new ApiError(409, "conflict", "a review is already open; finish it first");
+      const items = membersOf(t).members.filter((x) => x.is_owner || x.is_guest || ["tenant_admin", "workspace_owner", "data_steward"].includes(x.role)).map((x) => ({ user_id: x.user_id, email: x.email, role: x.role, is_owner: !!x.is_owner, is_guest: !!x.is_guest, decision: null, decided_at: null }));
+      extras.review = { id: crypto.randomUUID(), created_at: "2026-12-20T00:00:00Z", closed_at: items.length ? null : "2026-12-20T00:00:00Z", items };
+      return structuredClone(extras.review);
+    },
+    decideReviewItem: async (t: string, _id: string, u: string, decision: "keep" | "remove") => {
+      if (u === me.user_id) throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      const r = extras.review;
+      const item = r?.items.find((x) => x.user_id === u);
+      if (!r || !item) throw new ApiError(404, "not_found", "Not found.");
+      if (item.decision) throw new ApiError(409, "conflict", "already decided");
+      if (decision === "remove") membersOf(t).members = membersOf(t).members.filter((x) => x.user_id !== u);
+      item.decision = decision;
+      if (r.items.every((x) => x.decision)) r.closed_at = "2026-12-20T00:00:00Z";
+      return structuredClone(r);
+    },
+    listDomains: async (_t: string) => structuredClone(extras.domains),
+    addDomain: async (_t: string, domain: string) => {
+      const d = domain.trim().replace(/^@/, "").toLowerCase();
+      if (!d.includes(".")) throw new ApiError(422, "invalid", "enter a domain like example.edu");
+      const row = { domain: d, txt_name: `_rdl-verify.${d}`, txt_value: "rdl-verify=abc123", verified_at: null as string | null };
+      extras.domains.push(row);
+      return structuredClone(row);
+    },
+    verifyDomain: async (_t: string, domain: string) => {
+      const d = extras.domains.find((x) => x.domain === domain);
+      if (!d) throw new ApiError(404, "not_found", "Not found.");
+      if (!extras.dnsPublished.has(domain)) throw new ApiError(422, "invalid", `no TXT record ${d.txt_name} with the value ${d.txt_value} was found yet`);
+      d.verified_at = "2026-12-20T00:00:00Z";
+      return structuredClone(d);
+    },
+    removeDomain: async (_t: string, domain: string) => {
+      extras.domains = extras.domains.filter((x) => x.domain !== domain);
+    },
+    getUsage: async (_t: string) => structuredClone(extras.usage),
+    getFairShare: async (_t: string) => ({ queries_per_day: extras.fairShare }),
+    setFairShare: async (_t: string, limit: number | null) => {
+      if (limit !== null && limit < 1) throw new ApiError(422, "invalid", "the limit must be at least 1");
+      extras.fairShare = limit;
+    },
+    getPolicy: async (_t: string): Promise<EffectivePolicy> => {
+      const p = extras.platformRules;
+      return {
+        export_allowed: { effective: p.export !== false && extras.quotas.allow_export, locked_by_platform: p.export === false },
+        ai_allowed: { effective: p.ai !== false, locked_by_platform: p.ai === false },
+        mfa_required: { effective: p.mfa === true || extras.orgMfa, locked_by_platform: p.mfa === true },
+        retention_days: extras.quotas.archive_retention_days,
+        retention_max_days: p.retention_max_days ?? null,
+      };
+    },
+    setOrgMfa: async (t: string, required: boolean) => {
+      extras.orgMfa = required;
+      return client.getPolicy(t);
+    },
+    platformPolicy: async () => structuredClone(extras.platformRules),
+    setPlatformPolicy: async (key: "export" | "ai" | "mfa" | "retention", value: boolean | null, days: number | null) => {
+      if (extras.platformRole !== "platform_owner" && extras.platformRole !== "platform_operator") throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      const p = extras.platformRules as Record<string, unknown>;
+      if (key === "retention") p.retention_max_days = days;
+      else p[key] = value;
+    },
+    platformSupportRequests: async () => structuredClone(extras.mySupport),
+    platformRequestSupport: async (tenantId: string, reason: string, minutes: number) => {
+      if (reason.trim().length < 10) throw new ApiError(422, "invalid", "invalid reason or duration");
+      const org = extras.platformOrgs.find((x) => x.id === tenantId);
+      if (!org || !extras.supportOn) throw new ApiError(404, "not_found", "Not found.");
+      extras.mySupport.push({ id: crypto.randomUUID(), tenant_id: tenantId, tenant_name: org.name, status: "pending", reason, minutes, created_at: "2026-12-20T00:00:00Z", expires_at: null });
+    },
     platformMe: async () => ({ role: extras.platformRole }),
     platformTenants: async () => structuredClone(extras.platformOrgs),
     platformCreateTenant: async (name: string, plan: string, _owner: string) => {

@@ -1,0 +1,162 @@
+import { QueryClient } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../App";
+import { fakeApi } from "../../test/fakeApi";
+
+afterEach(() => {
+  window.history.replaceState(null, "", "/");
+  sessionStorage.clear();
+});
+
+function open(api: ReturnType<typeof fakeApi>, path: string) {
+  window.history.replaceState(null, "", path);
+  render(<App api={api} queryClient={new QueryClient({ defaultOptions: { queries: { retry: false } } })} />);
+}
+
+async function inOrg(api: ReturnType<typeof fakeApi>) {
+  open(api, "/organisations/new");
+  await userEvent.type(await screen.findByLabelText("Organisation name"), "Lab");
+  await userEvent.click(screen.getByRole("button", { name: "Create organisation" }));
+  await screen.findByRole("heading", { level: 1, name: "Members of Lab" });
+}
+
+describe("Access page", () => {
+  it("shows usage with an 80 percent flag and lets an admin set a fair share", async () => {
+    const api = fakeApi();
+    api.usage = { queries: 8, limit: 10, percent: 80, alert: true, per_user_limit: null, users: [{ id: "u1", name: "alice@uni.example", queries: 8, limit: null, percent: null, alert: false }], projects: [{ id: "p1", name: "Study", queries: 4, limit: 5, percent: 80, alert: true }] };
+    await inOrg(api);
+    await userEvent.click(screen.getByRole("link", { name: "Access" }));
+    const usage = await screen.findByRole("region", { name: "Usage today" });
+    expect(usage).toHaveTextContent("8 queries today (UTC) of 10 (80%)");
+    expect(within(usage).getByText("Over 80% of the limit")).toBeInTheDocument();
+    expect(within(usage).getByText("Near its budget")).toBeInTheDocument();
+    await userEvent.type(within(usage).getByLabelText("Queries per person per day"), "3");
+    await userEvent.click(within(usage).getByRole("button", { name: "Set limit" }));
+    expect(await within(usage).findByText("Now 3.", { exact: false })).toBeInTheDocument();
+    expect(api.fairShare).toBe(3);
+  });
+
+  it("walks an access review: keep, remove, and no deciding on yourself", async () => {
+    const api = fakeApi();
+    await inOrg(api);
+    const orgId = [...api.orgMembers.keys()].at(-1)!;
+    api.orgMembers.get(orgId)!.members.push({ user_id: "99999999-9999-4999-8999-999999999999", email: "gus@x.org", display_name: null, role: "collaborator", source: "invitation", joined_at: "2026-12-01T00:00:00Z", is_guest: true, valid_until: "2027-01-01T00:00:00Z" });
+    await userEvent.click(screen.getByRole("link", { name: "Access" }));
+    const review = await screen.findByRole("region", { name: "Access review" });
+    await userEvent.click(within(review).getByRole("button", { name: "Start a review" }));
+    expect(await within(review).findByText("Another owner decides this one.")).toBeInTheDocument();
+    await userEvent.click(await within(review).findByRole("button", { name: "Remove gus@x.org" }));
+    expect(await within(review).findByText("Removed")).toBeInTheDocument();
+    expect(api.orgMembers.get(orgId)!.members.some((m) => m.email === "gus@x.org")).toBe(false);
+  });
+
+  it("turns support access on and lets an owner approve then revoke a request", async () => {
+    const api = fakeApi();
+    await inOrg(api);
+    api.supportRequests.push({ id: "r1", requested_by: "s1", requester_email: "sam@platform.example", reason: "Investigating a failed job", minutes: 30, status: "pending", created_at: "2026-12-20T00:00:00Z", expires_at: null });
+    await userEvent.click(screen.getByRole("link", { name: "Access" }));
+    const card = await screen.findByRole("region", { name: "Support access" });
+    const sw = await within(card).findByLabelText("Allow support requests");
+    expect(sw).not.toBeChecked();
+    await userEvent.click(sw);
+    await vi.waitFor(() => expect(api.supportOn).toBe(true));
+    await userEvent.click(await within(card).findByRole("button", { name: "Approve request from sam@platform.example" }));
+    expect(await within(card).findByRole("button", { name: "Revoke access for sam@platform.example" })).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Revoke access for sam@platform.example" }));
+    expect(await within(card).findByText("revoked")).toBeInTheDocument();
+    // Switching it off revokes whatever is open.
+    api.supportRequests.push({ id: "r2", requested_by: "s2", requester_email: "ann@platform.example", reason: "Another look at the logs", minutes: 30, status: "pending", created_at: "2026-12-20T00:00:00Z", expires_at: null });
+    await userEvent.click(screen.getByLabelText("Allow support requests"));
+    await vi.waitFor(() => expect(api.supportRequests.find((r) => r.id === "r2")!.status).toBe("revoked"));
+  });
+
+  it("claims a domain, refuses an unproved one, then verifies it", async () => {
+    const api = fakeApi();
+    await inOrg(api);
+    await userEvent.click(screen.getByRole("link", { name: "Access" }));
+    const card = await screen.findByRole("region", { name: "Verified domains" });
+    await userEvent.type(within(card).getByLabelText("Domain"), "uni.edu");
+    await userEvent.click(within(card).getByRole("button", { name: "Claim domain" }));
+    expect(await within(card).findByText("_rdl-verify.uni.edu")).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Verify uni.edu" }));
+    expect(await within(card).findByText("no TXT record", { exact: false })).toBeInTheDocument();
+    expect(within(card).getByText("Not verified")).toBeInTheDocument();
+    api.dnsPublished.add("uni.edu");
+    await userEvent.click(within(card).getByRole("button", { name: "Verify uni.edu" }));
+    expect(await within(card).findByText("Verified")).toBeInTheDocument();
+  });
+
+  it("shows which rules the platform has locked", async () => {
+    const api = fakeApi();
+    api.platformRules = { mfa: true, export: false };
+    await inOrg(api);
+    await userEvent.click(screen.getByRole("link", { name: "Access" }));
+    const card = await screen.findByRole("region", { name: "Rules that apply" });
+    expect(await within(card).findByText("Downloads: off", { exact: false })).toBeInTheDocument();
+    expect(within(card).getAllByText("Set by the platform")).toHaveLength(2);
+    expect(within(card).getByLabelText("Require multi-factor sign-in for this organisation")).toBeDisabled();
+  });
+});
+
+describe("Platform rules and support requests", () => {
+  it("lets an operator set rules and ask for support access", async () => {
+    const api = fakeApi();
+    api.platformRole = "platform_operator";
+    api.platformOrgs.push({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Brainlab", plan: "standard", status: "active", status_reason: null, created_at: "2026-12-01T00:00:00Z", status_changed_at: "2026-12-01T00:00:00Z", deletion_scheduled_at: null, deletion_requested_at: null, members: 1, workspaces: 0 });
+    open(api, "/platform");
+    const rules = await screen.findByRole("region", { name: "Platform rules" });
+    await userEvent.click(within(rules).getByLabelText("Turn downloads off everywhere"));
+    await within(rules).findByLabelText("Turn downloads off everywhere");
+    expect(api.platformRules.export).toBe(false);
+    await userEvent.type(within(rules).getByLabelText("Longest archive retention (days)"), "90");
+    await userEvent.click(within(rules).getByRole("button", { name: "Set cap" }));
+    expect(await within(rules).findByText("Now 90 days.")).toBeInTheDocument();
+
+    const support = await screen.findByRole("region", { name: "Support access" });
+    await userEvent.selectOptions(await within(support).findByLabelText("Organisation"), "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    await userEvent.type(within(support).getByLabelText("Reason"), "short");
+    await userEvent.click(within(support).getByRole("button", { name: "Request access" }));
+    expect(await within(support).findByText("invalid reason or duration")).toBeInTheDocument();
+    api.supportOn = true;
+    await userEvent.clear(within(support).getByLabelText("Reason"));
+    await userEvent.type(within(support).getByLabelText("Reason"), "Investigating a failed job");
+    await userEvent.click(within(support).getByRole("button", { name: "Request access" }));
+    expect(await within(support).findByText("pending")).toBeInTheDocument();
+  });
+
+  it("gives an auditor the rules but no way to change them", async () => {
+    const api = fakeApi();
+    api.platformRole = "platform_auditor";
+    open(api, "/platform");
+    const rules = await screen.findByRole("region", { name: "Platform rules" });
+    expect(within(rules).getByLabelText("Turn downloads off everywhere")).toBeDisabled();
+    expect(screen.queryByRole("region", { name: "Support access" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Member access controls", () => {
+  it("invites a guest only with an end date, and sets an owner and end date", async () => {
+    const api = fakeApi();
+    await inOrg(api);
+    await userEvent.type(screen.getByLabelText("Email address"), "gus@x.org");
+    await userEvent.click(screen.getByLabelText("Guest (an outside collaborator whose access ends)", { exact: false }));
+    await userEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    expect(screen.queryByText("Invitation recorded", { exact: false })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Guest access ends on"), "2027-01-15");
+    await userEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    expect(await screen.findByText("Invitation recorded", { exact: false })).toBeInTheDocument();
+    const orgId = [...api.orgMembers.keys()].at(-1)!;
+    expect(api.orgMembers.get(orgId)!.invitations.some((i) => i.email === "gus@x.org")).toBe(true);
+
+    await userEvent.click(screen.getByRole("button", { name: /^Make .* an owner$/ }));
+    expect(await screen.findByText("Owner")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^Access ends for /), "2027-02-01");
+    await userEvent.click(screen.getByRole("button", { name: "Set end date" }));
+    await vi.waitFor(() => expect(api.orgMembers.get(orgId)!.members.find((m) => m.role === "tenant_admin")!.valid_until).toBeTruthy());
+    expect(await screen.findByText(/Access ends .*2027/)).toBeInTheDocument();
+    const orgMember = api.orgMembers.get(orgId)!.members.find((m) => m.role === "tenant_admin")!;
+    expect(orgMember.valid_until).toContain("2027-02-01");
+  });
+});

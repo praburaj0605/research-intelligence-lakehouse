@@ -11,9 +11,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list"];
+        get: operations["domains_list"];
         put?: never;
-        post: operations["add"];
+        post: operations["domains_add"];
         delete?: never;
         options?: never;
         head?: never;
@@ -29,7 +29,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["verify"];
+        post: operations["domains_verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -46,7 +46,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["remove"];
+        delete: operations["domains_remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -59,7 +59,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_policy"];
+        get: operations["policy_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -76,7 +76,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["set_mfa"];
+        put: operations["policy_set_mfa"];
         post?: never;
         delete?: never;
         options?: never;
@@ -123,8 +123,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_share"];
-        put: operations["set_share"];
+        get: operations["fair_share_get"];
+        put: operations["fair_share_set"];
         post?: never;
         delete?: never;
         options?: never;
@@ -140,7 +140,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["set_budget"];
+        put: operations["project_budget_set"];
         post?: never;
         delete?: never;
         options?: never;
@@ -155,7 +155,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["usage"];
+        get: operations["usage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -171,9 +171,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["latest"];
+        get: operations["access_review_latest"];
         put?: never;
-        post: operations["start"];
+        post: operations["access_review_start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -189,7 +189,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["decide"];
+        post: operations["access_review_decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -203,8 +203,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_switch"];
-        put: operations["set_switch"];
+        get: operations["support_get_switch"];
+        put: operations["support_set_switch"];
         post?: never;
         delete?: never;
         options?: never;
@@ -219,7 +219,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_requests"];
+        get: operations["support_list_requests"];
         put?: never;
         post?: never;
         delete?: never;
@@ -237,7 +237,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["approve"];
+        post: operations["support_approve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -253,7 +253,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["deny"];
+        post: operations["support_deny"];
         delete?: never;
         options?: never;
         head?: never;
@@ -269,7 +269,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["revoke"];
+        post: operations["support_revoke"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3939,7 +3939,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list: {
+    domains_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -3969,7 +3969,7 @@ export interface operations {
             };
         };
     };
-    add: {
+    domains_add: {
         parameters: {
             query?: never;
             header?: never;
@@ -4012,7 +4012,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    domains_verify: {
         parameters: {
             query?: never;
             header?: never;
@@ -4071,7 +4071,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    domains_remove: {
         parameters: {
             query?: never;
             header?: never;
@@ -4110,7 +4110,7 @@ export interface operations {
             };
         };
     };
-    get_policy: {
+    policy_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4141,7 +4141,7 @@ export interface operations {
             };
         };
     };
-    set_mfa: {
+    policy_set_mfa: {
         parameters: {
             query?: never;
             header?: never;
@@ -4244,7 +4244,7 @@ export interface operations {
             };
         };
     };
-    get_share: {
+    fair_share_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4274,7 +4274,7 @@ export interface operations {
             };
         };
     };
-    set_share: {
+    fair_share_set: {
         parameters: {
             query?: never;
             header?: never;
@@ -4318,7 +4318,7 @@ export interface operations {
             };
         };
     };
-    set_budget: {
+    project_budget_set: {
         parameters: {
             query?: never;
             header?: never;
@@ -4371,7 +4371,7 @@ export interface operations {
             };
         };
     };
-    usage: {
+    usage_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4402,7 +4402,7 @@ export interface operations {
             };
         };
     };
-    latest: {
+    access_review_latest: {
         parameters: {
             query?: never;
             header?: never;
@@ -4433,7 +4433,7 @@ export interface operations {
             };
         };
     };
-    start: {
+    access_review_start: {
         parameters: {
             query?: never;
             header?: never;
@@ -4473,7 +4473,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    access_review_decide: {
         parameters: {
             query?: never;
             header?: never;
@@ -4537,7 +4537,7 @@ export interface operations {
             };
         };
     };
-    get_switch: {
+    support_get_switch: {
         parameters: {
             query?: never;
             header?: never;
@@ -4567,7 +4567,7 @@ export interface operations {
             };
         };
     };
-    set_switch: {
+    support_set_switch: {
         parameters: {
             query?: never;
             header?: never;
@@ -4602,7 +4602,7 @@ export interface operations {
             };
         };
     };
-    list_requests: {
+    support_list_requests: {
         parameters: {
             query?: never;
             header?: never;
@@ -4632,7 +4632,7 @@ export interface operations {
             };
         };
     };
-    approve: {
+    support_approve: {
         parameters: {
             query?: never;
             header?: never;
@@ -4679,7 +4679,7 @@ export interface operations {
             };
         };
     };
-    deny: {
+    support_deny: {
         parameters: {
             query?: never;
             header?: never;
@@ -4726,7 +4726,7 @@ export interface operations {
             };
         };
     };
-    revoke: {
+    support_revoke: {
         parameters: {
             query?: never;
             header?: never;

@@ -22,6 +22,7 @@ const NewOrganisationPage = lazy(() =>
   import("../features/members/NewOrganisationPage").then((m) => ({ default: m.NewOrganisationPage })),
 );
 const TeamsPage = lazy(() => import("../features/teams/TeamsPage").then((m) => ({ default: m.TeamsPage })));
+const AccessPage = lazy(() => import("../features/access/AccessPage").then((m) => ({ default: m.AccessPage })));
 const PlatformPage = lazy(() => import("../features/platform/PlatformPage").then((m) => ({ default: m.PlatformPage })));
 const AuditPage = lazy(() => import("../features/audit/AuditPage").then((m) => ({ default: m.AuditPage })));
 
@@ -70,6 +71,7 @@ export function AppRouter({ onSignOut }: { onSignOut?: () => void }) {
             { path: "members", element: <Page><MembersPage /></Page> },
             { path: "organisations/new", element: <Page><NewOrganisationPage /></Page> },
             { path: "teams", element: <Page><TeamsPage /></Page> },
+            { path: "access", element: <Page><AccessPage /></Page> },
             { path: "platform", element: <Page><PlatformPage /></Page> },
             { path: "audit", element: <Page><AuditPage /></Page> },
             { path: "*", element: <NotFound /> },

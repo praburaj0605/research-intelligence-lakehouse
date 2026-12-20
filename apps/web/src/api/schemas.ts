@@ -728,8 +728,11 @@ export const TenantMembers = z.object({
       email: z.string().nullable(),
       display_name: z.string().nullable(),
       role: TenantRole,
-      source: z.enum(["manual", "invitation", "sso"]),
+      source: z.enum(["manual", "invitation", "sso", "support"]),
       joined_at: z.string(),
+      is_owner: z.boolean().optional(),
+      valid_until: z.string().nullish(),
+      is_guest: z.boolean().optional(),
     }),
   ),
   invitations: z.array(
@@ -1033,3 +1036,87 @@ export const PlatformTenant = z.object({
   workspaces: z.number(),
 });
 export type PlatformTenant = z.infer<typeof PlatformTenant>;
+
+export const SupportSwitch = z.object({ enabled: z.boolean() });
+export type SupportSwitch = z.infer<typeof SupportSwitch>;
+export const SupportRequest = z.object({
+  id: z.string(),
+  requested_by: z.string(),
+  requester_email: z.string().nullish(),
+  reason: z.string(),
+  minutes: z.number(),
+  status: z.enum(["pending", "approved", "denied", "revoked", "expired"]),
+  created_at: z.string(),
+  expires_at: z.string().nullish(),
+});
+export type SupportRequest = z.infer<typeof SupportRequest>;
+export const MySupportRequest = z.object({
+  id: z.string(),
+  tenant_id: z.string(),
+  tenant_name: z.string(),
+  status: z.enum(["pending", "approved", "denied", "revoked", "expired"]),
+  reason: z.string(),
+  minutes: z.number(),
+  created_at: z.string(),
+  expires_at: z.string().nullish(),
+});
+export type MySupportRequest = z.infer<typeof MySupportRequest>;
+export const ReviewItem = z.object({
+  user_id: z.string(),
+  email: z.string().nullish(),
+  role: z.string(),
+  is_owner: z.boolean(),
+  is_guest: z.boolean(),
+  decision: z.enum(["keep", "remove"]).nullish(),
+  decided_at: z.string().nullish(),
+});
+export const AccessReview = z.object({
+  id: z.string(),
+  created_at: z.string(),
+  closed_at: z.string().nullish(),
+  items: z.array(ReviewItem),
+});
+export type AccessReview = z.infer<typeof AccessReview>;
+export const TenantDomain = z.object({
+  domain: z.string(),
+  txt_name: z.string(),
+  txt_value: z.string(),
+  verified_at: z.string().nullish(),
+});
+export type TenantDomain = z.infer<typeof TenantDomain>;
+export const UsageLine = z.object({
+  id: z.string(),
+  name: z.string(),
+  queries: z.number(),
+  limit: z.number().nullish(),
+  percent: z.number().nullish(),
+  alert: z.boolean(),
+});
+export const Usage = z.object({
+  queries: z.number(),
+  limit: z.number().nullish(),
+  percent: z.number().nullish(),
+  alert: z.boolean(),
+  per_user_limit: z.number().nullish(),
+  users: z.array(UsageLine),
+  projects: z.array(UsageLine),
+});
+export type Usage = z.infer<typeof Usage>;
+export const DailyLimit = z.object({ queries_per_day: z.number().nullable() });
+export type DailyLimit = z.infer<typeof DailyLimit>;
+const PolicyBool = z.object({ effective: z.boolean(), locked_by_platform: z.boolean() });
+export const EffectivePolicy = z.object({
+  export_allowed: PolicyBool,
+  ai_allowed: PolicyBool,
+  mfa_required: PolicyBool,
+  retention_days: z.number().nullish(),
+  retention_max_days: z.number().nullish(),
+});
+export type EffectivePolicy = z.infer<typeof EffectivePolicy>;
+export const PlatformPolicy = z.object({
+  export: z.boolean().nullish(),
+  ai: z.boolean().nullish(),
+  mfa: z.boolean().nullish(),
+  retention_max_days: z.number().nullish(),
+});
+export type PlatformPolicy = z.infer<typeof PlatformPolicy>;

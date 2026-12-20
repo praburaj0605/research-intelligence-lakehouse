@@ -47,7 +47,7 @@ describe("Teams and the platform console", () => {
     await userEvent.type(await screen.findByLabelText("Organisation name"), "Brainlab");
     await userEvent.type(screen.getByLabelText("First admin's email"), "boss@example.org");
     await userEvent.click(screen.getByRole("button", { name: "Provision" }));
-    expect(await screen.findByText("Brainlab")).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Brainlab" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Suspend Brainlab" }));
     expect(await screen.findByText("a reason is required")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Reason for Brainlab"), "unpaid invoice");

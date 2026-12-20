@@ -22,7 +22,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/platform/policy/{key}", put(platform_set))
 }
 
-#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/policy", tag = "policy",
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/policy", operation_id = "policy_get", tag = "policy",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, description = "What applies to this organisation and which settings a platform rule has locked", body = EffectivePolicy),
               (status = 403, body = crate::error::ErrorBody)))]
@@ -40,7 +40,7 @@ pub struct Required {
     required: bool,
 }
 
-#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/policy/mfa", tag = "policy",
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/policy/mfa", operation_id = "policy_set_mfa", tag = "policy",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = Required,
     responses((status = 200, description = "Set (audited `tenant.mfa_required`; owners only). A platform rule still applies if it is stricter", body = EffectivePolicy),
               (status = 403, body = crate::error::ErrorBody)))]

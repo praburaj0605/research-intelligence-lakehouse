@@ -27,7 +27,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/domains", tag = "domains",
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/domains", operation_id = "domains_list", tag = "domains",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, body = Vec<TenantDomain>), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn list(
@@ -45,7 +45,7 @@ pub struct NewDomain {
     domain: String,
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/domains", tag = "domains",
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/domains", operation_id = "domains_add", tag = "domains",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = NewDomain,
     responses((status = 201, description = "Claimed (audited `domain.add`). Publish the TXT record, then verify", body = TenantDomain),
               (status = 403, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
@@ -62,7 +62,7 @@ pub async fn add(
     ))
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/domains/{domain}/verify", tag = "domains",
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/domains/{domain}/verify", operation_id = "domains_verify", tag = "domains",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("domain" = String, Path, description = "The domain")),
     responses((status = 200, description = "Verified (audited `domain.verify`)", body = TenantDomain),
               (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
@@ -98,7 +98,7 @@ pub async fn verify(
         .ok_or(ApiError::NotFound)
 }
 
-#[utoipa::path(delete, path = "/v1/tenants/{tenant_id}/domains/{domain}", tag = "domains",
+#[utoipa::path(delete, path = "/v1/tenants/{tenant_id}/domains/{domain}", operation_id = "domains_remove", tag = "domains",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("domain" = String, Path, description = "The domain")),
     responses((status = 204, description = "Removed (audited `domain.remove`); sign-in stops using it at once"),
               (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]

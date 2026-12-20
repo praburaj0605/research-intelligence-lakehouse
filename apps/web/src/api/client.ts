@@ -34,6 +34,15 @@ import {
   CreatedTenant,
   TenantMembers,
   Team,
+  SupportSwitch,
+  SupportRequest,
+  MySupportRequest,
+  AccessReview,
+  TenantDomain,
+  Usage,
+  DailyLimit,
+  EffectivePolicy,
+  PlatformPolicy,
   TeamMemberRow,
   TeamSource,
   PlatformMe,
@@ -113,6 +122,30 @@ export interface ApiClient {
   addTeamMember(tenantId: string, teamId: string, userId: string): Promise<void>;
   removeTeamMember(tenantId: string, teamId: string, userId: string): Promise<void>;
   getTeamSource(tenantId: string): Promise<TeamSource>;
+  inviteGuest(tenantId: string, email: string, role: TenantRole, validUntil: string): Promise<void>;
+  setMemberOwner(tenantId: string, userId: string, owner: boolean): Promise<void>;
+  setMemberExpiry(tenantId: string, userId: string, validUntil: string | null): Promise<void>;
+  offboardMember(tenantId: string, userId: string, transferTo: string | null): Promise<void>;
+  getSupportSwitch(tenantId: string): Promise<SupportSwitch>;
+  setSupportSwitch(tenantId: string, enabled: boolean): Promise<void>;
+  listSupportRequests(tenantId: string): Promise<SupportRequest[]>;
+  decideSupportRequest(tenantId: string, id: string, decision: "approve" | "deny" | "revoke"): Promise<void>;
+  latestAccessReview(tenantId: string): Promise<AccessReview | null>;
+  startAccessReview(tenantId: string): Promise<AccessReview>;
+  decideReviewItem(tenantId: string, reviewId: string, userId: string, decision: "keep" | "remove"): Promise<AccessReview>;
+  listDomains(tenantId: string): Promise<TenantDomain[]>;
+  addDomain(tenantId: string, domain: string): Promise<TenantDomain>;
+  verifyDomain(tenantId: string, domain: string): Promise<TenantDomain>;
+  removeDomain(tenantId: string, domain: string): Promise<void>;
+  getUsage(tenantId: string): Promise<Usage>;
+  getFairShare(tenantId: string): Promise<DailyLimit>;
+  setFairShare(tenantId: string, limit: number | null): Promise<void>;
+  getPolicy(tenantId: string): Promise<EffectivePolicy>;
+  setOrgMfa(tenantId: string, required: boolean): Promise<EffectivePolicy>;
+  platformPolicy(): Promise<PlatformPolicy>;
+  setPlatformPolicy(key: "export" | "ai" | "mfa" | "retention", value: boolean | null, days: number | null): Promise<void>;
+  platformSupportRequests(): Promise<MySupportRequest[]>;
+  platformRequestSupport(tenantId: string, reason: string, minutes: number): Promise<void>;
   platformMe(): Promise<PlatformMe>;
   platformTenants(): Promise<PlatformTenant[]>;
   platformCreateTenant(name: string, plan: string, ownerEmail: string): Promise<void>;
@@ -384,6 +417,50 @@ export function createApiClient(
       await request(z.unknown(), `/v1/tenants/${t}/teams/${id}/members/${u}`, { method: "DELETE" });
     },
     getTeamSource: (t) => request(TeamSource, `/v1/tenants/${t}/team-source`),
+    inviteGuest: async (t, email, role, validUntil) => {
+      await request(z.unknown(), `/v1/tenants/${t}/members`, { method: "POST", body: JSON.stringify({ email, role, guest: true, valid_until: validUntil }) });
+    },
+    setMemberOwner: async (t, u, owner) => {
+      await request(z.unknown(), `/v1/tenants/${t}/members/${u}/owner`, { method: "PUT", body: JSON.stringify({ owner }) });
+    },
+    setMemberExpiry: async (t, u, validUntil) => {
+      await request(z.unknown(), `/v1/tenants/${t}/members/${u}/expiry`, { method: "PUT", body: JSON.stringify({ valid_until: validUntil }) });
+    },
+    offboardMember: async (t, u, transferTo) => {
+      await request(z.unknown(), `/v1/tenants/${t}/members/${u}/offboard`, { method: "POST", body: JSON.stringify({ transfer_to: transferTo }) });
+    },
+    getSupportSwitch: (t) => request(SupportSwitch, `/v1/tenants/${t}/support-access`),
+    setSupportSwitch: async (t, enabled) => {
+      await request(z.unknown(), `/v1/tenants/${t}/support-access`, { method: "PUT", body: JSON.stringify({ enabled }) });
+    },
+    listSupportRequests: (t) => request(z.array(SupportRequest), `/v1/tenants/${t}/support-requests`),
+    decideSupportRequest: async (t, id, decision) => {
+      await request(z.unknown(), `/v1/tenants/${t}/support-requests/${id}/${decision}`, { method: "POST" });
+    },
+    latestAccessReview: (t) => request(AccessReview.nullable(), `/v1/tenants/${t}/access-reviews`),
+    startAccessReview: (t) => request(AccessReview, `/v1/tenants/${t}/access-reviews`, { method: "POST" }),
+    decideReviewItem: (t, id, u, decision) => request(AccessReview, `/v1/tenants/${t}/access-reviews/${id}/items/${u}`, { method: "POST", body: JSON.stringify({ decision }) }),
+    listDomains: (t) => request(z.array(TenantDomain), `/v1/tenants/${t}/domains`),
+    addDomain: (t, domain) => request(TenantDomain, `/v1/tenants/${t}/domains`, { method: "POST", body: JSON.stringify({ domain }) }),
+    verifyDomain: (t, domain) => request(TenantDomain, `/v1/tenants/${t}/domains/${encodeURIComponent(domain)}/verify`, { method: "POST" }),
+    removeDomain: async (t, domain) => {
+      await request(z.unknown(), `/v1/tenants/${t}/domains/${encodeURIComponent(domain)}`, { method: "DELETE" });
+    },
+    getUsage: (t) => request(Usage, `/v1/tenants/${t}/usage`),
+    getFairShare: (t) => request(DailyLimit, `/v1/tenants/${t}/fair-share`),
+    setFairShare: async (t, limit) => {
+      await request(z.unknown(), `/v1/tenants/${t}/fair-share`, { method: "PUT", body: JSON.stringify({ queries_per_day: limit }) });
+    },
+    getPolicy: (t) => request(EffectivePolicy, `/v1/tenants/${t}/policy`),
+    setOrgMfa: (t, required) => request(EffectivePolicy, `/v1/tenants/${t}/policy/mfa`, { method: "PUT", body: JSON.stringify({ required }) }),
+    platformPolicy: () => request(PlatformPolicy, "/v1/platform/policy"),
+    setPlatformPolicy: async (key, value, days) => {
+      await request(z.unknown(), `/v1/platform/policy/${key}`, { method: "PUT", body: JSON.stringify({ value, days }) });
+    },
+    platformSupportRequests: () => request(z.array(MySupportRequest), "/v1/platform/support-requests"),
+    platformRequestSupport: async (tenantId, reason, minutes) => {
+      await request(z.unknown(), "/v1/platform/support-requests", { method: "POST", body: JSON.stringify({ tenant_id: tenantId, reason, minutes }) });
+    },
     platformMe: () => request(PlatformMe, "/v1/platform/me"),
     platformTenants: () => request(z.array(PlatformTenant), "/v1/platform/tenants"),
     platformCreateTenant: async (name, plan, owner_email) => {

@@ -15,7 +15,7 @@
         "tags": [
           "domains"
         ],
-        "operationId": "list",
+        "operationId": "domains_list",
         "parameters": [
           {
             "name": "tenant_id",
@@ -56,7 +56,7 @@
         "tags": [
           "domains"
         ],
-        "operationId": "add",
+        "operationId": "domains_add",
         "parameters": [
           {
             "name": "tenant_id",
@@ -116,7 +116,7 @@
         "tags": [
           "domains"
         ],
-        "operationId": "verify",
+        "operationId": "domains_verify",
         "parameters": [
           {
             "name": "tenant_id",
@@ -195,7 +195,7 @@
         "tags": [
           "domains"
         ],
-        "operationId": "remove",
+        "operationId": "domains_remove",
         "parameters": [
           {
             "name": "tenant_id",
@@ -247,7 +247,7 @@
         "tags": [
           "policy"
         ],
-        "operationId": "get_policy",
+        "operationId": "policy_get",
         "parameters": [
           {
             "name": "tenant_id",
@@ -288,7 +288,7 @@
         "tags": [
           "policy"
         ],
-        "operationId": "set_mfa",
+        "operationId": "policy_set_mfa",
         "parameters": [
           {
             "name": "tenant_id",
@@ -419,7 +419,7 @@
         "tags": [
           "usage"
         ],
-        "operationId": "get_share",
+        "operationId": "fair_share_get",
         "parameters": [
           {
             "name": "tenant_id",
@@ -457,7 +457,7 @@
         "tags": [
           "usage"
         ],
-        "operationId": "set_share",
+        "operationId": "fair_share_set",
         "parameters": [
           {
             "name": "tenant_id",
@@ -518,7 +518,7 @@
         "tags": [
           "usage"
         ],
-        "operationId": "set_budget",
+        "operationId": "project_budget_set",
         "parameters": [
           {
             "name": "tenant_id",
@@ -597,7 +597,7 @@
         "tags": [
           "usage"
         ],
-        "operationId": "usage",
+        "operationId": "usage_get",
         "parameters": [
           {
             "name": "tenant_id",
@@ -638,7 +638,7 @@
         "tags": [
           "access-reviews"
         ],
-        "operationId": "latest",
+        "operationId": "access_review_latest",
         "parameters": [
           {
             "name": "tenant_id",
@@ -684,7 +684,7 @@
         "tags": [
           "access-reviews"
         ],
-        "operationId": "start",
+        "operationId": "access_review_start",
         "parameters": [
           {
             "name": "tenant_id",
@@ -735,7 +735,7 @@
         "tags": [
           "access-reviews"
         ],
-        "operationId": "decide",
+        "operationId": "access_review_decide",
         "parameters": [
           {
             "name": "tenant_id",
@@ -834,7 +834,7 @@
         "tags": [
           "support"
         ],
-        "operationId": "get_switch",
+        "operationId": "support_get_switch",
         "parameters": [
           {
             "name": "tenant_id",
@@ -872,7 +872,7 @@
         "tags": [
           "support"
         ],
-        "operationId": "set_switch",
+        "operationId": "support_set_switch",
         "parameters": [
           {
             "name": "tenant_id",
@@ -923,7 +923,7 @@
         "tags": [
           "support"
         ],
-        "operationId": "list_requests",
+        "operationId": "support_list_requests",
         "parameters": [
           {
             "name": "tenant_id",
@@ -966,7 +966,7 @@
         "tags": [
           "support"
         ],
-        "operationId": "approve",
+        "operationId": "support_approve",
         "parameters": [
           {
             "name": "tenant_id",
@@ -1028,7 +1028,7 @@
         "tags": [
           "support"
         ],
-        "operationId": "deny",
+        "operationId": "support_deny",
         "parameters": [
           {
             "name": "tenant_id",
@@ -1090,7 +1090,7 @@
         "tags": [
           "support"
         ],
-        "operationId": "revoke",
+        "operationId": "support_revoke",
         "parameters": [
           {
             "name": "tenant_id",

@@ -38,6 +38,7 @@ const NAV: [string, string, IconName][] = [
   ["/search", "Find datasets", "search"],
   ["/members", "Members", "members"],
   ["/teams", "Teams", "members"],
+  ["/access", "Access", "settings"],
   ["/audit", "Audit log", "audit"],
   ["/settings", "Settings", "settings"],
 ];

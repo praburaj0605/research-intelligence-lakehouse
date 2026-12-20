@@ -18,7 +18,15 @@ export function PlatformPage() {
   return (
     <div className="stack">
       <PageHeader title="Platform" description="Organisations on this deployment: provision, suspend, schedule deletion." />
-      {!role ? <Alert>This area is for platform staff.</Alert> : <Organisations canAct={canAct} />}
+      {!role ? (
+        <Alert>This area is for platform staff.</Alert>
+      ) : (
+        <>
+          <Organisations canAct={canAct} />
+          <RulesCard canAct={canAct} />
+          {role !== "platform_auditor" && <SupportRequestsCard />}
+        </>
+      )}
     </div>
   );
 }
@@ -136,5 +144,118 @@ function Row({ t, canAct, onChanged }: { t: PlatformTenant; canAct: boolean; onC
         )}
       </td>
     </tr>
+  );
+}
+
+/** Platform-wide rules (AM-4.4): they apply to every organisation and cannot be loosened by one. */
+function RulesCard({ canAct }: { canAct: boolean }) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const rules = useQuery({ queryKey: ["platform-policy"], queryFn: () => api.platformPolicy() });
+  const [days, setDays] = useState("");
+  const set = useMutation({
+    mutationFn: (v: { key: "export" | "ai" | "mfa" | "retention"; value: boolean | null; days: number | null }) =>
+      api.setPlatformPolicy(v.key, v.value, v.days),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-policy"] }),
+  });
+  if (rules.isPending) return <Loading label="Loading rules…" />;
+  if (rules.isError) return <Alert>{message(rules.error, "Could not load rules.")}</Alert>;
+  const r = rules.data;
+  const toggle = (key: "export" | "ai" | "mfa", label: string, ruleOn: boolean) => (
+    <li key={key}>
+      <label>
+        <input
+          type="checkbox"
+          checked={r[key] === ruleOn}
+          disabled={!canAct || set.isPending}
+          onChange={(e) => set.mutate({ key, value: e.target.checked ? ruleOn : null, days: null })}
+        />{" "}
+        {label}
+      </label>
+    </li>
+  );
+  return (
+    <Card title="Platform rules">
+      <h2>Platform rules</h2>
+      <p>These apply to every organisation. An organisation can be stricter but never looser.</p>
+      <ul>
+        {toggle("export", "Turn downloads off everywhere", false)}
+        {toggle("ai", "Turn the AI copilot off everywhere", false)}
+        {toggle("mfa", "Require multi-factor sign-in everywhere", true)}
+      </ul>
+      <form
+        className="form"
+        aria-label="Retention cap"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          const n = Number(days);
+          if (Number.isInteger(n) && n >= 1) set.mutate({ key: "retention", value: null, days: n });
+        }}
+      >
+        <TextField label="Longest archive retention (days)" type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} disabled={!canAct} />
+        <p className="field-hint">{r.retention_max_days ? `Now ${r.retention_max_days} days.` : "No cap."}</p>
+        {canAct && (
+          <>
+            <Button type="submit" disabled={!days || set.isPending}>Set cap</Button>{" "}
+            {r.retention_max_days ? (
+              <Button type="button" onClick={() => set.mutate({ key: "retention", value: null, days: null })}>Remove cap</Button>
+            ) : null}
+          </>
+        )}
+      </form>
+      {set.isError && <Alert>{message(set.error, "Could not change the rule.")}</Alert>}
+    </Card>
+  );
+}
+
+/** Ask an organisation for time-boxed, read-only support access (AM-5.1). They must have switched it on and approve it. */
+function SupportRequestsCard() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const orgs = useQuery({ queryKey: ["platform-tenants"], queryFn: () => api.platformTenants() });
+  const mine = useQuery({ queryKey: ["platform-support"], queryFn: () => api.platformSupportRequests() });
+  const [org, setOrg] = useState("");
+  const [reason, setReason] = useState("");
+  const [minutes, setMinutes] = useState("30");
+  const ask = useMutation({
+    mutationFn: () => api.platformRequestSupport(org, reason.trim(), Number(minutes)),
+    onSuccess: async () => {
+      setReason("");
+      await qc.invalidateQueries({ queryKey: ["platform-support"] });
+    },
+  });
+  return (
+    <Card title="Support access">
+      <h2>Support access</h2>
+      <p>Ask an organisation for read-only access. It works only if they allow support access, and an owner approves each request.</p>
+      <form
+        className="form"
+        aria-label="Request support access"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (org && reason.trim()) ask.mutate();
+        }}
+      >
+        <SelectField label="Organisation" value={org} onChange={(e) => setOrg(e.target.value)}>
+          <option value="">Choose…</option>
+          {(orgs.data ?? []).map((o) => (
+            <option key={o.id} value={o.id}>{o.name}</option>
+          ))}
+        </SelectField>
+        <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <TextField label="Minutes (15 to 240)" type="number" min={15} max={240} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+        <Button type="submit" disabled={ask.isPending || !org || !reason.trim()}>Request access</Button>
+        {ask.isError && <Alert>{message(ask.error, "Could not send the request.")}</Alert>}
+      </form>
+      {(mine.data ?? []).length > 0 && (
+        <ul aria-label="My requests">
+          {(mine.data ?? []).map((r) => (
+            <li key={r.id}>
+              {r.tenant_name}: {r.reason} · {r.minutes} min · <Badge>{r.status}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

@@ -26,7 +26,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/access-reviews", tag = "access-reviews",
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/access-reviews", operation_id = "access_review_start", tag = "access-reviews",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 201, description = "Review started (audited `access_review.start`); lists owners, admins, workspace owners, data stewards and guests", body = AccessReview),
               (status = 403, body = crate::error::ErrorBody), (status = 409, description = "A review is already open", body = crate::error::ErrorBody)))]
@@ -42,7 +42,7 @@ pub async fn start(
     ))
 }
 
-#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/access-reviews", tag = "access-reviews",
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/access-reviews", operation_id = "access_review_latest", tag = "access-reviews",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, description = "The latest review, or null", body = Option<AccessReview>), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn latest(
@@ -60,7 +60,7 @@ pub struct Decision {
     decision: String,
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/access-reviews/{id}/items/{user_id}", tag = "access-reviews",
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/access-reviews/{id}/items/{user_id}", operation_id = "access_review_decide", tag = "access-reviews",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("id" = Uuid, Path, description = "Review id"), ("user_id" = Uuid, Path, description = "Person under review")),
     request_body = Decision,
     responses((status = 200, description = "Decided (audited `access_review.decide`); remove also removes the member. Closes the review when all are decided", body = AccessReview),

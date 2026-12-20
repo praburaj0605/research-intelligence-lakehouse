@@ -582,3 +582,6 @@ Real defect found: email squatting via unverified emails in the unique `users.em
 
 - 2026-12-20: new suites platform (4), owners (4), teams (2), plan_quotas (1) pass; mutation checks recorded in TD-072 to TD-075. Full-workspace rerun still due.
 - 2026-12-20: full backend regression (core, db, jobs, lake lib tests plus every rdl-api, rdl-jobs, rdl-db integration test file, run one at a time because of disk space): all pass, including the new teams, tenant_erasure, plan_quotas suites.
+
+## 2026-12-20 web
+Full web suite: 25 files, 130 tests pass; typecheck and lint clean. New `features/access/access.test.tsx` (8 tests); a UI mutant (fair-share value off by one) was killed.

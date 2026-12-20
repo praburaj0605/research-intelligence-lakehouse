@@ -35,7 +35,7 @@ pub struct Limit {
     queries_per_day: Option<i32>,
 }
 
-#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/fair-share", tag = "usage",
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/fair-share", operation_id = "fair_share_get", tag = "usage",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, body = Limit), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn get_share(
@@ -49,7 +49,7 @@ pub async fn get_share(
     }))
 }
 
-#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/fair-share", tag = "usage",
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/fair-share", operation_id = "fair_share_set", tag = "usage",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = Limit,
     responses((status = 200, description = "Per-person daily limit set (audited `tenant_quotas.fair_share`)", body = Limit),
               (status = 403, body = crate::error::ErrorBody), (status = 422, description = "Above the organisation's own limit", body = crate::error::ErrorBody)))]
@@ -64,7 +64,7 @@ pub async fn set_share(
     Ok(Json(b))
 }
 
-#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/projects/{project_id}/budget", tag = "usage",
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/projects/{project_id}/budget", operation_id = "project_budget_set", tag = "usage",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("project_id" = Uuid, Path, description = "Project id")),
     request_body = Limit,
     responses((status = 200, description = "Daily query budget for the project (audited `project.budget`); project owners and admins", body = Limit),
@@ -85,7 +85,7 @@ pub async fn set_budget(
     Ok(Json(b))
 }
 
-#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/usage", tag = "usage",
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/usage", operation_id = "usage_get", tag = "usage",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, description = "Today's queries (UTC) against the organisation limit, with per-person and per-project lines; `alert` is true at 80 percent", body = Usage),
               (status = 403, body = crate::error::ErrorBody)))]

@@ -188,7 +188,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-3.1 | Teams: tables, source (`idp`/`local`), per-organisation `team_source`, one source per team | P1 | L | DONE-V | TD-074 |
 | AM-3.2 | Team grants on projects, capped by organisation role | P1 | L | DONE-V | workspace-level grants not built: projects only (TD-074) |
 | AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | PARTIAL | SSO claim sync DONE-V; SCIM Groups TODO |
-| AM-3.4 | Delegated member management for workspace owners | P2 | M | TODO | |
+| AM-3.4 | Delegated member management for workspace owners | P2 | M | DEFERRED | KI-059: no workspace-membership model; project owners already manage project members and teams |
 | AM-4.1 | Plan ceilings; organisation quotas set within the plan | P1 | M | DONE-V | TD-075; null stays platform default |
 | AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | DONE | TD-083; per-person share and per-project budget (workspace budgets deferred, KI-056) |
 | AM-4.3 | Usage metering and 80 percent alerts | P2 | M | DONE | TD-083; `GET /usage` with 80% flag, no new storage; push alerts deferred, KI-056 |
@@ -198,8 +198,8 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-5.3 | Guests (external collaborators) with mandatory expiry | P2 | S | DONE-V | TD-079 |
 | AM-5.4 | Offboarding: reassign owned projects and reports | P2 | M | DONE-V | TD-080; projects only (reports keep their author) |
 | AM-5.5 | Audit export and sink; hash chain for tamper evidence | P2 | M | DONE-V | TD-078; export pull API done, push sink is deployment work (KI-053) |
-| AM-6.1 | Platform console (organisations, lifecycle, usage, audit) | P1 | M | PARTIAL | organisations, provisioning, lifecycle DONE-V; usage and audit views TODO |
-| AM-6.2 | Organisation console additions (teams, reviews, quotas and usage, effective access) | P2 | L | PARTIAL | Teams page DONE-V; project team grants, owner/expiry controls, reviews TODO |
+| AM-6.1 | Platform console (organisations, lifecycle, usage, audit) | P1 | M | PARTIAL | organisations, provisioning, lifecycle, platform rules and support requests DONE-V; platform usage and audit views TODO (audit list endpoint exists, no UI) |
+| AM-6.2 | Organisation console additions (teams, reviews, quotas and usage, effective access) | P2 | L | DONE | Teams page, Access page (usage, fair share, MFA, reviews, support, domains), member guest/owner/expiry/offboard controls; tests `access.test.tsx`, mutation-checked |
 
 ## Decision gates (doc 02 §13): must pass before dependent work
 | ID | Gate | Status |

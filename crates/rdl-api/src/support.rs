@@ -49,7 +49,7 @@ pub struct SupportSwitch {
     enabled: bool,
 }
 
-#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/support-access", tag = "support",
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/support-access", operation_id = "support_get_switch", tag = "support",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, body = SupportSwitch), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn get_switch(
@@ -63,7 +63,7 @@ pub async fn get_switch(
     }))
 }
 
-#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/support-access", tag = "support",
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/support-access", operation_id = "support_set_switch", tag = "support",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = SupportSwitch,
     responses((status = 200, description = "Set (audited `tenant.support_access`; owners only; off revokes open grants)", body = SupportSwitch),
               (status = 403, body = crate::error::ErrorBody)))]
@@ -78,7 +78,7 @@ pub async fn set_switch(
     Ok(Json(b))
 }
 
-#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/support-requests", tag = "support",
+#[utoipa::path(get, path = "/v1/tenants/{tenant_id}/support-requests", operation_id = "support_list_requests", tag = "support",
     params(("tenant_id" = Uuid, Path, description = "Tenant id")),
     responses((status = 200, body = Vec<SupportRequest>), (status = 403, body = crate::error::ErrorBody)))]
 pub async fn list_requests(
@@ -102,7 +102,7 @@ async fn decide(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/support-requests/{id}/approve", tag = "support",
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/support-requests/{id}/approve", operation_id = "support_approve", tag = "support",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("id" = Uuid, Path, description = "Request id")),
     responses((status = 204, description = "Approved: a read-only membership ends when the window does (audited `support.approve`; owners only)"),
               (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
@@ -114,7 +114,7 @@ pub async fn approve(
     decide(s, u, t, id, SupportDecision::Approve).await
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/support-requests/{id}/deny", tag = "support",
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/support-requests/{id}/deny", operation_id = "support_deny", tag = "support",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("id" = Uuid, Path, description = "Request id")),
     responses((status = 204, description = "Denied (audited `support.deny`; owners only)"),
               (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
@@ -126,7 +126,7 @@ pub async fn deny(
     decide(s, u, t, id, SupportDecision::Deny).await
 }
 
-#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/support-requests/{id}/revoke", tag = "support",
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/support-requests/{id}/revoke", operation_id = "support_revoke", tag = "support",
     params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("id" = Uuid, Path, description = "Request id")),
     responses((status = 204, description = "Revoked at once (audited `support.revoke`; owners only)"),
               (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]

@@ -1,0 +1,12 @@
+# cargo-audit policy. Every ignore needs a reason, an owner and a review date.
+[advisories]
+ignore = [
+  # RUSTSEC-2023-0071 (Marvin attack, RSA timing side channel). rsa 0.9.10 is pulled in
+  # only by opendal's Azure Data Lake storage (reqsign-azure-storage) through
+  # iceberg-storage-opendal, which we enable for Azure deployments. There the key is the
+  # operator's own and is used to sign requests to Azure; no remote party can submit
+  # ciphertexts for us to decrypt and time. Our own RSA use (Snowflake key-pair sign-in)
+  # is on rsa 0.10, which is not affected. Review when iceberg-storage-opendal moves its
+  # opendal dependency past reqsign-azure-storage 3.x, or by 2027-03-01.
+  "RUSTSEC-2023-0071",
+]

@@ -92,14 +92,14 @@ pub fn decrypt_private_key(pem: &str, passphrase: &str) -> Result<String, Connec
         )
     };
     let (label, der) = pkcs8::der::pem::decode_vec(pem.trim().as_bytes()).map_err(|_| bad())?;
-    if label != pkcs8::EncryptedPrivateKeyInfo::PEM_LABEL {
+    if label != pkcs8::EncryptedPrivateKeyInfoRef::PEM_LABEL {
         return Err(ConnectorError::Connect(
             "Expected an encrypted PKCS#8 key (BEGIN ENCRYPTED PRIVATE KEY).".into(),
         ));
     }
-    let info = pkcs8::EncryptedPrivateKeyInfo::from_der(&der).map_err(|_| bad())?;
+    let info = pkcs8::EncryptedPrivateKeyInfoRef::from_der(&der).map_err(|_| bad())?;
     let doc = info.decrypt(passphrase).map_err(|_| bad())?;
-    let key = rsa::RsaPrivateKey::from_pkcs8_der(doc.as_bytes()).map_err(|_| bad())?;
+    let key = rsa::PrivateKey::from_pkcs8_der(doc.as_bytes()).map_err(|_| bad())?;
     Ok(key
         .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
         .map_err(src_err)?
@@ -114,7 +114,7 @@ fn auth(src: &Source) -> Result<(String, &'static str), ConnectorError> {
     use base64::Engine as _;
     use rsa::pkcs8::{DecodePrivateKey, EncodePublicKey};
     use sha2::Digest;
-    let key = rsa::RsaPrivateKey::from_pkcs8_pem(src.password.trim()).map_err(|_| {
+    let key = rsa::PrivateKey::from_pkcs8_pem(src.password.trim()).map_err(|_| {
         ConnectorError::Connect(
             "The private key must be a PKCS#8 PEM key (BEGIN PRIVATE KEY); give the passphrase of an encrypted one.".into(),
         )
@@ -563,7 +563,7 @@ mod tests {
     #[test]
     fn key_pair_tokens() {
         use rsa::pkcs8::EncodePrivateKey;
-        let key = rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048).unwrap();
+        let key = <rsa::PrivateKey as rsa::Generate>::generate();
         let pem = key
             .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
             .unwrap()
@@ -620,11 +620,7 @@ mod tests {
 
         // KI-044: an encrypted key is decrypted with its passphrase, once.
         let encrypted = key
-            .to_pkcs8_encrypted_pem(
-                &mut rsa::rand_core::OsRng,
-                "correct horse",
-                rsa::pkcs8::LineEnding::LF,
-            )
+            .to_pkcs8_encrypted_pem("correct horse", rsa::pkcs8::LineEnding::LF)
             .unwrap()
             .to_string();
         assert!(encrypted.starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----"));

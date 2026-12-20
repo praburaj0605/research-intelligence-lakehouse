@@ -12,7 +12,7 @@ rdl-jobs.workspace = true
 rdl-storage = { path = "../rdl-storage" }
 arrow = { version = "60.2.0", default-features = false, features = ["csv", "json"] }
 parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
-calamine = { version = "0.38.0", features = ["chrono"] }
+calamine = { version = "0.39.0", features = ["chrono"] }
 bytes = "1.12.2"
 futures = "0.3.34"
 # Parquet / Delta folders in object storage (EN-2.2); already in the build via rdl-storage.
@@ -21,10 +21,10 @@ percent-encoding = "2"
 # Snowflake SQL API (EN-2.3): HTTPS, key-pair JWT; all already in the build.
 reqwest.workspace = true
 jsonwebtoken = { workspace = true, features = ["use_pem"] }
-rsa = { version = "0.9.10", features = ["pem"] }
+rsa = { version = "0.10.0" }
 # Encrypted PKCS#8 keys (KI-044): PBES2 with scrypt or PBKDF2, AES (the formats
 # OpenSSL writes). Same pkcs8 version as rsa.
-pkcs8 = { version = "0.10.2", features = ["encryption", "pem", "std"] }
+pkcs8 = { version = "0.11.0", features = ["encryption", "pem", "std", "getrandom"] }
 sha2 = "0.11.1"
 base64 = "0.22.1"
 hex = "0.4.3"

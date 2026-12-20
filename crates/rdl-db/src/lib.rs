@@ -13,6 +13,7 @@ pub mod branding;
 pub mod budgets;
 pub mod connections;
 pub mod design;
+pub mod domains;
 pub mod embeddings;
 pub mod jobs;
 pub mod models;
@@ -55,6 +56,7 @@ pub use connections::{
     NewDataImport,
 };
 pub use design::{DESIGN_KINDS, DesignInput, DesignItem};
+pub use domains::TenantDomain;
 pub use embeddings::{NewTableEmbedding, TableForSearch};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;

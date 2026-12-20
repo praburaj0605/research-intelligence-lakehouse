@@ -10,6 +10,8 @@ pub mod budgets;
 pub mod config;
 pub mod connectors;
 pub mod design;
+pub mod dns;
+pub mod domains;
 pub mod email;
 pub mod error;
 pub mod meaning;
@@ -56,6 +58,8 @@ pub struct AppState {
     pub connectors: Option<Arc<rdl_ingest::connectors::job::ImportSettings>>,
     /// Embedding models for search by meaning (TD-068), by provider name ("" = default).
     pub embedders: Arc<std::collections::HashMap<String, Arc<dyn rdl_ai::embed::Embedder>>>,
+    /// TXT lookups for domain verification (AM-2.5).
+    pub dns: Arc<dyn dns::TxtResolver>,
 }
 
 impl AppState {
@@ -81,6 +85,7 @@ impl AppState {
             users: Arc::default(),
             lake: None,
             query_slots: Arc::default(),
+            dns: Arc::new(dns::DohResolver::default()),
         })
     }
 
@@ -122,6 +127,7 @@ pub fn app(state: AppState) -> Router {
         .merge(tenant_members::router())
         .merge(teams::router())
         .merge(support::router())
+        .merge(domains::router())
         .merge(policy::router())
         .merge(budgets::router())
         .merge(access_reviews::router())

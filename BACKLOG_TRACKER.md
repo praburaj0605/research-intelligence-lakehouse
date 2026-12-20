@@ -184,7 +184,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-2.2 | Ownership transfer: grant a second owner, then step down (no second-owner confirmation step: see GAP-A) | P1 | S | DONE-V | |
 | AM-2.3 | Bulk invitations (CSV) with per-invitation expiry | P2 | S | DONE-V | |
 | AM-2.4 | Grant expiry (`valid_until`) on memberships and project grants | P1 | M | DONE-V | |
-| AM-2.5 | Verified domains (DNS TXT) feeding sign-in routing | P2 | M | TODO | replaces `RDL_OIDC_IDP_DOMAINS` edits |
+| AM-2.5 | Verified domains (DNS TXT) feeding sign-in routing | P2 | M | DONE | TD-086; DNS TXT proof; unverified domains ignored at sign-in; UI in AM-6.2 |
 | AM-3.1 | Teams: tables, source (`idp`/`local`), per-organisation `team_source`, one source per team | P1 | L | DONE-V | TD-074 |
 | AM-3.2 | Team grants on projects, capped by organisation role | P1 | L | DONE-V | workspace-level grants not built: projects only (TD-074) |
 | AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | PARTIAL | SSO claim sync DONE-V; SCIM Groups TODO |

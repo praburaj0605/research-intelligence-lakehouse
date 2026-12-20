@@ -216,6 +216,13 @@ impl Db {
     ) -> DbResult<SsoMapping> {
         let mut m = m.clone();
         m.validate().map_err(DbError::Invalid)?;
+        let bad = self.unverified_domains(scope, &m.email_domains).await?;
+        if !bad.is_empty() {
+            return Err(DbError::Invalid(format!(
+                "verify these domains first: {}",
+                bad.join(", ")
+            )));
+        }
         let mut tx = self.tenant_tx(scope).await?;
         sqlx::query(
             "INSERT INTO tenant_sso (tenant_id, enabled, group_claim, group_roles, email_domains, domain_role, deprovision, updated_by)

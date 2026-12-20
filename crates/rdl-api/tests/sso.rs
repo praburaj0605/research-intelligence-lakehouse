@@ -34,7 +34,7 @@ async fn role_in(s: &AppState, tok: &str, tid: &str) -> Option<String> {
 
 #[tokio::test]
 async fn groups_and_domains_map_to_roles_at_sign_in() {
-    let s = common::state_with(dev_auth()).await;
+    let (s, db) = common::state_and_db(dev_auth()).await;
     let alice = token("sso-alice", "alice@lab.org", true, json!([]));
     let (_, t) = call(
         &s,
@@ -49,6 +49,12 @@ async fn groups_and_domains_map_to_roles_at_sign_in() {
     let (st, v) = call(&s, "GET", &url, Some(&alice), None).await;
     assert_eq!((st, v["enabled"].as_bool()), (StatusCode::OK, Some(false)));
 
+    // The domain must be verified first (AM-2.5); the verification flow has its own test.
+    sqlx::query("INSERT INTO tenant_domains (tenant_id, domain, token, verified_at) VALUES ($1::uuid, 'uni.edu', 't', now())")
+        .bind(&tid)
+        .execute(db.admin.pool())
+        .await
+        .unwrap();
     let mapping = json!({
         "enabled": true, "group_claim": "realm_access.roles", "deprovision": true,
         "group_roles": [{"group": "lab-staff", "role": "researcher"}, {"group": "lab-stewards", "role": "data_steward"}],

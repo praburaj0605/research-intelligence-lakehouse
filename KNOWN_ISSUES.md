@@ -82,3 +82,6 @@ Workspace budgets are not implemented (a project budget is the finer control). T
 
 ## KI-057: Layered policy gaps
 (a) A retention cap is enforced when an organisation saves quotas; organisations already above it are not changed and the retention sweep does not clamp them. (b) The AI rule is checked in `ask` but has no test (the test deployment has no AI provider). (c) The MFA check relies on the token's `amr`; deployments whose provider omits it should set the platform rule only after confirming it. (d) Platform rules are all-or-nothing; no per-plan or per-organisation exceptions.
+
+## KI-058: Domain verification details
+Verification is one-shot: once verified, a domain is not re-checked if the TXT record is later removed (re-verification on a schedule is future work). The default resolver depends on dns.google being reachable from the API; deployments without that egress must set another resolver in code. The Settings page does not yet show the claim and verify steps (AM-6.2).

@@ -185,9 +185,9 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-2.3 | Bulk invitations (CSV) with per-invitation expiry | P2 | S | DONE-V | |
 | AM-2.4 | Grant expiry (`valid_until`) on memberships and project grants | P1 | M | DONE-V | |
 | AM-2.5 | Verified domains (DNS TXT) feeding sign-in routing | P2 | M | TODO | replaces `RDL_OIDC_IDP_DOMAINS` edits |
-| AM-3.1 | Teams: tables, source (`idp`/`local`), per-organisation `team_source`, one source per team | P1 | L | TODO | RLS surface; strongest tests |
-| AM-3.2 | Team grants on workspaces and projects, effective-role resolution, capped by organisation role | P1 | L | TODO | |
-| AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | TODO | revisits TD-062 |
+| AM-3.1 | Teams: tables, source (`idp`/`local`), per-organisation `team_source`, one source per team | P1 | L | DONE-V | TD-074 |
+| AM-3.2 | Team grants on projects, capped by organisation role | P1 | L | DONE-V | workspace-level grants not built: projects only (TD-074) |
+| AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | PARTIAL | SSO claim sync DONE-V; SCIM Groups TODO |
 | AM-3.4 | Delegated member management for workspace owners | P2 | M | TODO | |
 | AM-4.1 | Plan defaults and ceilings; organisation quotas set within the plan | P1 | M | TODO | |
 | AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | TODO | |

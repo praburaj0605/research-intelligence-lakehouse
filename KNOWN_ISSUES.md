@@ -51,10 +51,13 @@ _Last updated: 2026-11-25 (Session 3)_
 | KI-012 | — | CI Node 20 deprecation | RESOLVED: pnpm via Corepack, `packageManager` pinned; no annotations in run 45649353532 |
 
 ## KI-047: Workers keep running jobs for suspended organisations
-_2026-12-20_ OPEN. AM-1 makes a suspended organisation read-only for people, but queued and running jobs (imports, statistics, exports) still complete. Fix: the worker claim query skips organisations whose status is not active (AM-1.7).
+_2026-12-20_ RESOLVED by AM-1.7 (worker claim skips suspended organisations; test `suspended_organisations_jobs_are_not_claimed`). Original: AM-1 makes a suspended organisation read-only for people, but queued and running jobs (imports, statistics, exports) still complete. Fix: the worker claim query skips organisations whose status is not active (AM-1.7).
 
 ## KI-048: First platform owner is claimed through the API's check
 _2026-12-20_ OPEN (accepted for now). `platform_bootstrap_owner()` is callable by the application role; only the API's allow-list of verified emails (`RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS`) and the "no owner yet" rule protect it. An attacker who can run arbitrary SQL as the application role could claim the role while there is no owner. Mitigation: bootstrap right after the first deployment, then the function returns false. Longer term: seed the first owner from the migration role at install time.
 
 ## KI-049: Granting ownership needs no second confirmation
 _2026-12-20_ OPEN. One owner can make anyone an admin-owner. A compromised owner account can therefore add an attacker as owner and reach single sign-on and SCIM settings. Mitigation to build: a pending owner grant that a second owner (or the grantee, with recent MFA) confirms; until then the audit log (`membership.owner`) is the control.
+
+## KI-050: Team grants cover projects only, and SCIM Groups are not mapped
+_2026-12-20_ OPEN. Teams grant access to projects (TD-074); a team cannot yet be granted a whole workspace, and SCIM `Groups` are not mapped to teams (only the SSO group claim is, at sign-in). Effect: an administrator grants each project; IdP-provisioned groups reach teams only after the member next signs in.

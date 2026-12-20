@@ -21,6 +21,7 @@ pub mod scim;
 pub mod settings;
 pub mod stats;
 pub mod suggestions;
+pub mod teams;
 pub mod tenant_members;
 pub mod uploads;
 pub use routes::ApiDoc;
@@ -114,6 +115,7 @@ pub fn app(state: AppState) -> Router {
         .merge(project_members::router())
         .merge(settings::router())
         .merge(tenant_members::router())
+        .merge(teams::router())
         .merge(platform::router())
         .merge(connectors::router())
         .merge(scim::router())

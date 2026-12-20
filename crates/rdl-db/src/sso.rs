@@ -330,6 +330,9 @@ impl Db {
                 let ev = AuditEvent::success(action, "user", user.as_uuid()).with_metadata(meta);
                 audit::record(&mut tx, tenant, user.as_uuid(), &ev).await?;
             }
+            // AM-3: identity-provider teams follow the group claim.
+            let groups = groups_in(claims, &m.group_claim);
+            crate::teams::sync_idp_teams(&mut tx, tenant, user.as_uuid(), &groups).await?;
         }
         tx.commit().await?;
         Ok(out)

@@ -20,6 +20,7 @@ pub mod project_members;
 pub mod query_runs;
 pub mod quotas;
 mod repo;
+pub mod teams;
 pub use repo::InviteOptions;
 pub mod reports;
 pub mod retention;
@@ -66,6 +67,7 @@ pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableReplacement,
     NewTableVersion, SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,
 };
+pub use teams::{TEAM_GRANT_ROLES, Team, TeamGrant, TeamMemberRow};
 pub use tenant_members::{PendingInvitation, TenantMember, TenantMembers};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 

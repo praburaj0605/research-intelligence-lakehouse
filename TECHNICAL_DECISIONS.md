@@ -643,3 +643,11 @@ _2026-12-20_
 - **Mutation checks.** Removing the SSO owner gate, the last-owner guard, the owner-before-removal rule, the expiry filter, or the database-side owner check on deletion requests each fails a test.
 - **Not done here.** Verified domains by DNS (AM-2.5): it needs a DNS client and a policy for who may claim a domain; sign-in routing stays an operator setting.
 Accepted.
+
+## TD-074: Teams, grants and the team source (AM-3)
+- **Teams** (`teams`, `team_members`, `team_grants`, migration 0044). Each team has exactly one source: `local` (managed here) or `idp` (mirrors a group claim; read-only here, 409 on manual change). `tenants.team_source` (`idp`, `local` or `both`, default `both`) says which kinds may be created; an owner sets it.
+- **Grants** are per project with roles researcher, collaborator or read_only (never owner). Seeing a restricted project and writing to it now also follow team grants (`app_project_member`, `app_project_writable`). The grant is **capped by the member's organisation role**: read_only and auditor members never write through a team. The cap is enforced in SQL, not only by the API gate.
+- **Sync.** At sign-in, `sso_sync` mirrors the user's group claim into `idp` teams of each organisation whose `team_source` allows it; only `idp` memberships change. IdP teams are created by an admin naming the group, so a claim cannot create teams without limit.
+- **Management.** Teams and their members need `membership.manage`; project grants need project-manage rights (admins, project owners).
+- **Mutation checks.** Dropping the organisation-role cap, the team clause of visibility, the IdP read-only rule, the sync removal, the `team_source` gate on creation, and the `team_source` gate on sync each fail a test.
+- **Not done.** Workspace-level grants and SCIM Groups (KI-050).

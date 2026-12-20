@@ -61,7 +61,7 @@ pub struct ProjectAccessView {
 }
 
 /// Owners of a project: tenant admins, its creator, and members with the owner role.
-async fn can_manage(
+pub(crate) async fn can_manage(
     s: &AppState,
     scope: &TenantScope,
     project: ProjectId,

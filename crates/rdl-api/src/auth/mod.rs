@@ -184,6 +184,8 @@ pub struct AuthUser {
     pub verified_email: Option<String>,
     /// Claims beyond the standard ones (groups, roles), for SSO mapping.
     pub extra_claims: std::sync::Arc<serde_json::Value>,
+    /// The sign-in carried multi-factor authentication (`amr` includes "mfa").
+    pub mfa: bool,
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -224,8 +226,10 @@ impl FromRequestParts<AppState> for AuthUser {
         } else {
             None
         };
+        let mfa = claims.amr.iter().any(|m| m == "mfa");
         Ok(AuthUser {
             user_id,
+            mfa,
             subject: claims.sub,
             verified_email,
             extra_claims: std::sync::Arc::new(serde_json::Value::Object(claims.extra)),

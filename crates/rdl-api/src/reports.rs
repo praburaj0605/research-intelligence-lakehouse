@@ -251,7 +251,7 @@ pub async fn export_report(
             None,
         ),
         "bundle.zip" => {
-            let allow = s.db.tenant_quotas(&scope).await?.allow_export;
+            let allow = s.db.export_allowed(&scope).await?;
             let blocked: Vec<String> =
                 s.db.list_dataset_tables(&scope, ProjectId(r.project_id))
                     .await?

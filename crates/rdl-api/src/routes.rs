@@ -90,6 +90,10 @@ pub(crate) async fn scope_for(
         }
         return Err(ApiError::NotFound);
     };
+    // AM-4.4: the platform or the organisation may require MFA.
+    if !u.mfa && s.db.mfa_required(&scope).await? {
+        return Err(ApiError::MfaRequired);
+    }
     if let Err(e) = authorize(scope.role, action) {
         let ev = AuditEvent {
             action: action.as_str(),
@@ -475,7 +479,7 @@ async fn cancel_job(
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "Research Intelligence Lakehouse API", description = "Multi-tenant research data platform API."),
-    paths(crate::budgets::get_share, crate::budgets::set_share, crate::budgets::set_budget, crate::budgets::usage, crate::access_reviews::start, crate::access_reviews::latest, crate::access_reviews::decide, crate::support::get_switch, crate::support::set_switch, crate::support::list_requests, crate::support::approve, crate::support::deny, crate::support::revoke, crate::support::request_access, crate::support::my_requests, crate::tenant_members::offboard_member, crate::audit_chain::export, crate::audit_chain::verify, crate::teams::list_teams, crate::teams::create_team, crate::teams::delete_team, crate::teams::list_team_members, crate::teams::add_team_member, crate::teams::remove_team_member, crate::teams::get_team_source, crate::teams::set_team_source, crate::teams::list_grants, crate::teams::set_grant, crate::teams::remove_grant, crate::tenant_members::set_member_owner, crate::tenant_members::set_member_expiry, crate::tenant_members::bulk_invite, crate::tenant_members::request_deletion,
+    paths(crate::policy::get_policy, crate::policy::set_mfa, crate::policy::platform_get, crate::policy::platform_set, crate::budgets::get_share, crate::budgets::set_share, crate::budgets::set_budget, crate::budgets::usage, crate::access_reviews::start, crate::access_reviews::latest, crate::access_reviews::decide, crate::support::get_switch, crate::support::set_switch, crate::support::list_requests, crate::support::approve, crate::support::deny, crate::support::revoke, crate::support::request_access, crate::support::my_requests, crate::tenant_members::offboard_member, crate::audit_chain::export, crate::audit_chain::verify, crate::teams::list_teams, crate::teams::create_team, crate::teams::delete_team, crate::teams::list_team_members, crate::teams::add_team_member, crate::teams::remove_team_member, crate::teams::get_team_source, crate::teams::set_team_source, crate::teams::list_grants, crate::teams::set_grant, crate::teams::remove_grant, crate::tenant_members::set_member_owner, crate::tenant_members::set_member_expiry, crate::tenant_members::bulk_invite, crate::tenant_members::request_deletion,
           crate::platform::platform_me, crate::platform::platform_bootstrap, crate::platform::list_members, crate::platform::set_member, crate::platform::list_tenants, crate::platform::create_tenant, crate::platform::set_status, crate::platform::list_audit,
           readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
           list_projects, create_project, get_project, update_project, list_audit, list_jobs, get_job, cancel_job,

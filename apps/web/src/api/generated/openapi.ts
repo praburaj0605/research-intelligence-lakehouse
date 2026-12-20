@@ -4,6 +4,70 @@
  */
 
 export interface paths {
+    "/v1/tenants/{tenant_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_policy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/policy/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_mfa"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["platform_get_policy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/policy/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["platform_set_policy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/fair-share": {
         parameters: {
             query?: never;
@@ -2791,6 +2855,18 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        EffectivePolicy: {
+            export_allowed: components["schemas"]["PolicyItem_bool"];
+            ai_allowed: components["schemas"]["PolicyItem_bool"];
+            mfa_required: components["schemas"]["PolicyItem_bool"];
+            /**
+             * Format: int32
+             * @description The organisation's archive retention in days (null = kept), and the platform's largest allowed value, if any.
+             */
+            retention_days?: number | null;
+            /** Format: int32 */
+            retention_max_days?: number | null;
+        };
         /** @description Error response body (documented in the OpenAPI contract). */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -3007,6 +3083,19 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        PlatformPolicyView: {
+            /** @description false = downloads are off in every organisation. */
+            export?: boolean | null;
+            /** @description false = the copilot is off in every organisation. */
+            ai?: boolean | null;
+            /** @description true = every sign-in must carry MFA. */
+            mfa?: boolean | null;
+            /**
+             * Format: int32
+             * @description Largest archive retention (days) an organisation may choose.
+             */
+            retention_max_days?: number | null;
+        };
         PlatformTenant: {
             /** Format: uuid */
             id: string;
@@ -3030,6 +3119,21 @@ export interface components {
             members: number;
             /** Format: int64 */
             workspaces: number;
+        };
+        /** @description One setting as an organisation sees it. */
+        PolicyItem_bool: {
+            effective: boolean;
+            /** @description True when a platform rule decides it and the organisation cannot change it. */
+            locked_by_platform: boolean;
+        };
+        PolicyValue: {
+            /** @description For `export`, `ai`, `mfa`. Null with a null `days` clears the rule. */
+            value: boolean | null;
+            /**
+             * Format: int32
+             * @description For `retention`: the largest number of days.
+             */
+            days: number | null;
         };
         Project: {
             /** Format: uuid */
@@ -3269,6 +3373,9 @@ export interface components {
             view_count: number;
             /** Format: date-time */
             last_viewed_at: string | null;
+        };
+        Required: {
+            required: boolean;
         };
         RerunRequest: {
             /** @description `pinned`: the same snapshots (expect the same output hash). `latest`: the current version of the table. */
@@ -3772,6 +3879,140 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What applies to this organisation and which settings a platform rule has locked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectivePolicy"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_mfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Required"];
+            };
+        };
+        responses: {
+            /** @description Set (audited `tenant.mfa_required`; owners only). A platform rule still applies if it is stricter */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectivePolicy"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    platform_get_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPolicyView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    platform_set_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description export, ai, mfa or retention */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyValue"];
+            };
+        };
+        responses: {
+            /** @description Rule set or cleared (audited `policy.set`); platform owners and operators only */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_share: {
         parameters: {
             query?: never;

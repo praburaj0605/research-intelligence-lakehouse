@@ -586,7 +586,7 @@ pub async fn query_run_csv(
 ) -> ApiResult<impl IntoResponse> {
     let scope = scope_for(&s, &u, tenant_id, Action::QueryRun).await?;
     let run = s.db.get_query_run(&scope, run_id).await?;
-    if !s.db.tenant_quotas(&scope).await?.allow_export {
+    if !s.db.export_allowed(&scope).await? {
         s.db.record_audit(
             &scope,
             AuditEvent::failure("query.export", "query_run", run_id)

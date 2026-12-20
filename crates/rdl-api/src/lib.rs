@@ -14,6 +14,7 @@ pub mod email;
 pub mod error;
 pub mod meaning;
 pub mod platform;
+pub mod policy;
 pub mod project_members;
 pub mod query;
 pub mod ratelimit;
@@ -121,6 +122,7 @@ pub fn app(state: AppState) -> Router {
         .merge(tenant_members::router())
         .merge(teams::router())
         .merge(support::router())
+        .merge(policy::router())
         .merge(budgets::router())
         .merge(access_reviews::router())
         .merge(audit_chain::router())

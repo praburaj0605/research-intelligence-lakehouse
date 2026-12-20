@@ -600,7 +600,7 @@ pub async fn download_file(
         ("ready", Some(k)) => k.to_string(),
         _ => return Err(ApiError::Conflict("The file is not ready.".into())),
     };
-    if !s.db.tenant_quotas(&scope).await?.allow_export {
+    if !s.db.export_allowed(&scope).await? {
         return refuse(
             &s,
             &scope,

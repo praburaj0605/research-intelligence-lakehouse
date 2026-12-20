@@ -107,6 +107,13 @@ impl Db {
             .bind(scope.tenant_id.as_uuid())
             .fetch_one(&mut *tx)
             .await?;
+        if let Some(cap) = self.platform_policy().await?.retention_max_days
+            && q.archive_retention_days.is_none_or(|d| d > cap)
+        {
+            return Err(DbError::Invalid(format!(
+                "archive_retention_days must be set and at most {cap} (platform rule)"
+            )));
+        }
         if let Some(f) = exceeds_ceiling(q, &plan_ceilings(&plan)) {
             return Err(DbError::Invalid(format!(
                 "{f} is above the limit of the {plan} plan"

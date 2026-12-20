@@ -10,6 +10,178 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/tenants/{tenant_id}/policy": {
+      "get": {
+        "tags": [
+          "policy"
+        ],
+        "operationId": "get_policy",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What applies to this organisation and which settings a platform rule has locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/policy/mfa": {
+      "put": {
+        "tags": [
+          "policy"
+        ],
+        "operationId": "set_mfa",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Required"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Set (audited `tenant.mfa_required`; owners only). A platform rule still applies if it is stricter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/policy": {
+      "get": {
+        "tags": [
+          "policy"
+        ],
+        "operationId": "platform_get_policy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPolicyView"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/policy/{key}": {
+      "put": {
+        "tags": [
+          "policy"
+        ],
+        "operationId": "platform_set_policy",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "export, ai, mfa or retention",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Rule set or cleared (audited `policy.set`); platform owners and operators only"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/fair-share": {
       "get": {
         "tags": [
@@ -12510,6 +12682,40 @@
           }
         }
       },
+      "EffectivePolicy": {
+        "type": "object",
+        "required": [
+          "export_allowed",
+          "ai_allowed",
+          "mfa_required"
+        ],
+        "properties": {
+          "export_allowed": {
+            "$ref": "#/components/schemas/PolicyItem_bool"
+          },
+          "ai_allowed": {
+            "$ref": "#/components/schemas/PolicyItem_bool"
+          },
+          "mfa_required": {
+            "$ref": "#/components/schemas/PolicyItem_bool"
+          },
+          "retention_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The organisation's archive retention in days (null = kept), and the platform's largest allowed value, if any."
+          },
+          "retention_max_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "description": "Error response body (documented in the OpenAPI contract).",
@@ -13131,6 +13337,40 @@
           }
         }
       },
+      "PlatformPolicyView": {
+        "type": "object",
+        "properties": {
+          "export": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "false = downloads are off in every organisation."
+          },
+          "ai": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "false = the copilot is off in every organisation."
+          },
+          "mfa": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true = every sign-in must carry MFA."
+          },
+          "retention_max_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Largest archive retention (days) an organisation may choose."
+          }
+        }
+      },
       "PlatformTenant": {
         "type": "object",
         "required": [
@@ -13194,6 +13434,47 @@
           "workspaces": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PolicyItem_bool": {
+        "type": "object",
+        "description": "One setting as an organisation sees it.",
+        "required": [
+          "effective",
+          "locked_by_platform"
+        ],
+        "properties": {
+          "effective": {
+            "type": "boolean"
+          },
+          "locked_by_platform": {
+            "type": "boolean",
+            "description": "True when a platform rule decides it and the organisation cannot change it."
+          }
+        }
+      },
+      "PolicyValue": {
+        "type": "object",
+        "required": [
+          "value",
+          "days"
+        ],
+        "properties": {
+          "value": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For `export`, `ai`, `mfa`. Null with a null `days` clears the rule."
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "For `retention`: the largest number of days."
           }
         }
       },
@@ -13878,6 +14159,17 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "Required": {
+        "type": "object",
+        "required": [
+          "required"
+        ],
+        "properties": {
+          "required": {
+            "type": "boolean"
           }
         }
       },

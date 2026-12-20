@@ -79,3 +79,6 @@ Project-level grants (project owners, team grants) are not in the review snapsho
 
 ## KI-056: Budgets are per project and person, not per workspace; alerts are pull-only
 Workspace budgets are not implemented (a project budget is the finer control). The 80 percent flag shows in `GET /usage` only; no email or webhook is sent. The usage numbers count runs started today, not compute used.
+
+## KI-057: Layered policy gaps
+(a) A retention cap is enforced when an organisation saves quotas; organisations already above it are not changed and the retention sweep does not clamp them. (b) The AI rule is checked in `ask` but has no test (the test deployment has no AI provider). (c) The MFA check relies on the token's `amr`; deployments whose provider omits it should set the platform rule only after confirming it. (d) Platform rules are all-or-nothing; no per-plan or per-organisation exceptions.

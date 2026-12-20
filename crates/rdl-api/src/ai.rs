@@ -112,7 +112,7 @@ pub async fn ask(
         ));
     }
     let policy = s.db.ai_policy(&scope).await?;
-    if !policy.enabled {
+    if !policy.enabled || !s.db.ai_allowed_by_platform().await? {
         return Err(ApiError::Status(
             StatusCode::FORBIDDEN,
             "ai_disabled",

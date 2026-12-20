@@ -395,3 +395,85 @@ async fn platform_roles_cannot_read_tenant_data() {
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn platform_rules_are_set_by_owners_and_operators_only() {
+    let s = state(false).await;
+    let (root, ops, sup) = (token("root"), token("pol-ops"), token("pol-sup"));
+    for t in [&root, &ops, &sup] {
+        sign_in(&s, t).await;
+    }
+    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    for (who, role) in [
+        ("pol-ops@example.org", "platform_operator"),
+        ("pol-sup@example.org", "support"),
+    ] {
+        call(
+            &s,
+            "PUT",
+            "/v1/platform/members",
+            Some(&root),
+            Some(json!({"email": who, "role": role})),
+        )
+        .await;
+    }
+    let put = |k: &str| format!("/v1/platform/policy/{k}");
+    let (st, _) = call(
+        &s,
+        "PUT",
+        &put("export"),
+        Some(&sup),
+        Some(json!({"value": false})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(
+        &s,
+        "PUT",
+        &put("export"),
+        Some(&ops),
+        Some(json!({"value": false})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (st, _) = call(
+        &s,
+        "PUT",
+        &put("retention"),
+        Some(&ops),
+        Some(json!({"days": 90})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    for (k, body) in [
+        ("nonsense", json!({"value": true})),
+        ("retention", json!({"days": 0})),
+        ("mfa", json!({"days": 5})),
+    ] {
+        let (st, _) = call(&s, "PUT", &put(k), Some(&ops), Some(body)).await;
+        assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{k}");
+    }
+    let (st, p) = call(&s, "GET", "/v1/platform/policy", Some(&sup), None).await;
+    assert_eq!(
+        (st, p["export"].clone(), p["retention_max_days"].clone()),
+        (StatusCode::OK, json!(false), json!(90))
+    );
+    let eve = token("pol-eve");
+    sign_in(&s, &eve).await;
+    let (st, _) = call(&s, "GET", "/v1/platform/policy", Some(&eve), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    // Clearing a rule.
+    let (st, _) = call(
+        &s,
+        "PUT",
+        &put("export"),
+        Some(&ops),
+        Some(json!({"value": null})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (_, p) = call(&s, "GET", "/v1/platform/policy", Some(&ops), None).await;
+    assert_eq!(p["export"], json!(null));
+    let (_, a) = call(&s, "GET", "/v1/platform/audit", Some(&root), None).await;
+    assert!(a.to_string().contains("policy.set"));
+}

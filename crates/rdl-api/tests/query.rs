@@ -1373,3 +1373,138 @@ async fn fair_share_and_project_budgets_limit_queries_and_usage_alerts_at_80_per
         "queries in other projects are not this project's"
     );
 }
+
+#[tokio::test]
+async fn platform_rules_beat_the_organisation_for_export_retention_and_mfa() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "lp").await;
+    let pool = e.t.admin.pool();
+    let csv = |run: String| format!("/v1/tenants/{tid}/query-runs/{run}/results.csv");
+    let (_, run) = call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/projects/{pid}/query-runs"),
+        Some(&tok),
+        Some(json!({"sql":"SELECT 1"})),
+    )
+    .await;
+    work(&e).await;
+    let run_id = run["id"].as_str().unwrap().to_string();
+    let (st, _) = call(&e.s, "GET", &csv(run_id.clone()), Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, p) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/policy"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (
+            p["export_allowed"]["effective"].clone(),
+            p["export_allowed"]["locked_by_platform"].clone()
+        ),
+        (json!(true), json!(false))
+    );
+
+    // Export off everywhere.
+    sqlx::query("INSERT INTO platform_policy (key, bool_value) VALUES ('export', false)")
+        .execute(pool)
+        .await
+        .unwrap();
+    let (st, r) = call(&e.s, "GET", &csv(run_id.clone()), Some(&tok), None).await;
+    assert_eq!(
+        (st, r["error"]["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("export_disabled"))
+    );
+    let (_, p) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/policy"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (
+            p["export_allowed"]["effective"].clone(),
+            p["export_allowed"]["locked_by_platform"].clone()
+        ),
+        (json!(false), json!(true))
+    );
+    sqlx::query("DELETE FROM platform_policy")
+        .execute(pool)
+        .await
+        .unwrap();
+
+    // Retention: at most 30 days, and "kept forever" is not allowed either.
+    sqlx::query("INSERT INTO platform_policy (key, int_value) VALUES ('retention', 30)")
+        .execute(pool)
+        .await
+        .unwrap();
+    let quotas = |d: Value| json!({"queries_per_day": null, "max_concurrent_queries": null, "max_interactive_rows": null, "max_job_rows": null, "query_memory_mb": null, "allow_export": true, "archive_retention_days": d});
+    let url = format!("/v1/tenants/{tid}/quotas");
+    for (d, want) in [
+        (json!(60), StatusCode::UNPROCESSABLE_ENTITY),
+        (json!(null), StatusCode::UNPROCESSABLE_ENTITY),
+        (json!(30), StatusCode::OK),
+        (json!(7), StatusCode::OK),
+    ] {
+        let (st, _) = call(&e.s, "PUT", &url, Some(&tok), Some(quotas(d.clone()))).await;
+        assert_eq!(st, want, "{d}");
+    }
+    sqlx::query("DELETE FROM platform_policy")
+        .execute(pool)
+        .await
+        .unwrap();
+
+    // MFA: a platform rule needs the sign-in to carry MFA; an organisation can ask for it too.
+    let mfa = format!("/v1/tenants/{tid}/policy/mfa");
+    sqlx::query("INSERT INTO platform_policy (key, bool_value) VALUES ('mfa', true)")
+        .execute(pool)
+        .await
+        .unwrap();
+    let (st, r) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/policy"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_ne!(st, StatusCode::OK, "{r}");
+    sqlx::query("DELETE FROM platform_policy")
+        .execute(pool)
+        .await
+        .unwrap();
+    let (st, p) = call(
+        &e.s,
+        "PUT",
+        &mfa,
+        Some(&tok),
+        Some(json!({"required": true})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        (
+            p["mfa_required"]["effective"].clone(),
+            p["mfa_required"]["locked_by_platform"].clone()
+        ),
+        (json!(true), json!(false))
+    );
+    let (st, _) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/workspaces"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_ne!(
+        st,
+        StatusCode::OK,
+        "the organisation now requires MFA and this sign-in has none"
+    );
+}

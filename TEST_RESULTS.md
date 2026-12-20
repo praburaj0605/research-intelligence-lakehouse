@@ -589,3 +589,5 @@ Backend regression 2026-12-20: all 41 rdl-api integration test files pass, run o
 
 2026-12-20: new route sweep over the whole contract (anonymous and foreign member): no leak; mutant (readiness probe not listed public) killed. workspace_owners and platform usage tests added.
 Backend regression 2026-12-20 (after 0055, 0056): all 42 rdl-api test files pass; web 133 tests; clippy and fmt clean.
+
+2026-12-20: pilot rehearsal test (W1, W2, W5) over synthetic education files passes; mutant killed.

@@ -1575,3 +1575,73 @@ async fn platform_usage_counts_each_organisation_for_platform_roles_only() {
     );
     assert!(!b["last_query_at"].is_null());
 }
+
+/// M7 rehearsal (W1, W2, W5): the pilot's synthetic education files go in through
+/// the upload path and a researcher's first questions are answered over them.
+/// Skipped when python3 is missing.
+#[tokio::test]
+async fn pilot_rehearsal_loads_the_synthetic_education_files_and_answers_questions() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/pilot/synthetic_education_data.py");
+    let made = std::process::Command::new("python3")
+        .arg(&script)
+        .arg(dir.path())
+        .arg("300")
+        .output();
+    if !made.is_ok_and(|o| o.status.success()) {
+        eprintln!("python3 not available; skipping the rehearsal");
+        return;
+    }
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "pilot").await;
+    for f in ["students", "attendance", "assessments", "survey"] {
+        let bytes = std::fs::read(dir.path().join(format!("{f}.csv"))).unwrap();
+        upload(&e, &tok, &tid, &pid, &format!("{f}.csv"), &bytes).await;
+    }
+    let (_, tables) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/projects/{pid}/tables"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let mut names: Vec<&str> = tables
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["alias"].as_str().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["assessments", "attendance", "students", "survey"]);
+
+    // Counts match what was generated: 300 students, 3 terms each, 2 subjects x 2 terms each.
+    let (st, r) = query(&e, &tok, &tid, &pid,
+        "SELECT (SELECT count(*) FROM students) AS a, (SELECT count(*) FROM attendance) AS b, (SELECT count(*) FROM assessments) AS c, (SELECT count(*) FROM survey) AS d").await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(r["rows"], json!([["300", "900", "1200", "300"]]));
+
+    // A join across files: mean maths score by family income, built in the data so low < high.
+    let (st, r) = query(&e, &tok, &tid, &pid,
+        "SELECT s.ses, avg(a.score) AS mean FROM students s JOIN assessments a ON a.student_id = s.student_id \
+         WHERE a.subject = 'math' GROUP BY s.ses ORDER BY mean").await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let order: Vec<&str> = r["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x[0].as_str().unwrap())
+        .collect();
+    assert_eq!(order, ["low", "middle", "high"], "{r}");
+
+    // Missingness exercise: some scores are blank, and the blanks are not zero.
+    let (st, r) = query(&e, &tok, &tid, &pid,
+        "SELECT count(*) FILTER (WHERE score IS NULL) AS missing, count(*) FILTER (WHERE score = 0) AS zeros FROM assessments").await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let (missing, zeros) = (
+        r["rows"][0][0].as_str().unwrap().parse::<i64>().unwrap(),
+        r["rows"][0][1].as_str().unwrap().parse::<i64>().unwrap(),
+    );
+    assert!(missing > 0 && zeros == 0, "{r}");
+}

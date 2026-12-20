@@ -43,7 +43,7 @@ Each workflow is a story a researcher completes without our help. A workflow pas
 - [ ] Backup and restore drill done on that deployment (`deploy/drills`), with the time recorded. **Open.**
 - [ ] The external penetration test is done and every high or critical finding is fixed (`docs/security/pentest-brief.md`). **Open: needs a tester.**
 - [ ] Real-service checks done with test accounts: one connector, the AI provider, the key service (KI-038, KI-040 to KI-046). **Open.**
-- [ ] Rehearsal with synthetic data passes W1 to W7. **Ready to run.**
+- [~] Rehearsal with synthetic data: W1, W2 and W5 pass automatically (`query.rs::pilot_rehearsal_...`). W3, W4, W6 and W7 need a person at the screen and the stats engine installed; run them on the reference deployment.
 - [ ] Each group has signed the data rules in section 5. **Open: needs the groups.**
 - [ ] Monitoring and an on-call contact named for the pilot window. **Open.**
 

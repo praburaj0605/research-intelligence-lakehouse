@@ -61,5 +61,4 @@ variable "ssh_public_key" {
   description = "SSH public key to install on the VM (optional; leave empty to skip)"
   type        = string
   default     = ""
-  sensitive   = true
 }

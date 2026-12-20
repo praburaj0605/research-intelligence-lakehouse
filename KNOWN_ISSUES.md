@@ -97,3 +97,6 @@ _2026-12-20_ OPEN (low). The `terraform` CI job failed at set-up because the pin
 
 ## KI-062 (RESOLVED 2026-12-20): rdl-db used `Uuid::new_v4` without enabling the `v4` feature
 Found by CI (the per-package clippy step). A whole-workspace build hid it because another crate enables `v4`. `rdl-db` now enables it itself; the domain-verification token stays random (not time-based v7).
+
+## KI-063 (FIXED, awaiting CI proof): Terraform job failed validate and fmt
+Found by CI on 2026-12-20, the first real run. (1) `ssh_public_key` was marked `sensitive`, and Terraform refuses a sensitive value in `for_each` (AWS and Azure dynamic blocks); a public key is not secret, so the flag is removed on all three clouds. (2) GCP `replication { auto {} }` put a nested block on one line, which HCL rejects. Terraform is not installed in my workspace, so the proof is the CI `terraform` job on the next run.

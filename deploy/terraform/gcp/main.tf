@@ -167,14 +167,18 @@ resource "google_project_iam_member" "vm_cloudbuild" {
 resource "google_secret_manager_secret" "admin" {
   secret_id = "${local.name}-admin"
   labels    = local.labels
-  replication { auto {} }
+  replication {
+    auto {}
+  }
   depends_on = [google_project_service.apis]
 }
 
 resource "google_secret_manager_secret" "db" {
   secret_id = "${local.name}-db"
   labels    = local.labels
-  replication { auto {} }
+  replication {
+    auto {}
+  }
   depends_on = [google_project_service.apis]
 }
 

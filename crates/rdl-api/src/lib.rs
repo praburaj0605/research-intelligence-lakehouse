@@ -22,6 +22,7 @@ pub mod scim;
 pub mod settings;
 pub mod stats;
 pub mod suggestions;
+pub mod support;
 pub mod teams;
 pub mod tenant_members;
 pub mod uploads;
@@ -117,6 +118,7 @@ pub fn app(state: AppState) -> Router {
         .merge(settings::router())
         .merge(tenant_members::router())
         .merge(teams::router())
+        .merge(support::router())
         .merge(audit_chain::router())
         .merge(platform::router())
         .merge(connectors::router())

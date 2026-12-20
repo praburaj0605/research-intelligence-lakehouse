@@ -20,6 +20,7 @@ pub mod project_members;
 pub mod query_runs;
 pub mod quotas;
 mod repo;
+pub mod support;
 pub mod teams;
 pub use repo::InviteOptions;
 pub mod reports;
@@ -63,6 +64,7 @@ pub use secretbox::SecretBox;
 pub use sso::{GroupRole, SSO_ROLES, SsoMapping, SsoSync};
 pub use stats_runs::{NewStatsRun, STATS_ANALYSES, STATS_JOB_KIND, StatsOutcome, StatsRun};
 pub use suggestions::{MEANING_ROLES, NewSuggestion, SUGGEST_JOB, Suggestion, SuggestionDecision};
+pub use support::{MySupportRequest, SupportDecision, SupportRequest};
 pub use tables::{
     DatasetSearchHit, DatasetTable, DatasetTableVersion, NewDatasetTable, NewTableReplacement,
     NewTableVersion, SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,

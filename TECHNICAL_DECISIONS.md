@@ -710,3 +710,7 @@ The route, the config list and the SQL function `platform_bootstrap_owner()` are
 - Applied to: SSO mapping change, SCIM token creation, owner grant, owner-request confirmation, organisation deletion request. Data export routes are not covered yet (no organisation-wide export exists; see C2).
 - Off by default in all manifests: the web app has no "sign in again" screen yet, so turning it on would strand users with old sessions. Remaining work: web re-authentication flow (OIDC `prompt=login&max_age=0`).
 - Tests: `tests/step_up.rs` (old, missing, future-dated, fresh, default-off; 3 mutants killed).
+
+## TD-092: Automated accessibility scan in the web tests (U1), 2026-12-20
+- `apps/web/src/features/a11y.test.tsx` renders nine pages with the fake API and runs axe-core on each (dev dependency `axe-core`). Colour contrast and landmark-region rules are off (jsdom has no layout); contrast stays a manual review item. A planted unlabelled button and an image without alt text failed all nine tests.
+- Not covered: pages that need seeded data (query results, reports, copilot), keyboard flows, screen-reader checks. Those stay in the manual accessibility review.

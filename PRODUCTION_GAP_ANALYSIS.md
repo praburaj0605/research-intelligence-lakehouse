@@ -93,7 +93,7 @@ What this does **not** prove: behaviour on real clouds, real identity providers,
 ### 4.5 Product, UX and accessibility
 | ID | Gap | Sev | Close | Fix |
 |---|---|---|---|---|
-| U1 | No automated accessibility checks and no audit against WCAG 2.2 AA | H | Me | Add axe checks to the web tests; keyboard and screen-reader pass on core workflows |
+| U1 | **PARTLY DONE (TD-092): axe scan of 9 pages in CI; manual keyboard and screen-reader review still open** No automated accessibility checks and no audit against WCAG 2.2 AA | H | Me | Add axe checks to the web tests; keyboard and screen-reader pass on core workflows |
 | U2 | English only; no translation layer | M | Me, You | Decide target languages before pilot groups outside English |
 | U3 | AI copilot never evaluated against a real model on real tasks (KI-041); the pilot success criteria depend on it | H | You, Me | Evaluation set from the education domain; measure plan quality and claim accuracy |
 | U4 | Statistics engine runs only where Python libraries are installed; the engine test is skipped here | M | Me | Run the engine tests in CI in the image; record the result |

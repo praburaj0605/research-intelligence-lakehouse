@@ -35,6 +35,9 @@ pub struct Claims {
     /// Authentication methods (RFC 8176), used for `require_mfa`.
     #[serde(default)]
     pub amr: Vec<String>,
+    /// When the person last signed in (OIDC `auth_time`, seconds since the epoch).
+    #[serde(default)]
+    pub auth_time: Option<i64>,
     /// OIDC `email_verified`. Invitations are only accepted for verified emails.
     #[serde(default)]
     pub email_verified: bool,
@@ -186,6 +189,27 @@ pub struct AuthUser {
     pub extra_claims: std::sync::Arc<serde_json::Value>,
     /// The sign-in carried multi-factor authentication (`amr` includes "mfa").
     pub mfa: bool,
+    /// OIDC `auth_time`: when the person last signed in, if the provider says.
+    pub auth_time: Option<i64>,
+}
+
+impl AuthUser {
+    /// S4: refuse a sensitive change unless the sign-in is recent. A missing `auth_time`
+    /// counts as not recent, so a provider that omits it cannot skip the check.
+    pub fn require_fresh(&self, s: &AppState) -> Result<(), ApiError> {
+        let max = s.settings.auth.step_up_max_age_secs as i64;
+        if max == 0 {
+            return Ok(());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        match self.auth_time {
+            Some(t) if now - t <= max && t <= now + 60 => Ok(()),
+            _ => Err(ApiError::StepUpRequired),
+        }
+    }
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -230,6 +254,7 @@ impl FromRequestParts<AppState> for AuthUser {
         Ok(AuthUser {
             user_id,
             mfa,
+            auth_time: claims.auth_time,
             subject: claims.sub,
             verified_email,
             extra_claims: std::sync::Arc::new(serde_json::Value::Object(claims.extra)),

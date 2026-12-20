@@ -27,6 +27,7 @@ browser ──► Keycloak (the deployment's broker, one realm) ──► the or
 - **Roles and organisations** come from the provider's groups through the SSO
   role mapping (TD-033, Workspace settings → Single sign-on). Each guide below
   says how to get a `groups` claim into the Keycloak token.
+- **Recent sign-in for sensitive changes (S4).** With `RDL_AUTH__STEP_UP_MAX_AGE_SECS=900` (0 = off, the default), changing SSO mapping, creating a SCIM token, granting or confirming ownership and requesting organisation deletion need a token whose `auth_time` is at most that many seconds old. A token without `auth_time` or with one in the future is refused with `403 step_up_required`. The identity provider has to send `auth_time` (Keycloak does) and the app has to send the person back to sign in again with `max_age=0`; that re-sign-in screen in the web app is still to build, so leave this off in production until it is.
 - **Multi-factor sign-in.** With `RDL_AUTH__REQUIRE_MFA=true` the API needs
   `mfa` in the token's `amr` claim. Pass the provider's MFA result through
   (the guides say how), or let Keycloak ask for a second factor itself

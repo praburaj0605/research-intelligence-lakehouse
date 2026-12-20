@@ -102,6 +102,7 @@ pub async fn create_token(
     Path(tenant_id): Path<Uuid>,
     Json(b): Json<NewScimToken>,
 ) -> ApiResult<(StatusCode, Json<CreatedScimToken>)> {
+    u.require_fresh(&s)?;
     let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     use base64::Engine as _;
     let raw: [u8; 32] = rdl_db::secretbox::random_bytes();

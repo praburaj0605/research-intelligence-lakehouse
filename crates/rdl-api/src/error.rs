@@ -15,6 +15,8 @@ pub enum ApiError {
     Forbidden,
     #[error("multi-factor authentication required")]
     MfaRequired,
+    #[error("recent sign-in required")]
+    StepUpRequired,
     #[error("not found")]
     NotFound,
     #[error("conflict")]
@@ -68,6 +70,11 @@ impl IntoResponse for ApiError {
                 StatusCode::FORBIDDEN,
                 "mfa_required",
                 "Sign in again with multi-factor authentication.".to_string(),
+            ),
+            ApiError::StepUpRequired => (
+                StatusCode::FORBIDDEN,
+                "step_up_required",
+                "Sign in again to confirm this change.".to_string(),
             ),
             ApiError::NotFound => (
                 StatusCode::NOT_FOUND,

@@ -704,3 +704,9 @@ The route, the config list and the SQL function `platform_bootstrap_owner()` are
 ## TD-090: Catalogue-driven isolation test and unique operation ids (S7, S10), 2026-12-20
 - `tests/rls_catalogue.rs` reads `pg_catalog`: every public table with a `tenant_id` column or a foreign key to `tenants` must have forced RLS and a policy; tables with a direct tenants FK must also be granted to `rdl_eraser`. Cascade-only children need no grant. One documented exemption: `platform_audit_events`.
 - `openapi.rs::operation_ids_are_unique_and_present` fails on a missing or duplicated operation id. Mutants killed (duplicate id; dropped FORCE).
+
+## TD-091: Recent sign-in (step-up) for sensitive organisation changes (S4), 2026-12-20
+- `auth.step_up_max_age_secs` (0 = off). `AuthUser::require_fresh` compares the OIDC `auth_time` claim with now; missing or future-dated counts as not recent. Error: 403 `step_up_required`.
+- Applied to: SSO mapping change, SCIM token creation, owner grant, owner-request confirmation, organisation deletion request. Data export routes are not covered yet (no organisation-wide export exists; see C2).
+- Off by default in all manifests: the web app has no "sign in again" screen yet, so turning it on would strand users with old sessions. Remaining work: web re-authentication flow (OIDC `prompt=login&max_age=0`).
+- Tests: `tests/step_up.rs` (old, missing, future-dated, fresh, default-off; 3 mutants killed).

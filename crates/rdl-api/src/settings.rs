@@ -75,6 +75,7 @@ pub async fn set_sso(
     Path(tenant_id): Path<Uuid>,
     Json(m): Json<SsoMapping>,
 ) -> ApiResult<Json<SsoMapping>> {
+    u.require_fresh(&s)?;
     let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     Ok(Json(s.db.set_sso_mapping(&scope, &m).await?))
 }

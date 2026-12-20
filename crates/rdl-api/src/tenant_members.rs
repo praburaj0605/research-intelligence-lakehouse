@@ -182,6 +182,7 @@ pub async fn set_member_owner(
     Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
     Json(b): Json<SetOwner>,
 ) -> ApiResult<(StatusCode, Json<TenantMember>)> {
+    u.require_fresh(&s)?;
     let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     let (m, pending) = s.db.set_member_owner(&scope, user_id, b.owner).await?;
     Ok((
@@ -216,6 +217,7 @@ pub async fn confirm_owner_request(
     u: AuthUser,
     Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<TenantMember>> {
+    u.require_fresh(&s)?;
     let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     Ok(Json(s.db.confirm_owner_request(&scope, user_id).await?))
 }
@@ -342,6 +344,7 @@ pub async fn request_deletion(
     u: AuthUser,
     Path(tenant_id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
+    u.require_fresh(&s)?;
     let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     s.db.request_tenant_deletion(&scope).await?;
     Ok(StatusCode::ACCEPTED)

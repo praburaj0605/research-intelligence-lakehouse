@@ -58,6 +58,7 @@ pub fn dev_auth() -> AuthSettings {
         jwks_url: None,
         algorithms: vec![],
         require_mfa: false,
+        step_up_max_age_secs: 0,
         leeway_secs: 0,
         jwks_ttl_secs: 600,
         jwks_min_refresh_secs: 30,

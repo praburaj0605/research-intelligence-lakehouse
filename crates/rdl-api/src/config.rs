@@ -427,6 +427,9 @@ pub struct AuthSettings {
     pub algorithms: Vec<String>,
     /// Reject tokens whose `amr` claim does not include "mfa".
     pub require_mfa: bool,
+    /// Sensitive actions (SSO, SCIM tokens, ownership, organisation deletion) need a sign-in
+    /// no older than this many seconds (`auth_time` claim). 0 turns the check off.
+    pub step_up_max_age_secs: u64,
     pub leeway_secs: u64,
     /// How long fetched keys are considered fresh.
     pub jwks_ttl_secs: u64,
@@ -537,6 +540,7 @@ impl Settings {
             .set_default("auth.audience", "rdl-api")?
             .set_default("auth.algorithms", vec!["RS256", "ES256"])?
             .set_default("auth.require_mfa", false)?
+            .set_default("auth.step_up_max_age_secs", 0)?
             .set_default("auth.leeway_secs", 30)?
             .set_default("auth.jwks_ttl_secs", 600)?
             .set_default("auth.jwks_min_refresh_secs", 30)?
@@ -765,6 +769,7 @@ mod tests {
                 jwks_url: None,
                 algorithms: vec!["RS256".into()],
                 require_mfa: false,
+                step_up_max_age_secs: 0,
                 leeway_secs: 30,
                 jwks_ttl_secs: 600,
                 jwks_min_refresh_secs: 30,

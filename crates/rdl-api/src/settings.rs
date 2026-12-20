@@ -4,7 +4,7 @@
 use crate::AppState;
 use crate::auth::AuthUser;
 use crate::error::ApiResult;
-use crate::routes::scope_for;
+use crate::routes::{scope_for, scope_owner};
 use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -61,7 +61,7 @@ pub async fn get_sso(
     u: AuthUser,
     Path(tenant_id): Path<Uuid>,
 ) -> ApiResult<Json<SsoMapping>> {
-    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     Ok(Json(s.db.sso_mapping(&scope).await?))
 }
 
@@ -75,7 +75,7 @@ pub async fn set_sso(
     Path(tenant_id): Path<Uuid>,
     Json(m): Json<SsoMapping>,
 ) -> ApiResult<Json<SsoMapping>> {
-    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageSettings).await?;
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageSettings).await?;
     Ok(Json(s.db.set_sso_mapping(&scope, &m).await?))
 }
 

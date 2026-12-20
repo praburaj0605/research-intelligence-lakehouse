@@ -117,6 +117,25 @@ pub(crate) async fn scope_for(
     Ok(scope)
 }
 
+/// As `scope_for`, and the caller must also be an owner of the organisation
+/// (AM-2): single sign-on, SCIM tokens, ownership and deletion requests.
+pub(crate) async fn scope_owner(
+    s: &AppState,
+    u: &AuthUser,
+    tenant: Uuid,
+    action: Action,
+) -> ApiResult<TenantScope> {
+    let scope = scope_for(s, u, tenant, action).await?;
+    if !s.db.is_tenant_owner(&scope).await? {
+        return Err(ApiError::Status(
+            StatusCode::FORBIDDEN,
+            "owner_required",
+            "Only an owner of the organisation can do this.".into(),
+        ));
+    }
+    Ok(scope)
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct MeResponse {
     user_id: Uuid,
@@ -183,6 +202,31 @@ async fn create_tenant(
 pub struct AddMember {
     email: String,
     role: String,
+    /// How long the invitation can be accepted, 1 to 90 days (default 14).
+    expires_in_days: Option<i64>,
+    /// When the access it grants ends (time-boxed access).
+    valid_until: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Queue the invitation email when the deployment sends mail. At most one per
+/// invitation per hour, however often it is re-sent.
+pub(crate) async fn enqueue_invitation_email(
+    s: &AppState,
+    scope: &TenantScope,
+    invitation: Uuid,
+) -> ApiResult<()> {
+    if s.settings.email.enabled() {
+        let hour = chrono::Utc::now().timestamp() / 3600;
+        let job = rdl_db::NewJob {
+            kind: crate::email::KIND.into(),
+            idempotency_key: format!("invitation-email:{invitation}:{hour}"),
+            project_id: None,
+            payload: serde_json::json!({ "invitation_id": invitation }),
+            max_attempts: 5,
+        };
+        s.db.enqueue_job(scope, job).await?;
+    }
+    Ok(())
 }
 
 #[utoipa::path(post, path = "/v1/tenants/{tenant_id}/members", tag = "tenants", params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = AddMember, responses((status = 202, description = "Invitation recorded; accepted when the person signs in with this verified email"), (status = 401, description = "Missing or invalid token", body = crate::error::ErrorBody), (status = 403, description = "Role does not allow this action", body = crate::error::ErrorBody), (status = 404, description = "Not found or not a member", body = crate::error::ErrorBody), (status = 409, description = "Already exists", body = crate::error::ErrorBody), (status = 422, description = "Invalid input", body = crate::error::ErrorBody)))]
@@ -194,20 +238,14 @@ async fn add_member(
 ) -> ApiResult<StatusCode> {
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     let role = Role::parse(&b.role).ok_or_else(|| ApiError::Invalid("unknown role".into()))?;
-    let invitation = s.db.invite_member(&scope, &b.email, role).await?;
-    // US-2.2: tell them, when the deployment sends email. At most one email
-    // per invitation per hour, however often it is re-sent.
-    if s.settings.email.enabled() {
-        let hour = chrono::Utc::now().timestamp() / 3600;
-        let job = rdl_db::NewJob {
-            kind: crate::email::KIND.into(),
-            idempotency_key: format!("invitation-email:{invitation}:{hour}"),
-            project_id: None,
-            payload: serde_json::json!({ "invitation_id": invitation }),
-            max_attempts: 5,
-        };
-        s.db.enqueue_job(&scope, job).await?;
-    }
+    let opts = rdl_db::InviteOptions {
+        expires_in_days: b.expires_in_days,
+        valid_until: b.valid_until,
+    };
+    let invitation =
+        s.db.invite_member_with(&scope, &b.email, role, opts)
+            .await?;
+    enqueue_invitation_email(&s, &scope, invitation).await?;
     // Same answer whether or not the email has an account (KI-009).
     Ok(StatusCode::ACCEPTED)
 }
@@ -424,7 +462,8 @@ async fn cancel_job(
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "Research Intelligence Lakehouse API", description = "Multi-tenant research data platform API."),
-    paths(crate::platform::platform_me, crate::platform::platform_bootstrap, crate::platform::list_members, crate::platform::set_member, crate::platform::list_tenants, crate::platform::create_tenant, crate::platform::set_status, crate::platform::list_audit,
+    paths(crate::tenant_members::set_member_owner, crate::tenant_members::set_member_expiry, crate::tenant_members::bulk_invite, crate::tenant_members::request_deletion,
+          crate::platform::platform_me, crate::platform::platform_bootstrap, crate::platform::list_members, crate::platform::set_member, crate::platform::list_tenants, crate::platform::create_tenant, crate::platform::set_status, crate::platform::list_audit,
           readyz, me, list_tenants, create_tenant, add_member, list_workspaces, create_workspace,
           list_projects, create_project, get_project, update_project, list_audit, list_jobs, get_job, cancel_job,
           crate::uploads::create_upload, crate::uploads::put_part, crate::uploads::complete_upload,

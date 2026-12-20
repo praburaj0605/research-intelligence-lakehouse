@@ -100,6 +100,22 @@ async fn main() -> anyhow::Result<()> {
         });
         tracing::info!("database imports enabled");
     }
+    // AM-2.4: time-boxed access ends on schedule (every minute; the API also
+    // refuses expired members at once, this removes the rows and audits it).
+    {
+        let db = db.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+            loop {
+                tick.tick().await;
+                match db.expire_memberships().await {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(members = n, "expired time-boxed memberships"),
+                    Err(e) => tracing::warn!(error = %e, "membership expiry failed"),
+                }
+            }
+        });
+    }
     // US-10.3: project erasure, and a daily retention sweep.
     rdl_lake::retention::register(&mut worker, storage.clone(), lake.clone());
     {

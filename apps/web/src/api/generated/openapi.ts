@@ -4,6 +4,70 @@
  */
 
 export interface paths {
+    "/v1/tenants/{tenant_id}/members/{user_id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_member_owner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/members/{user_id}/expiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_member_expiry"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/members/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bulk_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/deletion-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["request_deletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/me": {
         parameters: {
             query?: never;
@@ -1644,6 +1708,16 @@ export interface components {
         AddMember: {
             email: string;
             role: string;
+            /**
+             * Format: int64
+             * @description How long the invitation can be accepted, 1 to 90 days (default 14).
+             */
+            expires_in_days?: number | null;
+            /**
+             * Format: date-time
+             * @description When the access it grants ends (time-boxed access).
+             */
+            valid_until?: string | null;
         };
         AgentTaskOut: {
             /** Format: uuid */
@@ -1811,6 +1885,27 @@ export interface components {
              *     Applies to people who have not chosen a theme themselves.
              */
             default_theme?: string | null;
+        };
+        BulkEntry: {
+            email: string;
+            role: string;
+        };
+        BulkInvite: {
+            /** @description Up to 200 invitations. */
+            invitations: components["schemas"]["BulkEntry"][];
+            /** Format: int64 */
+            expires_in_days?: number | null;
+            /** Format: date-time */
+            valid_until?: string | null;
+        };
+        BulkRejected: {
+            /** @description Position in the request, from 0. */
+            index: number;
+            reason: string;
+        };
+        BulkResult: {
+            invited: number;
+            rejected: components["schemas"]["BulkRejected"][];
         };
         ClassificationView: {
             table: components["schemas"]["DatasetTable"];
@@ -2472,6 +2567,11 @@ export interface components {
             status_changed_at: string;
             /** Format: date-time */
             deletion_scheduled_at?: string | null;
+            /**
+             * Format: date-time
+             * @description An owner asked for deletion; the operator has not acted yet.
+             */
+            deletion_requested_at?: string | null;
             /** Format: int64 */
             members: number;
             /** Format: int64 */
@@ -2757,6 +2857,13 @@ export interface components {
             /** @description Why this label (kept with the review). */
             note?: string;
         };
+        SetExpiry: {
+            /**
+             * Format: date-time
+             * @description When access ends; null clears the end date.
+             */
+            valid_until?: string | null;
+        };
         SetMember: {
             /** @description Email of an existing workspace member. */
             email: string;
@@ -2765,6 +2872,9 @@ export interface components {
         };
         SetMemberRole: {
             role: string;
+        };
+        SetOwner: {
+            owner: boolean;
         };
         SetPlatformMember: {
             email: string;
@@ -2987,6 +3097,13 @@ export interface components {
             source: string;
             /** Format: date-time */
             joined_at: string;
+            /** @description An owner can change single sign-on, SCIM and ownership, and request deletion (AM-2). */
+            is_owner: boolean;
+            /**
+             * Format: date-time
+             * @description When this access ends, if it is time-boxed (AM-2.4).
+             */
+            valid_until?: string | null;
         };
         TenantMembers: {
             members: components["schemas"]["TenantMember"][];
@@ -3093,6 +3210,207 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    set_member_owner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Member's user id */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOwner"];
+            };
+        };
+        responses: {
+            /** @description Ownership set (audited `membership.owner`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantMember"];
+                };
+            };
+            /** @description Caller is not an owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Target is not an admin, or this is the last owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_member_expiry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description Member's user id */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetExpiry"];
+            };
+        };
+        responses: {
+            /** @description End date set (audited `membership.expiry`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantMember"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Owners and the last admin do not expire */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Date is in the past */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    bulk_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkInvite"];
+            };
+        };
+        responses: {
+            /** @description Each valid entry is invited; the rest are listed by position */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 200 entries, or bad options */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    request_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The platform operator is notified through the platform log (audited `tenant.deletion_requested`) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Caller is not an owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Organisation is not active */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     platform_me: {
         parameters: {
             query?: never;

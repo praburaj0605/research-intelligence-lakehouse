@@ -31,6 +31,8 @@ pub struct PlatformTenant {
     pub created_at: DateTime<Utc>,
     pub status_changed_at: DateTime<Utc>,
     pub deletion_scheduled_at: Option<DateTime<Utc>>,
+    /// An owner asked for deletion; the operator has not acted yet.
+    pub deletion_requested_at: Option<DateTime<Utc>>,
     pub members: i64,
     pub workspaces: i64,
 }

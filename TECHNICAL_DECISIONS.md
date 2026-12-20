@@ -631,3 +631,15 @@ _2026-12-20_
 - **Bootstrap.** The first owner claims the role with `POST /v1/platform/bootstrap`, allowed only for a verified email listed in `RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS` and only while no owner exists. The last owner can be neither demoted nor removed (locked, tested). The bootstrap function itself trusts the API's check (KI-048).
 - **Mutation checks.** Removing the suspension gate, the last-owner guard, the closed-creation check, or giving operators audit read, each fails a test.
 Accepted.
+
+## TD-073: Organisation owners, bulk invitations and time-boxed access (AM-2)
+_2026-12-20_
+- **An owner is an admin with a flag, not a new role.** `memberships.is_owner` (only with role `tenant_admin`, never with an end date; two CHECKs). The role enum, the row-level-security policies and every existing role check are unchanged, so nothing else moved. This replaces the proposal's separate `tenant_owner` role, which would have touched 19 places including the policies.
+- **What owners alone can do.** Read or change the single sign-on mapping, create/list/revoke SCIM tokens, give or take ownership, and ask the platform to delete the organisation (`tenant_request_deletion`, which checks ownership inside the database too). Other admin actions are unchanged. Existing organisations were backfilled: the creator, else the earliest admin, became an owner. Personal tenants: the person.
+- **Always at least one owner.** The last owner can neither give up ownership nor be demoted or removed (rows locked, tested). An owner must first give up ownership before being demoted or removed; granting ownership pins the membership to `manual`, so SSO sync never changes it. Operator-provisioned organisations invite their first admin as an owner.
+- **Transfer** is: grant a second owner, then step down. There is no second-owner confirmation (GAP-A in the gap analysis).
+- **Bulk invitations** (`POST …/members/bulk`, up to 200): valid entries are invited, the rest listed by position; one invitation lifetime (1 to 90 days) and one end date for all. Single invitations accept the same two options.
+- **Time-boxed access.** `memberships.valid_until`, set on a member or carried by an invitation. An expired member is refused at once (the scope lookup and "my organisations" ignore them) and the worker removes the row every minute, auditing `membership.expire`. Owners never expire, so an organisation cannot lose its last admin this way.
+- **Mutation checks.** Removing the SSO owner gate, the last-owner guard, the owner-before-removal rule, the expiry filter, or the database-side owner check on deletion requests each fails a test.
+- **Not done here.** Verified domains by DNS (AM-2.5): it needs a DNS client and a policy for who may claim a domain; sign-in routing stays an operator setting.
+Accepted.

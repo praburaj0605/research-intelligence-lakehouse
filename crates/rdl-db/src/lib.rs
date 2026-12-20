@@ -20,6 +20,7 @@ pub mod project_members;
 pub mod query_runs;
 pub mod quotas;
 mod repo;
+pub use repo::InviteOptions;
 pub mod reports;
 pub mod retention;
 pub mod scim;

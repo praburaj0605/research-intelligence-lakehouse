@@ -62,7 +62,7 @@ impl Db {
                 .await?
                 .ok_or(DbError::NotFound);
         };
-        insert_membership(&mut tx, tenant_id, user, Role::TenantAdmin).await?;
+        insert_membership(&mut tx, tenant_id, user, Role::TenantAdmin, true).await?;
         sqlx::query(
             "INSERT INTO workspaces (id, tenant_id, name, created_by) VALUES ($1, $2, $3, $4)",
         )
@@ -111,7 +111,7 @@ impl Db {
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
-        insert_membership(&mut tx, tenant_id, user, Role::TenantAdmin).await?;
+        insert_membership(&mut tx, tenant_id, user, Role::TenantAdmin, true).await?;
         audit::record(
             &mut tx,
             tenant.id,
@@ -138,7 +138,8 @@ impl Db {
         >(
             "SELECT t.id, t.kind, t.name, t.created_by, t.created_at, m.role
                FROM memberships m JOIN tenants t ON t.id = m.tenant_id
-              WHERE m.user_id = $1 ORDER BY t.created_at",
+              WHERE m.user_id = $1 AND (m.valid_until IS NULL OR m.valid_until > now())
+              ORDER BY t.created_at",
         )
         .bind(user.as_uuid())
         .fetch_all(&mut *tx)
@@ -171,7 +172,8 @@ impl Db {
     ) -> DbResult<Option<TenantScope>> {
         let mut tx = self.user_tx(user).await?;
         let role: Option<String> = sqlx::query_scalar(
-            "SELECT role FROM memberships WHERE tenant_id = $1 AND user_id = $2",
+            "SELECT role FROM memberships WHERE tenant_id = $1 AND user_id = $2
+                AND (valid_until IS NULL OR valid_until > now())",
         )
         .bind(tenant.as_uuid())
         .bind(user.as_uuid())
@@ -195,6 +197,28 @@ impl Db {
         email: &str,
         role: Role,
     ) -> DbResult<Uuid> {
+        self.invite_member_with(scope, email, role, InviteOptions::default())
+            .await
+    }
+
+    /// As `invite_member`, with the invitation's lifetime (1 to 90 days, default 14)
+    /// and an optional end date for the access it grants (AM-2.3, AM-2.4).
+    pub async fn invite_member_with(
+        &self,
+        scope: &TenantScope,
+        email: &str,
+        role: Role,
+        opts: InviteOptions,
+    ) -> DbResult<Uuid> {
+        let days = opts.expires_in_days.unwrap_or(14);
+        if !(1..=90).contains(&days) {
+            return Err(DbError::Invalid("expires_in_days".into()));
+        }
+        if let Some(v) = opts.valid_until
+            && (v <= chrono::Utc::now())
+        {
+            return Err(DbError::Invalid("valid_until".into()));
+        }
         if role == Role::PlatformAdmin {
             return Err(DbError::Invalid("role".into()));
         }
@@ -209,10 +233,11 @@ impl Db {
         }
         let mut tx = self.tenant_tx(scope).await?;
         let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO invitations (id, tenant_id, email, role, invited_by, expires_at)
-             VALUES ($1, $2, $3, $4, $5, now() + interval '14 days')
+            "INSERT INTO invitations (id, tenant_id, email, role, invited_by, expires_at, grant_valid_until)
+             VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7)
              ON CONFLICT (tenant_id, email) WHERE accepted_at IS NULL
-             DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by, expires_at = EXCLUDED.expires_at
+             DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by, expires_at = EXCLUDED.expires_at,
+                           grant_valid_until = EXCLUDED.grant_valid_until, as_owner = false
              RETURNING id",
         )
         .bind(Uuid::now_v7())
@@ -220,6 +245,8 @@ impl Db {
         .bind(&email)
         .bind(role.as_str())
         .bind(scope.actor.as_uuid())
+        .bind(days as i32)
+        .bind(opts.valid_until)
         .fetch_one(&mut *tx)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -276,8 +303,8 @@ impl Db {
             .bind(&email)
             .execute(&mut *tx)
             .await?;
-        let pending: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
-            "SELECT id, tenant_id, role FROM invitations
+        let pending: Vec<(Uuid, Uuid, String, bool, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+            "SELECT id, tenant_id, role, as_owner, grant_valid_until FROM invitations
               WHERE email = $1 AND accepted_at IS NULL AND expires_at > now() AND ($2::uuid IS NULL OR tenant_id = $2)
               ORDER BY created_at",
         )
@@ -286,18 +313,21 @@ impl Db {
         .fetch_all(&mut *tx)
         .await?;
         let mut joined = 0;
-        for (inv, tenant, role) in pending {
+        for (inv, tenant, role, as_owner, until) in pending {
             set_context(&mut tx, Some(tenant), Some(user.as_uuid())).await?;
             sqlx::query("SELECT set_config('app.user_email', $1, true)")
                 .bind(&email)
                 .execute(&mut *tx)
                 .await?;
             let added = sqlx::query(
-                "INSERT INTO memberships (tenant_id, user_id, role, source) VALUES ($1, $2, $3, 'invitation') ON CONFLICT DO NOTHING",
+                "INSERT INTO memberships (tenant_id, user_id, role, source, is_owner, valid_until)
+                 VALUES ($1, $2, $3, 'invitation', $4, $5) ON CONFLICT DO NOTHING",
             )
             .bind(tenant)
             .bind(user.as_uuid())
             .bind(&role)
+            .bind(as_owner)
+            .bind(if as_owner { None } else { until })
             .execute(&mut *tx)
             .await
             .map_err(DbError::from_sqlx)?
@@ -500,15 +530,28 @@ async fn insert_membership(
     tenant: TenantId,
     user: UserId,
     role: Role,
+    owner: bool,
 ) -> DbResult<()> {
-    sqlx::query("INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)")
-        .bind(tenant.as_uuid())
-        .bind(user.as_uuid())
-        .bind(role.as_str())
-        .execute(&mut **tx)
-        .await
-        .map_err(DbError::from_sqlx)?;
+    sqlx::query(
+        "INSERT INTO memberships (tenant_id, user_id, role, is_owner) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(tenant.as_uuid())
+    .bind(user.as_uuid())
+    .bind(role.as_str())
+    .bind(owner)
+    .execute(&mut **tx)
+    .await
+    .map_err(DbError::from_sqlx)?;
     Ok(())
+}
+
+/// Optional settings for an invitation (AM-2.3, AM-2.4).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct InviteOptions {
+    /// How long the invitation can be accepted: 1 to 90 days (default 14).
+    pub expires_in_days: Option<i64>,
+    /// When the access it grants ends. Never set for admins that become owners.
+    pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 fn validate_name(s: &str, max: usize) -> DbResult<&str> {

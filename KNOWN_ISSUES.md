@@ -55,3 +55,6 @@ _2026-12-20_ OPEN. AM-1 makes a suspended organisation read-only for people, but
 
 ## KI-048: First platform owner is claimed through the API's check
 _2026-12-20_ OPEN (accepted for now). `platform_bootstrap_owner()` is callable by the application role; only the API's allow-list of verified emails (`RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS`) and the "no owner yet" rule protect it. An attacker who can run arbitrary SQL as the application role could claim the role while there is no owner. Mitigation: bootstrap right after the first deployment, then the function returns false. Longer term: seed the first owner from the migration role at install time.
+
+## KI-049: Granting ownership needs no second confirmation
+_2026-12-20_ OPEN. One owner can make anyone an admin-owner. A compromised owner account can therefore add an attacker as owner and reach single sign-on and SCIM settings. Mitigation to build: a pending owner grant that a second owner (or the grantee, with recent MFA) confirms; until then the audit log (`membership.owner`) is the control.

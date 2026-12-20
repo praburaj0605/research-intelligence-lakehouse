@@ -11,7 +11,7 @@
 use crate::AppState;
 use crate::auth::AuthUser;
 use crate::error::ApiResult;
-use crate::routes::scope_for;
+use crate::routes::scope_owner;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -79,7 +79,7 @@ pub async fn list_tokens(
     u: AuthUser,
     Path(tenant_id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<ScimToken>>> {
-    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     Ok(Json(s.db.list_scim_tokens(&scope).await?))
 }
 
@@ -93,7 +93,7 @@ pub async fn create_token(
     Path(tenant_id): Path<Uuid>,
     Json(b): Json<NewScimToken>,
 ) -> ApiResult<(StatusCode, Json<CreatedScimToken>)> {
-    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     use base64::Engine as _;
     let raw: [u8; 32] = rdl_db::secretbox::random_bytes();
     let secret = format!(
@@ -115,7 +115,7 @@ pub async fn delete_token(
     u: AuthUser,
     Path((tenant_id, id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
-    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     s.db.delete_scim_token(&scope, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

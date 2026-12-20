@@ -183,6 +183,43 @@ async fn admins_manage_members_and_the_last_admin_stays() {
         .0,
         StatusCode::OK
     );
+    // The creator is an owner (AM-2): hand ownership over before stepping down.
+    assert_eq!(
+        call(
+            &s,
+            "PUT",
+            &format!("{rob_url}/owner"),
+            Some(&bea),
+            Some(json!({"owner": true}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &s,
+            "PUT",
+            &bea_url,
+            Some(&bea),
+            Some(json!({"role": "researcher"}))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(
+            &s,
+            "PUT",
+            &format!("{bea_url}/owner"),
+            Some(&bea),
+            Some(json!({"owner": false}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
     assert_eq!(
         call(
             &s,

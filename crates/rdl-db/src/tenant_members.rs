@@ -20,6 +20,10 @@ pub struct TenantMember {
     /// `manual` (created the organisation), `invitation` or `sso` (role mapping; may be changed back at sign-in).
     pub source: String,
     pub joined_at: DateTime<Utc>,
+    /// An owner can change single sign-on, SCIM and ownership, and request deletion (AM-2).
+    pub is_owner: bool,
+    /// When this access ends, if it is time-boxed (AM-2.4).
+    pub valid_until: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
@@ -40,7 +44,7 @@ pub struct TenantMembers {
 
 macro_rules! select_member {
     () => {
-        "SELECT m.user_id, u.email, u.display_name, m.role, m.source, m.created_at AS joined_at
+        "SELECT m.user_id, u.email, u.display_name, m.role, m.source, m.created_at AS joined_at, m.is_owner, m.valid_until
            FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE m.tenant_id = $1"
     };
@@ -81,6 +85,11 @@ impl Db {
         }
         let mut tx = self.tenant_tx(scope).await?;
         let current = lock_member_and_admins(&mut tx, scope, user_id).await?;
+        if current.2 && role != Role::TenantAdmin {
+            return Err(DbError::Conflict(
+                "An owner must give up ownership before changing role.".into(),
+            ));
+        }
         if current.0 == Role::TenantAdmin.as_str() && role != Role::TenantAdmin && current.1 <= 1 {
             return Err(DbError::Conflict(
                 "An organisation needs at least one admin. Make someone else an admin first."
@@ -116,6 +125,11 @@ impl Db {
     pub async fn remove_tenant_member(&self, scope: &TenantScope, user_id: Uuid) -> DbResult<()> {
         let mut tx = self.tenant_tx(scope).await?;
         let current = lock_member_and_admins(&mut tx, scope, user_id).await?;
+        if current.2 {
+            return Err(DbError::Conflict(
+                "An owner must give up ownership before being removed.".into(),
+            ));
+        }
         if current.0 == Role::TenantAdmin.as_str() && current.1 <= 1 {
             return Err(DbError::Conflict(
                 "An organisation needs at least one admin. Make someone else an admin first."
@@ -167,25 +181,181 @@ impl Db {
     }
 }
 
+impl Db {
+    /// Whether the actor is an owner of the organisation in scope (and not expired).
+    pub async fn is_tenant_owner(&self, scope: &TenantScope) -> DbResult<bool> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let o: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2
+                              AND is_owner AND (valid_until IS NULL OR valid_until > now()))",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(scope.actor.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(o)
+    }
+
+    /// Give or take ownership (AM-2.1, AM-2.2). The caller must be an owner (checked by the API).
+    /// Only admins can be owners, an owner never has an end date, and the last
+    /// owner can not give up ownership: hand it to someone else first.
+    pub async fn set_member_owner(
+        &self,
+        scope: &TenantScope,
+        user_id: Uuid,
+        owner: bool,
+    ) -> DbResult<TenantMember> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let owners: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM memberships WHERE tenant_id = $1 AND is_owner FOR UPDATE",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .fetch_all(&mut *tx)
+        .await?;
+        let cur: Option<(String, bool)> = sqlx::query_as(
+            "SELECT role, is_owner FROM memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (role, is_owner) = cur.ok_or(DbError::NotFound)?;
+        if owner && role != Role::TenantAdmin.as_str() {
+            return Err(DbError::Conflict(
+                "Only admins can be owners. Make them an admin first.".into(),
+            ));
+        }
+        if !owner && is_owner && owners.len() <= 1 {
+            return Err(DbError::Conflict(
+                "An organisation needs at least one owner. Make someone else an owner first."
+                    .into(),
+            ));
+        }
+        sqlx::query(
+            "UPDATE memberships SET is_owner = $3, valid_until = CASE WHEN $3 THEN NULL ELSE valid_until END,
+                    source = CASE WHEN $3 THEN 'manual' ELSE source END
+              WHERE tenant_id = $1 AND user_id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(user_id)
+        .bind(owner)
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let ev = AuditEvent::success("membership.owner", "user", user_id)
+            .with_metadata(serde_json::json!({ "owner": owner }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        let m: TenantMember = sqlx::query_as(concat!(select_member!(), " AND m.user_id = $2"))
+            .bind(scope.tenant_id.as_uuid())
+            .bind(user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(m)
+    }
+
+    /// Set or clear (`None`) when a member's access ends (AM-2.4). Owners never expire.
+    pub async fn set_member_expiry(
+        &self,
+        scope: &TenantScope,
+        user_id: Uuid,
+        valid_until: Option<DateTime<Utc>>,
+    ) -> DbResult<TenantMember> {
+        if valid_until.is_some_and(|v| v <= Utc::now()) {
+            return Err(DbError::Invalid("valid_until".into()));
+        }
+        let mut tx = self.tenant_tx(scope).await?;
+        let current = lock_member_and_admins(&mut tx, scope, user_id).await?;
+        if current.2 && valid_until.is_some() {
+            return Err(DbError::Conflict(
+                "An owner's access does not expire. Give up ownership first.".into(),
+            ));
+        }
+        if valid_until.is_some() && current.0 == Role::TenantAdmin.as_str() && current.1 <= 1 {
+            return Err(DbError::Conflict(
+                "An organisation needs at least one admin whose access does not expire.".into(),
+            ));
+        }
+        sqlx::query(
+            "UPDATE memberships SET valid_until = $3 WHERE tenant_id = $1 AND user_id = $2",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(user_id)
+        .bind(valid_until)
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let ev = AuditEvent::success("membership.expiry", "user", user_id)
+            .with_metadata(serde_json::json!({ "set": valid_until.is_some() }));
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        let m: TenantMember = sqlx::query_as(concat!(select_member!(), " AND m.user_id = $2"))
+            .bind(scope.tenant_id.as_uuid())
+            .bind(user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(m)
+    }
+
+    /// An owner asks the platform to delete the organisation (AM-2.1). The
+    /// operator decides; the request shows in both audit logs.
+    pub async fn request_tenant_deletion(&self, scope: &TenantScope) -> DbResult<()> {
+        let mut tx = self.tenant_tx(scope).await?;
+        sqlx::query("SELECT tenant_request_deletion($1)")
+            .bind(scope.tenant_id.as_uuid())
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| match &e {
+                sqlx::Error::Database(d) if d.code().as_deref() == Some("55P03") => {
+                    DbError::Conflict("is not active".into())
+                }
+                _ => DbError::from_sqlx(e),
+            })?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Remove memberships whose end date has passed (worker, AM-2.4).
+    pub async fn expire_memberships(&self) -> DbResult<i32> {
+        Ok(sqlx::query_scalar("SELECT expire_memberships()")
+            .fetch_one(self.pool())
+            .await?)
+    }
+}
+
 /// Lock the tenant's admin rows (so two admins cannot demote each other at once)
 /// and return the target's current role and the number of admins.
 async fn lock_member_and_admins(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope: &TenantScope,
     user_id: Uuid,
-) -> DbResult<(String, usize)> {
+) -> DbResult<(String, usize, bool)> {
     let admins: Vec<Uuid> = sqlx::query_scalar(
         "SELECT user_id FROM memberships WHERE tenant_id = $1 AND role = 'tenant_admin' FOR UPDATE",
     )
     .bind(scope.tenant_id.as_uuid())
     .fetch_all(&mut **tx)
     .await?;
-    let role: Option<String> = sqlx::query_scalar(
-        "SELECT role FROM memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE",
+    let row: Option<(String, bool)> = sqlx::query_as(
+        "SELECT role, is_owner FROM memberships WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE",
     )
     .bind(scope.tenant_id.as_uuid())
     .bind(user_id)
     .fetch_optional(&mut **tx)
     .await?;
-    Ok((role.ok_or(DbError::NotFound)?, admins.len()))
+    let (role, owner) = row.ok_or(DbError::NotFound)?;
+    Ok((role, admins.len(), owner))
 }

@@ -6,11 +6,12 @@
 use crate::AppState;
 use crate::auth::AuthUser;
 use crate::error::{ApiError, ApiResult};
-use crate::routes::scope_for;
+use crate::routes::{enqueue_invitation_email, scope_for, scope_owner};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{post, put};
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
 use rdl_core::{Action, Role};
 use rdl_db::{TenantMember, TenantMembers};
 use serde::Deserialize;
@@ -22,6 +23,19 @@ pub fn router() -> Router<AppState> {
         .route(
             "/v1/tenants/{tenant_id}/members/{user_id}",
             put(set_tenant_member_role).delete(remove_tenant_member),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/members/{user_id}/owner",
+            put(set_member_owner),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/members/{user_id}/expiry",
+            put(set_member_expiry),
+        )
+        .route("/v1/tenants/{tenant_id}/members/bulk", post(bulk_invite))
+        .route(
+            "/v1/tenants/{tenant_id}/deletion-request",
+            post(request_deletion),
         )
         .route(
             "/v1/tenants/{tenant_id}/invitations/revoke",
@@ -101,4 +115,136 @@ pub async fn revoke_invitation(
     let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
     s.db.revoke_invitation(&scope, &b.email).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetOwner {
+    owner: bool,
+}
+
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/members/{user_id}/owner", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("user_id" = Uuid, Path, description = "Member's user id")),
+    request_body = SetOwner,
+    responses((status = 200, description = "Ownership set (audited `membership.owner`)", body = TenantMember),
+              (status = 403, description = "Caller is not an owner", body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, description = "Target is not an admin, or this is the last owner", body = crate::error::ErrorBody)))]
+pub async fn set_member_owner(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<SetOwner>,
+) -> ApiResult<Json<TenantMember>> {
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    Ok(Json(s.db.set_member_owner(&scope, user_id, b.owner).await?))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetExpiry {
+    /// When access ends; null clears the end date.
+    valid_until: Option<DateTime<Utc>>,
+}
+
+#[utoipa::path(put, path = "/v1/tenants/{tenant_id}/members/{user_id}/expiry", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("user_id" = Uuid, Path, description = "Member's user id")),
+    request_body = SetExpiry,
+    responses((status = 200, description = "End date set (audited `membership.expiry`)", body = TenantMember),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, description = "Owners and the last admin do not expire", body = crate::error::ErrorBody),
+              (status = 422, description = "Date is in the past", body = crate::error::ErrorBody)))]
+pub async fn set_member_expiry(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<SetExpiry>,
+) -> ApiResult<Json<TenantMember>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    Ok(Json(
+        s.db.set_member_expiry(&scope, user_id, b.valid_until)
+            .await?,
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct BulkEntry {
+    email: String,
+    role: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct BulkInvite {
+    /// Up to 200 invitations.
+    invitations: Vec<BulkEntry>,
+    expires_in_days: Option<i64>,
+    valid_until: Option<DateTime<Utc>>,
+}
+
+#[derive(serde::Serialize, ToSchema)]
+pub struct BulkRejected {
+    /// Position in the request, from 0.
+    index: usize,
+    reason: String,
+}
+
+#[derive(serde::Serialize, ToSchema)]
+pub struct BulkResult {
+    invited: usize,
+    rejected: Vec<BulkRejected>,
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/members/bulk", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")), request_body = BulkInvite,
+    responses((status = 200, description = "Each valid entry is invited; the rest are listed by position", body = BulkResult),
+              (status = 403, body = crate::error::ErrorBody), (status = 422, description = "More than 200 entries, or bad options", body = crate::error::ErrorBody)))]
+pub async fn bulk_invite(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+    Json(b): Json<BulkInvite>,
+) -> ApiResult<Json<BulkResult>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    if b.invitations.is_empty() || b.invitations.len() > 200 {
+        return Err(ApiError::Invalid("between 1 and 200 invitations".into()));
+    }
+    let opts = rdl_db::InviteOptions {
+        expires_in_days: b.expires_in_days,
+        valid_until: b.valid_until,
+    };
+    let (mut invited, mut rejected) = (0, Vec::new());
+    for (index, e) in b.invitations.iter().enumerate() {
+        let Some(role) = Role::parse(&e.role) else {
+            rejected.push(BulkRejected {
+                index,
+                reason: "unknown role".into(),
+            });
+            continue;
+        };
+        match s.db.invite_member_with(&scope, &e.email, role, opts).await {
+            Ok(id) => {
+                enqueue_invitation_email(&s, &scope, id).await?;
+                invited += 1;
+            }
+            // Bad options apply to every entry: fail the request, not each row.
+            Err(rdl_db::DbError::Invalid(m)) if m == "expires_in_days" || m == "valid_until" => {
+                return Err(ApiError::Invalid(m));
+            }
+            Err(rdl_db::DbError::Invalid(m)) => rejected.push(BulkRejected { index, reason: m }),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(Json(BulkResult { invited, rejected }))
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/deletion-request", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id")),
+    responses((status = 202, description = "The platform operator is notified through the platform log (audited `tenant.deletion_requested`)"),
+              (status = 403, description = "Caller is not an owner", body = crate::error::ErrorBody),
+              (status = 409, description = "Organisation is not active", body = crate::error::ErrorBody)))]
+pub async fn request_deletion(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path(tenant_id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    let scope = scope_owner(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    s.db.request_tenant_deletion(&scope).await?;
+    Ok(StatusCode::ACCEPTED)
 }

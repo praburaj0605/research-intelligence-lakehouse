@@ -303,7 +303,7 @@ impl Db {
             .bind(&email)
             .execute(&mut *tx)
             .await?;
-        let pending: Vec<(Uuid, Uuid, String, bool, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        let pending: Vec<PendingInvite> = sqlx::query_as(
             "SELECT id, tenant_id, role, as_owner, grant_valid_until FROM invitations
               WHERE email = $1 AND accepted_at IS NULL AND expires_at > now() AND ($2::uuid IS NULL OR tenant_id = $2)
               ORDER BY created_at",
@@ -544,6 +544,15 @@ async fn insert_membership(
     .map_err(DbError::from_sqlx)?;
     Ok(())
 }
+
+/// An invitation being accepted: id, tenant, role, as owner, access end date.
+type PendingInvite = (
+    Uuid,
+    Uuid,
+    String,
+    bool,
+    Option<chrono::DateTime<chrono::Utc>>,
+);
 
 /// Optional settings for an invitation (AM-2.3, AM-2.4).
 #[derive(Debug, Clone, Copy, Default)]

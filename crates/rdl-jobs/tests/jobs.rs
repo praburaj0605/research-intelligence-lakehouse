@@ -502,3 +502,36 @@ async fn panicking_handler_is_retried_and_progress_is_reported() {
         Some("job handler panicked")
     );
 }
+
+/// AM-1.7 (KI-047): a suspended organisation's queued jobs wait; reinstating releases them.
+#[tokio::test]
+async fn suspended_organisations_jobs_are_not_claimed() {
+    let t = test_db().await;
+    let (s, _) = org(&t, "alice").await;
+    t.db.enqueue_job(&s, new_job("test.echo", "k1"))
+        .await
+        .unwrap();
+    make_runnable(&t).await;
+    let set = |status: &'static str| {
+        let admin = t.admin.pool().clone();
+        let id = s.tenant_id.as_uuid();
+        async move {
+            sqlx::query("UPDATE tenants SET status = $2 WHERE id = $1")
+                .bind(id)
+                .bind(status)
+                .execute(&admin)
+                .await
+                .unwrap();
+        }
+    };
+    let kinds = vec!["test.echo".to_string()];
+    for status in ["suspended", "pending_deletion"] {
+        set(status).await;
+        assert!(
+            t.worker.claim_job("w", &kinds, 30).await.unwrap().is_none(),
+            "{status}"
+        );
+    }
+    set("active").await;
+    assert!(t.worker.claim_job("w", &kinds, 30).await.unwrap().is_some());
+}

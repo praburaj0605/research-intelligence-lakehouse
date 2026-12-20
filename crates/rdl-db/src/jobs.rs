@@ -237,6 +237,7 @@ impl Db {
              WHERE id = (
                  SELECT id FROM jobs
                   WHERE status = 'queued' AND run_after <= now() AND kind = ANY($3)
+                    AND jobs_tenant_active(tenant_id)
                   ORDER BY run_after, id
                   FOR UPDATE SKIP LOCKED
                   LIMIT 1)

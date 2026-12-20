@@ -31,3 +31,5 @@ _Last updated: 2026-11-28 (Session 6)_
 **Version 2, 2026-11-28** adds the Phase I boundaries (B9–B12): outbound connections, the on-premises agent, SCIM, brokered IdPs, cloud AI providers and KMS, with threats T27–T40, residual risks and two more pentest priorities. On the way, KI-039 (a) was fixed: a plain-http storage endpoint from a catalog is now sent to the address the policy checked.
 
 Next, run the external penetration test from the plan in §6 of the threat model.
+
+See PRODUCTION_GAP_ANALYSIS.md (2026-12-20) for the current gap list; blockers: C1, R1, R2, S1.

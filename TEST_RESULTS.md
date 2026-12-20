@@ -579,3 +579,5 @@ Real defect found: email squatting via unverified emails in the unique `users.em
 
 ### Session 3: profiling
 `cargo test --workspace`: **92 passed / 0 failed**. CI run 45655691497: rust ✅, web ✅, containers ✅ ("worker profiled the file (status=200, rows=3)").
+
+- 2026-12-20: new suites platform (4), owners (4), teams (2), plan_quotas (1) pass; mutation checks recorded in TD-072 to TD-075. Full-workspace rerun still due.

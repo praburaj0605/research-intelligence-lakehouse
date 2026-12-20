@@ -21,3 +21,6 @@ _Last updated: 2026-12-04 (Session 7)_
 | 2 | 2026-11-25 | (continued) JOB-1 + US-2.4 jobs, STO-1 + DG-6 storage on RustFS, US-4.1/4.5 resumable uploads, US-4.2/4.3/4.6/4.7 ingestion + worker; compose stack ingests end to end in CI. Fixed: axum 2 MB body cap on parts (caught by test), disk exhaustion from test DBs and debug info |
 | 2a | 2026-11-25 | US-10.2a audit, ID-004 OIDC (API + web), US-1.4 OTel, US-1.1 OpenAPI contract, FE-1 design system + routing, compose verified in CI (KI-003/004). M0 exit criteria met. 2 real bugs found and fixed (missing provision audit, RustFS volume perms) |
 | 1 | 2026-11-25 | Bootstrap; specs imported; M0 tenancy foundation (US-1.3, 2.1, 2.3, 3.1 done; 1.1, 1.4, 1.5, 2.2, 2.5 partial); GitHub private repo + green CI |
+
+## 2026-12-20 Access management
+AM-1, AM-2, AM-3 and AM-4.1 are built and verified (TD-072 to TD-075). Remaining backlog and the production gap analysis: BACKLOG_TRACKER.md and PRODUCTION_GAP_ANALYSIS.md.

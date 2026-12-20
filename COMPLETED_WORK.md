@@ -360,3 +360,5 @@
 - API client methods + Zod schemas + contract checks (caught the untyped `DatasetFile.status`, fixed in the Rust spec with a status enum).
 - Tests: `src/features/files/files.test.tsx` (6); 23 web tests total.
 - Browser check: real API + worker + Vite + Chrome; uploaded a 500-row CSV through the UI, saw Scanning → Ready and the profile; light, dark and 375 px; no console errors, no page overflow. Fixed two visual issues (table border, status label case).
+
+- 2026-12-20: AM-1 platform admin, AM-1.7 worker suspension, AM-2 owners/expiry/bulk, AM-3 teams, AM-4.1 plan ceilings.

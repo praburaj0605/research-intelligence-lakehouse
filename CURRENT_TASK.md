@@ -56,3 +56,6 @@ _Last updated: 2026-11-28 (Session 6)_
 - A model provider and API key for real copilot use and evaluation (`RDL_AI__PROVIDER`, `RDL_AI__API_KEY`, `RDL_AI__MODEL`).
 - M7 pilot users.
 - To deploy for real: a Kubernetes cluster, PostgreSQL, S3 storage, Lakekeeper, ClamAV and an OIDC IdP (see `deploy/k8s/README.md`).
+
+## 2026-12-20
+Next: AM-1.8 erasure execution (blocker C1), then AM-6 consoles, then AM-4.2 to 4.4 and AM-5.

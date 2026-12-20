@@ -1,0 +1,68 @@
+# R5: Prometheus alert rules for the API. Metric names are the OTLP-to-Prometheus
+# translation of the instruments in crates/rdl-api/src/telemetry.rs
+# (http.server.request.duration -> http_server_request_duration_seconds,
+#  rdl.query.duration -> rdl_query_duration_seconds). Thresholds are starting points:
+# tune them after the pilot (docs/pilot/pilot-plan.md) gives real traffic.
+groups:
+  - name: rdl-api
+    rules:
+      - alert: RdlApiHighErrorRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum(rate(http_server_request_duration_seconds_count[5m])) > 0.02
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: "More than 2% of API requests fail with a server error"
+          runbook: "docs/runbooks/operations.md#api-errors"
+      - alert: RdlApiSlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~"/v1/tenants/.*/(query|copilot).*"}[5m]))) > 1.5
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "95th percentile of ordinary API requests is over 1.5 s"
+          runbook: "docs/runbooks/operations.md#slow-requests"
+      - alert: RdlApiNoTraffic
+        expr: sum(rate(http_server_request_duration_seconds_count[10m])) == 0
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "The API has received no requests for 15 minutes (or metrics stopped arriving)"
+          runbook: "docs/runbooks/operations.md#no-traffic"
+      - alert: RdlAuthFailuresSpike
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"401|403"}[5m])) > 5
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Sustained 401/403 responses: a broken sign-in setup or someone probing"
+          runbook: "docs/runbooks/operations.md#auth-failures"
+      - alert: RdlRateLimiting
+        expr: sum(rate(http_server_request_duration_seconds_count{http_response_status_code="429"}[5m])) > 1
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Callers are being rate limited for 10 minutes"
+          runbook: "docs/runbooks/operations.md#rate-limiting"
+  - name: rdl-queries
+    rules:
+      - alert: RdlQueryFailures
+        expr: |
+          sum(rate(rdl_query_duration_seconds_count{outcome!="ok"}[15m]))
+            / sum(rate(rdl_query_duration_seconds_count[15m])) > 0.25
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "More than a quarter of queries fail, are cancelled or time out"
+          runbook: "docs/runbooks/operations.md#query-failures"
+      - alert: RdlInteractiveQueriesSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(rdl_query_duration_seconds_bucket{mode="interactive"}[10m]))) > 20
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "95th percentile of interactive queries is over 20 s"
+          runbook: "docs/runbooks/operations.md#query-failures"

@@ -714,3 +714,8 @@ The route, the config list and the SQL function `platform_bootstrap_owner()` are
 ## TD-092: Automated accessibility scan in the web tests (U1), 2026-12-20
 - `apps/web/src/features/a11y.test.tsx` renders nine pages with the fake API and runs axe-core on each (dev dependency `axe-core`). Colour contrast and landmark-region rules are off (jsdom has no layout); contrast stays a manual review item. A planted unlabelled button and an image without alt text failed all nine tests.
 - Not covered: pages that need seeded data (query results, reports, copilot), keyboard flows, screen-reader checks. Those stay in the manual accessibility review.
+
+## TD-093: Alert and dashboard definitions with a consistency test (R5), 2026-12-20
+- `deploy/observability/alerts.yaml` (8 Prometheus rules), `dashboard.json` (6 Grafana panels), `docs/runbooks/operations.md` (first-response notes per alert).
+- `tests/observability_defs.rs` fails if a rule or panel names a metric the API does not emit, or an alert's runbook link has no matching heading (2 mutants killed).
+- Not done: loading the rules into a real Prometheus/Grafana, and routing alerts to a pager (needs the real environment, gap R1/I1). Thresholds are starting points.

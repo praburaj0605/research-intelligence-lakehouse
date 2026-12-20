@@ -651,3 +651,6 @@ Accepted.
 - **Management.** Teams and their members need `membership.manage`; project grants need project-manage rights (admins, project owners).
 - **Mutation checks.** Dropping the organisation-role cap, the team clause of visibility, the IdP read-only rule, the sync removal, the `team_source` gate on creation, and the `team_source` gate on sync each fail a test.
 - **Not done.** Workspace-level grants and SCIM Groups (KI-050).
+
+## TD-075: Plan ceilings on organisation quotas (AM-4.1)
+`standard` and `research` plans cap what an organisation may set (queries per day, concurrency, rows, memory); `enterprise` and unknown plans set no ceiling of their own. Only explicit values are checked: null still means the platform default, so existing behaviour is unchanged. Refusal is 422 naming the quota. Mutation check: reversing the comparison fails `quotas_cannot_exceed_the_plan`. Not done: workspace/project budgets, metering and alerts, layered policy (AM-4.2 to 4.4).

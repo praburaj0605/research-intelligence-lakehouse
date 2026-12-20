@@ -55,7 +55,7 @@ pub use platform::{PLANS, PLATFORM_ROLES, PlatformAuditEntry, PlatformMember, Pl
 pub use profiles::{DatasetProfile, NewProfile};
 pub use project_members::{PROJECT_ROLES, ProjectAccess, ProjectMember};
 pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
-pub use quotas::TenantQuotas;
+pub use quotas::{TenantQuotas, exceeds_ceiling, plan_ceilings};
 pub use reports::{OpenedShare, Report, ReportShare};
 pub use retention::{DueDeletion, PROJECT_DELETE_JOB, PROJECT_EXPORT_JOB};
 pub use scim::{ScimToken, ScimUser, ScimUserInput};

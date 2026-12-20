@@ -33,6 +33,50 @@ fn yes() -> bool {
     true
 }
 
+/// Ceilings a plan puts on what an organisation may set for itself (AM-4.1,
+/// TD-075); `None` means the plan sets no limit of its own.
+pub fn plan_ceilings(plan: &str) -> TenantQuotas {
+    let (q, c, r, j, m) = match plan {
+        "standard" => (5_000, 8, 1_000_000, 50_000_000_i64, 4_096),
+        "research" => (50_000, 32, 10_000_000, 500_000_000_i64, 16_384),
+        _ => {
+            return TenantQuotas {
+                allow_export: true,
+                ..Default::default()
+            };
+        }
+    };
+    TenantQuotas {
+        queries_per_day: Some(q),
+        max_concurrent_queries: Some(c),
+        max_interactive_rows: Some(r),
+        max_job_rows: Some(j),
+        query_memory_mb: Some(m),
+        allow_export: true,
+        archive_retention_days: None,
+    }
+}
+
+/// Names the first quota in `q` that is above the plan's ceiling.
+pub fn exceeds_ceiling(q: &TenantQuotas, ceil: &TenantQuotas) -> Option<&'static str> {
+    fn over<T: PartialOrd>(v: Option<T>, c: Option<T>) -> bool {
+        matches!((v, c), (Some(v), Some(c)) if v > c)
+    }
+    if over(q.queries_per_day, ceil.queries_per_day) {
+        Some("queries_per_day")
+    } else if over(q.max_concurrent_queries, ceil.max_concurrent_queries) {
+        Some("max_concurrent_queries")
+    } else if over(q.max_interactive_rows, ceil.max_interactive_rows) {
+        Some("max_interactive_rows")
+    } else if over(q.max_job_rows, ceil.max_job_rows) {
+        Some("max_job_rows")
+    } else if over(q.query_memory_mb, ceil.query_memory_mb) {
+        Some("query_memory_mb")
+    } else {
+        None
+    }
+}
+
 impl Db {
     /// The tenant's quotas (defaults when never set).
     pub async fn tenant_quotas(&self, scope: &TenantScope) -> DbResult<TenantQuotas> {
@@ -59,6 +103,15 @@ impl Db {
         q: &TenantQuotas,
     ) -> DbResult<TenantQuotas> {
         let mut tx = self.tenant_tx(scope).await?;
+        let plan: String = sqlx::query_scalar("SELECT plan FROM tenants WHERE id = $1")
+            .bind(scope.tenant_id.as_uuid())
+            .fetch_one(&mut *tx)
+            .await?;
+        if let Some(f) = exceeds_ceiling(q, &plan_ceilings(&plan)) {
+            return Err(DbError::Invalid(format!(
+                "{f} is above the limit of the {plan} plan"
+            )));
+        }
         sqlx::query(
             "INSERT INTO tenant_quotas (tenant_id, queries_per_day, max_concurrent_queries, max_interactive_rows,
                                         max_job_rows, query_memory_mb, allow_export, updated_by, archive_retention_days)
@@ -107,5 +160,32 @@ impl Db {
         .await?;
         tx.commit().await?;
         Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ceilings_bind_explicit_values_only() {
+        let std = plan_ceilings("standard");
+        let ok = TenantQuotas {
+            queries_per_day: Some(5_000),
+            allow_export: true,
+            ..Default::default()
+        };
+        assert_eq!(exceeds_ceiling(&ok, &std), None);
+        let big = TenantQuotas {
+            max_job_rows: Some(50_000_001),
+            ..ok.clone()
+        };
+        assert_eq!(exceeds_ceiling(&big, &std), Some("max_job_rows"));
+        assert_eq!(
+            exceeds_ceiling(&TenantQuotas::default(), &std),
+            None,
+            "null = platform default"
+        );
+        assert_eq!(exceeds_ceiling(&big, &plan_ceilings("enterprise")), None);
     }
 }

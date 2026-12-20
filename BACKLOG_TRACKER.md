@@ -189,7 +189,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-3.2 | Team grants on projects, capped by organisation role | P1 | L | DONE-V | workspace-level grants not built: projects only (TD-074) |
 | AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | PARTIAL | SSO claim sync DONE-V; SCIM Groups TODO |
 | AM-3.4 | Delegated member management for workspace owners | P2 | M | TODO | |
-| AM-4.1 | Plan defaults and ceilings; organisation quotas set within the plan | P1 | M | TODO | |
+| AM-4.1 | Plan ceilings; organisation quotas set within the plan | P1 | M | DONE-V | TD-075; null stays platform default |
 | AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | TODO | |
 | AM-4.3 | Usage metering and 80 percent alerts | P2 | M | TODO | |
 | AM-4.4 | Layered policy (MFA, export, AI, retention) with inheritance and locks | P2 | M | TODO | |

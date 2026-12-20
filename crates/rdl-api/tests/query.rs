@@ -1142,3 +1142,234 @@ async fn datasets_are_searchable_and_metadata_is_editable() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn fair_share_and_project_budgets_limit_queries_and_usage_alerts_at_80_percent() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "bg").await;
+    let pool = e.t.admin.pool();
+    let seed = |n: i64, project: String, actor_sub: &'static str| {
+        let tid = tid.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO query_runs (id, tenant_id, project_id, actor_id, mode, sql_text, sql_sha256, status)
+                 SELECT gen_random_uuid(), $1::uuid, $2::uuid, u.id, 'interactive', 'SELECT 1', repeat('0', 64), 'succeeded'
+                   FROM users u, generate_series(1, $3) WHERE u.email = $4",
+            )
+            .bind(&tid)
+            .bind(&project)
+            .bind(n as i32)
+            .bind(format!("{actor_sub}@example.org"))
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+    };
+    let (u, _) = (format!("/v1/tenants/{tid}/usage"), 0);
+    let share = format!("/v1/tenants/{tid}/fair-share");
+    let budget = format!("/v1/tenants/{tid}/projects/{pid}/budget");
+
+    // Nothing set: a query runs and usage reports no limit and no alert.
+    let (st, _) = query(&e, &tok, &tid, &pid, "SELECT 1").await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, us) = call(&e.s, "GET", &u, Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK, "{us}");
+    assert_eq!(
+        (
+            us["queries"].clone(),
+            us["alert"].clone(),
+            us["limit"].clone()
+        ),
+        (json!(1), json!(false), json!(null))
+    );
+
+    // A person's limit cannot exceed the organisation's own.
+    call(&e.s, "PUT", &format!("/v1/tenants/{tid}/quotas"), Some(&tok),
+        Some(json!({"queries_per_day": 10, "max_concurrent_queries": null, "max_interactive_rows": null, "max_job_rows": null, "query_memory_mb": null, "allow_export": true}))).await;
+    let (st, _) = call(
+        &e.s,
+        "PUT",
+        &share,
+        Some(&tok),
+        Some(json!({"queries_per_day": 11})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    let (st, _) = call(
+        &e.s,
+        "PUT",
+        &share,
+        Some(&tok),
+        Some(json!({"queries_per_day": 5})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 4 of the person's 5 (1 real + 3 seeded): 80 percent of the organisation's 10 is 8.
+    seed(3, pid.clone(), "bg").await;
+    let (st, _) = query(&e, &tok, &tid, &pid, "SELECT 1").await; // the 5th
+    assert_eq!(st, StatusCode::OK);
+    let (st, r) = query(&e, &tok, &tid, &pid, "SELECT 1").await; // the 6th
+    assert_eq!(st, StatusCode::TOO_MANY_REQUESTS, "{r}");
+    assert!(r.to_string().contains("You have used your 5"));
+
+    // Usage: 5 of 10 is 50 percent; the person is at 100 percent of their share.
+    let (_, us) = call(&e.s, "GET", &u, Some(&tok), None).await;
+    assert_eq!(
+        (
+            us["queries"].clone(),
+            us["percent"].clone(),
+            us["alert"].clone()
+        ),
+        (json!(5), json!(50), json!(false))
+    );
+    assert_eq!(
+        (
+            us["users"][0]["limit"].clone(),
+            us["users"][0]["alert"].clone()
+        ),
+        (json!(5), json!(true))
+    );
+
+    // A researcher who is not a project owner can change neither.
+    let tr = token("bg-res");
+    call(&e.s, "GET", "/v1/me", Some(&tr), None).await;
+    call(
+        &e.s,
+        "POST",
+        &format!("/v1/tenants/{tid}/members"),
+        Some(&tok),
+        Some(json!({"email":"bg-res@example.org","role":"researcher"})),
+    )
+    .await;
+    call(&e.s, "GET", "/v1/me", Some(&tr), None).await;
+    let (st, _) = call(
+        &e.s,
+        "PUT",
+        &share,
+        Some(&tr),
+        Some(json!({"queries_per_day": 2})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(
+        &e.s,
+        "PUT",
+        &budget,
+        Some(&tr),
+        Some(json!({"queries_per_day": 2})),
+    )
+    .await;
+    assert!(
+        st == StatusCode::FORBIDDEN || st == StatusCode::NOT_FOUND,
+        "{st}"
+    );
+    // Lifting the share leaves the project budget.
+    call(
+        &e.s,
+        "PUT",
+        &share,
+        Some(&tok),
+        Some(json!({"queries_per_day": null})),
+    )
+    .await;
+    let (st, _) = call(
+        &e.s,
+        "PUT",
+        &budget,
+        Some(&tok),
+        Some(json!({"queries_per_day": 6})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = query(&e, &tok, &tid, &pid, "SELECT 1").await; // the 6th in the project
+    assert_eq!(st, StatusCode::OK);
+    let (st, r) = query(&e, &tok, &tid, &pid, "SELECT 1").await;
+    assert_eq!(st, StatusCode::TOO_MANY_REQUESTS, "{r}");
+    assert!(r.to_string().contains("This project has used its 6"));
+    let (_, us) = call(&e.s, "GET", &u, Some(&tok), None).await;
+    assert_eq!(
+        (
+            us["projects"][0]["limit"].clone(),
+            us["projects"][0]["alert"].clone()
+        ),
+        (json!(6), json!(true))
+    );
+    assert_eq!(
+        (us["queries"].clone(), us["alert"].clone()),
+        (json!(6), json!(false)),
+        "6 of 10 is below 80 percent"
+    );
+    seed(2, pid.clone(), "bg").await;
+    let (_, us) = call(&e.s, "GET", &u, Some(&tok), None).await;
+    assert_eq!(
+        (us["percent"].clone(), us["alert"].clone()),
+        (json!(80), json!(true)),
+        "8 of 10 alerts"
+    );
+    // Counts are per person and per project: other people's and other projects'
+    // queries do not use up this person's share or this project's budget.
+    call(&e.s, "PUT", &format!("/v1/tenants/{tid}/quotas"), Some(&tok),
+        Some(json!({"queries_per_day": 100, "max_concurrent_queries": null, "max_interactive_rows": null, "max_job_rows": null, "query_memory_mb": null, "allow_export": true}))).await;
+    call(
+        &e.s,
+        "PUT",
+        &budget,
+        Some(&tok),
+        Some(json!({"queries_per_day": null})),
+    )
+    .await;
+    seed(3, pid.clone(), "bg-res").await;
+    call(
+        &e.s,
+        "PUT",
+        &share,
+        Some(&tok),
+        Some(json!({"queries_per_day": 9})),
+    )
+    .await; // tok has 6 + 2 seeded = 8
+    let (st, _) = query(&e, &tok, &tid, &pid, "SELECT 1").await;
+    assert_eq!(st, StatusCode::OK, "bg-res's 3 queries are not tok's");
+    call(
+        &e.s,
+        "PUT",
+        &share,
+        Some(&tok),
+        Some(json!({"queries_per_day": null})),
+    )
+    .await;
+    let (_, ws) = call(
+        &e.s,
+        "GET",
+        &format!("/v1/tenants/{tid}/workspaces"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    let (_, other) = call(
+        &e.s,
+        "POST",
+        &format!(
+            "/v1/tenants/{tid}/workspaces/{}/projects",
+            ws[0]["id"].as_str().unwrap()
+        ),
+        Some(&tok),
+        Some(json!({"title":"Other"})),
+    )
+    .await;
+    seed(5, other["id"].as_str().unwrap().to_string(), "bg").await;
+    call(
+        &e.s,
+        "PUT",
+        &budget,
+        Some(&tok),
+        Some(json!({"queries_per_day": 16})),
+    )
+    .await; // pid has 8+1+3 = 12 (+5 elsewhere)
+    let (st, _) = query(&e, &tok, &tid, &pid, "SELECT 1").await;
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "queries in other projects are not this project's"
+    );
+}

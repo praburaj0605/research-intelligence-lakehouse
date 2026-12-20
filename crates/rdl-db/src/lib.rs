@@ -10,6 +10,7 @@ pub mod agents;
 pub mod ai;
 pub mod audit;
 pub mod branding;
+pub mod budgets;
 pub mod connections;
 pub mod design;
 pub mod embeddings;
@@ -46,6 +47,7 @@ pub use ai::{
 };
 pub use audit::{AuditEvent, AuditRecord, ChainedAuditRecord, Outcome, with_request_id};
 pub use branding::Branding;
+pub use budgets::{Usage, UsageLine};
 pub use connections::{
     ConnectionInput, DataConnection, DataImport, ICEBERG_REST, ImportFile, ImportTarget,
     NewDataImport,

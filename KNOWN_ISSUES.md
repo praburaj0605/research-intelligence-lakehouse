@@ -76,3 +76,6 @@ _2026-12-20_ OPEN. Guests are hidden from organisation-wide projects (TD-079) bu
 
 ## KI-055: Access reviews cover organisation roles and guests only
 Project-level grants (project owners, team grants) are not in the review snapshot. Revisit with AM-3.4.
+
+## KI-056: Budgets are per project and person, not per workspace; alerts are pull-only
+Workspace budgets are not implemented (a project budget is the finer control). The 80 percent flag shows in `GET /usage` only; no email or webhook is sent. The usage numbers count runs started today, not compute used.

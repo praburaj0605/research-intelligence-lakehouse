@@ -190,8 +190,8 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | PARTIAL | SSO claim sync DONE-V; SCIM Groups TODO |
 | AM-3.4 | Delegated member management for workspace owners | P2 | M | TODO | |
 | AM-4.1 | Plan ceilings; organisation quotas set within the plan | P1 | M | DONE-V | TD-075; null stays platform default |
-| AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | TODO | |
-| AM-4.3 | Usage metering and 80 percent alerts | P2 | M | TODO | |
+| AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | DONE | TD-083; per-person share and per-project budget (workspace budgets deferred, KI-056) |
+| AM-4.3 | Usage metering and 80 percent alerts | P2 | M | DONE | TD-083; `GET /usage` with 80% flag, no new storage; push alerts deferred, KI-056 |
 | AM-4.4 | Layered policy (MFA, export, AI, retention) with inheritance and locks | P2 | M | TODO | |
 | AM-5.1 | Support break-glass: per-organisation switch, request, owner approval, time-box, read-only, revocable, visible | P2 | M | DONE | TD-081; test `support_access`; UI is part of AM-6.2 |
 | AM-5.2 | Access reviews (certify or remove admins, guests, project grants) | P2 | M | DONE | TD-082; test `access_reviews`; UI is part of AM-6.2 |

@@ -159,7 +159,11 @@ async fn check_daily_quota(
     s: &AppState,
     scope: &TenantScope,
     q: &rdl_db::TenantQuotas,
+    project: ProjectId,
 ) -> ApiResult<()> {
+    if let Some(m) = s.db.budget_breach(scope, project).await? {
+        return Err(crate::budgets::breach(m));
+    }
     if let Some(max) = q.queries_per_day
         && s.db.queries_today(scope).await? >= max as i64
     {
@@ -247,7 +251,7 @@ pub async fn run_query(
     let lake = s.lake.as_ref().ok_or_else(unavailable)?;
     let q = s.settings.query;
     let quotas = s.db.tenant_quotas(&scope).await?;
-    check_daily_quota(&s, &scope, &quotas).await?;
+    check_daily_quota(&s, &scope, &quotas, project).await?;
     let limits = apply_quotas(q.limits(), &quotas, true);
     let concurrency = quotas
         .max_concurrent_queries
@@ -391,7 +395,7 @@ pub async fn create_query_run(
         return Err(unavailable());
     }
     let q = s.settings.query;
-    check_daily_quota(&s, &scope, &s.db.tenant_quotas(&scope).await?).await?;
+    check_daily_quota(&s, &scope, &s.db.tenant_quotas(&scope).await?, project).await?;
     // Validate the statement and pins now, so a bad query fails fast.
     if let Err(e) = rdl_lake::query::check_sql(&req.sql) {
         audit_run(

@@ -94,3 +94,6 @@ _2026-12-20_ RESOLVED (billing fixed by the account owner; CI ran again at 14:18
 
 ## KI-061: setup-terraform action pin was unresolvable
 _2026-12-20_ OPEN (low). The `terraform` CI job failed at set-up because the pinned commit for `hashicorp/setup-terraform` does not exist. It now uses the `v3` tag. Replace with a verified commit SHA (run `pin-images`-style check from a machine that can resolve it).
+
+## KI-062 (RESOLVED 2026-12-20): rdl-db used `Uuid::new_v4` without enabling the `v4` feature
+Found by CI (the per-package clippy step). A whole-workspace build hid it because another crate enables `v4`. `rdl-db` now enables it itself; the domain-verification token stays random (not time-based v7).

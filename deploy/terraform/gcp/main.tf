@@ -23,7 +23,7 @@ provider "google-beta" {
 }
 
 locals {
-  name = "${var.project_name}-${var.environment}"
+  name   = "${var.project_name}-${var.environment}"
   labels = {
     project     = var.project_name
     environment = var.environment
@@ -89,8 +89,8 @@ resource "google_compute_firewall" "allow_ssh" {
 # ── KMS key ring and key ──────────────────────────────────────────────────────
 
 resource "google_kms_key_ring" "this" {
-  name     = "${local.name}-keyring"
-  location = var.region
+  name       = "${local.name}-keyring"
+  location   = var.region
   depends_on = [google_project_service.apis]
 }
 
@@ -274,9 +274,9 @@ resource "google_billing_budget" "monthly" {
   }
 
   all_updates_rule {
-    monitored_resource_types = []
-    pubsub_topic             = null
-    schema_version           = "1.0"
+    monitored_resource_types       = []
+    pubsub_topic                   = null
+    schema_version                 = "1.0"
     disable_default_iam_recipients = false
   }
 

@@ -365,16 +365,10 @@ async fn bulk_invitations_and_time_boxed_access() {
 
 #[tokio::test]
 async fn platform_provisioned_first_admin_is_an_owner() {
-    let (s, _t) = common::state_and_db(dev_auth()).await;
-    let mut st = (*s.settings).clone();
-    st.platform.bootstrap_owner_emails = vec!["root@example.org".into()];
-    let s = rdl_api::AppState {
-        settings: std::sync::Arc::new(st),
-        ..s
-    };
+    let (s, t) = common::state_and_db(dev_auth()).await;
     let (root, dean) = (token("root"), token("dean"));
     call(&s, "GET", "/v1/me", Some(&root), None).await;
-    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    common::grant_platform_owner(&t.admin, "root@example.org").await;
     let (_, c) = call(
         &s,
         "POST",

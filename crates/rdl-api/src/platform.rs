@@ -19,7 +19,6 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/v1/platform/me", get(platform_me))
-        .route("/v1/platform/bootstrap", post(platform_bootstrap))
         .route("/v1/platform/members", get(list_members).put(set_member))
         .route(
             "/v1/platform/tenants",
@@ -48,32 +47,6 @@ pub struct PlatformMe {
 #[utoipa::path(get, path = "/v1/platform/me", tag = "platform",
     responses((status = 200, body = PlatformMe), (status = 401, body = crate::error::ErrorBody)))]
 pub async fn platform_me(State(s): State<AppState>, u: AuthUser) -> ApiResult<Json<PlatformMe>> {
-    Ok(Json(PlatformMe {
-        role: s.db.platform_role(u.user_id).await?,
-    }))
-}
-
-#[utoipa::path(post, path = "/v1/platform/bootstrap", tag = "platform",
-    responses((status = 200, description = "Caller is now the first platform owner (audited `platform_member.set`)", body = PlatformMe),
-              (status = 403, description = "Email is not on the bootstrap list", body = crate::error::ErrorBody),
-              (status = 409, description = "A platform owner already exists", body = crate::error::ErrorBody)))]
-pub async fn platform_bootstrap(
-    State(s): State<AppState>,
-    u: AuthUser,
-) -> ApiResult<Json<PlatformMe>> {
-    let listed = u.verified_email.as_deref().is_some_and(|e| {
-        s.settings
-            .platform
-            .bootstrap_owner_emails
-            .iter()
-            .any(|b| b.trim().eq_ignore_ascii_case(e))
-    });
-    if !listed {
-        return Err(ApiError::Forbidden);
-    }
-    if !s.db.platform_bootstrap(u.user_id).await.map_err(deny)? {
-        return Err(ApiError::Conflict("already has a platform owner".into()));
-    }
     Ok(Json(PlatformMe {
         role: s.db.platform_role(u.user_id).await?,
     }))

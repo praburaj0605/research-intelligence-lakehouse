@@ -21,18 +21,18 @@ fn token(sub: &str) -> String {
     .unwrap()
 }
 
-async fn state(open: bool) -> rdl_api::AppState {
+async fn state(open: bool) -> (rdl_api::AppState, rdl_db::Db) {
     let t = rdl_db::testing::test_db().await;
     let mut s = common::settings(dev_auth());
-    s.platform.bootstrap_owner_emails = vec!["root@example.org".into()];
     s.platform.org_creation = Some(if open {
         rdl_api::config::OrgCreation::Open
     } else {
         rdl_api::config::OrgCreation::Closed
     });
     // Keep the test database alive for the state's lifetime.
+    let admin = t.admin.clone();
     Box::leak(Box::new(t.admin.clone()));
-    rdl_api::AppState::new(t.db.clone(), s).unwrap()
+    (rdl_api::AppState::new(t.db.clone(), s).unwrap(), admin)
 }
 
 async fn sign_in(s: &rdl_api::AppState, t: &str) -> Value {
@@ -43,27 +43,34 @@ async fn sign_in(s: &rdl_api::AppState, t: &str) -> Value {
 
 #[tokio::test]
 async fn bootstrap_roles_and_provisioning() {
-    let s = state(false).await;
+    let (s, admin) = state(false).await;
     let (root, ops, aud, eve) = (token("root"), token("ops"), token("aud"), token("eve"));
     for t in [&root, &ops, &aud, &eve] {
         sign_in(&s, t).await;
     }
-    // Nobody has a platform role yet; an unlisted email cannot bootstrap.
+    // Nobody has a platform role yet, and there is no way to claim one through the API.
     let (_, me) = call(&s, "GET", "/v1/platform/me", Some(&eve), None).await;
     assert_eq!(me["role"], Value::Null);
     let (st, _) = call(&s, "POST", "/v1/platform/bootstrap", Some(&eve), None).await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(st == StatusCode::NOT_FOUND || st == StatusCode::METHOD_NOT_ALLOWED, "{st}");
     let (st, _) = call(&s, "GET", "/v1/platform/tenants", Some(&eve), None).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
+    // The application role cannot grant it either, even with SQL of its own.
+    let app_role_grant = sqlx::query("SELECT platform_bootstrap_owner()")
+        .execute(s.db.pool())
+        .await;
+    assert!(app_role_grant.is_err());
+    // Nobody who has not signed in can be made an owner by the operator command.
+    assert!(!admin.grant_platform_owner_by_email("ghost@example.org").await.unwrap());
 
-    // The listed email becomes the first owner, once.
-    let (st, me) = call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
-    assert_eq!(
-        (st, me["role"].as_str()),
-        (StatusCode::OK, Some("platform_owner"))
-    );
-    let (st, _) = call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
-    assert_eq!(st, StatusCode::CONFLICT);
+    // The operator command makes the first owner. It can be run again (idempotent).
+    common::grant_platform_owner(&admin, "root@example.org").await;
+    common::grant_platform_owner(&admin, "ROOT@example.org").await;
+    let (_, me) = call(&s, "GET", "/v1/platform/me", Some(&root), None).await;
+    assert_eq!(me["role"], "platform_owner");
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM platform_audit_events WHERE action = 'platform_member.set' AND metadata->>'source' = 'operator_command'")
+        .fetch_one(admin.pool()).await.unwrap();
+    assert_eq!(n, 2);
 
     // Owners assign roles; operators and auditors cannot.
     for (who, role) in [
@@ -196,10 +203,10 @@ async fn bootstrap_roles_and_provisioning() {
 
 #[tokio::test]
 async fn suspension_is_read_only_and_lifecycle_rules_hold() {
-    let s = state(false).await;
+    let (s, admin) = state(false).await;
     let (root, dean) = (token("root"), token("dean"));
     sign_in(&s, &root).await;
-    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    common::grant_platform_owner(&admin, "root@example.org").await;
     let (_, c) = call(
         &s,
         "POST",
@@ -332,7 +339,7 @@ async fn suspension_is_read_only_and_lifecycle_rules_hold() {
 
 #[tokio::test]
 async fn closed_creation_blocks_self_service_but_not_personal_tenants() {
-    let closed = state(false).await;
+    let (closed, _) = state(false).await;
     let bea = token("bea");
     let me = sign_in(&closed, &bea).await;
     assert!(me["personal_tenant_id"].is_string());
@@ -348,7 +355,7 @@ async fn closed_creation_blocks_self_service_but_not_personal_tenants() {
         (st, e["error"]["code"].as_str()),
         (StatusCode::FORBIDDEN, Some("org_creation_closed"))
     );
-    let open = state(true).await;
+    let (open, _) = state(true).await;
     let (st, _) = call(
         &open,
         "POST",
@@ -362,10 +369,10 @@ async fn closed_creation_blocks_self_service_but_not_personal_tenants() {
 
 #[tokio::test]
 async fn platform_roles_cannot_read_tenant_data() {
-    let s = state(true).await;
+    let (s, admin) = state(true).await;
     let (root, bea) = (token("root"), token("bea"));
     sign_in(&s, &root).await;
-    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    common::grant_platform_owner(&admin, "root@example.org").await;
     let (_, t) = call(
         &s,
         "POST",
@@ -398,12 +405,12 @@ async fn platform_roles_cannot_read_tenant_data() {
 
 #[tokio::test]
 async fn platform_rules_are_set_by_owners_and_operators_only() {
-    let s = state(false).await;
+    let (s, admin) = state(false).await;
     let (root, ops, sup) = (token("root"), token("pol-ops"), token("pol-sup"));
     for t in [&root, &ops, &sup] {
         sign_in(&s, t).await;
     }
-    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    common::grant_platform_owner(&admin, "root@example.org").await;
     for (who, role) in [
         ("pol-ops@example.org", "platform_operator"),
         ("pol-sup@example.org", "support"),

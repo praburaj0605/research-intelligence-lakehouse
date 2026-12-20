@@ -108,3 +108,10 @@ pub async fn call(
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
 }
+
+/// Make a person (who has signed in once) a platform owner, the way an operator
+/// does: on the database owner's connection, never through the API.
+#[allow(dead_code)]
+pub async fn grant_platform_owner(admin: &rdl_db::Db, email: &str) {
+    assert!(admin.grant_platform_owner_by_email(email).await.unwrap(), "{email} has not signed in");
+}

@@ -628,7 +628,7 @@ _2026-12-20_
 - **Lifecycle.** `active`, `suspended`, `pending_deletion` (30-day grace) and `erased` (set only by the erasure job, AM-1.8). Allowed: active to suspended or pending_deletion, suspended to active or pending_deletion, pending_deletion back to active. A reason is required to suspend or schedule deletion and is shown to the organisation's admins.
 - **Suspension is read-only for people.** `scope_for` refuses every action that is not a plain read (tenant, workspace, project, audit and job reads), queries included, with 403 `tenant_suspended`. Workers still run existing jobs (KI-047).
 - **Creation modes.** `RDL_PLATFORM__ORG_CREATION=open|closed`; unset means `closed` in staging and production and `open` in dev and test. There is no request queue: an operator runs `POST /v1/platform/tenants` (name, plan, first admin email). The first admin joins when they sign in with that verified email, like any invitation. Personal tenants are unaffected.
-- **Bootstrap.** The first owner claims the role with `POST /v1/platform/bootstrap`, allowed only for a verified email listed in `RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS` and only while no owner exists. The last owner can be neither demoted nor removed (locked, tested). The bootstrap function itself trusts the API's check (KI-048).
+- **Bootstrap (changed by TD-088: now `rdl-api platform-owner <email>`, run by an operator; the text that follows is the original design).** The first owner claimed the role with `POST /v1/platform/bootstrap`, allowed only for a verified email listed in `RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS` and only while no owner exists. The last owner can be neither demoted nor removed (locked, tested). The bootstrap function itself trusts the API's check (KI-048).
 - **Mutation checks.** Removing the suspension gate, the last-owner guard, the closed-creation check, or giving operators audit read, each fails a test.
 Accepted.
 
@@ -690,3 +690,6 @@ An organisation's SSO `email_domains` used to route anyone with that email domai
 
 ## TD-087: Workspace owners (AM-3.4), 2026-12-20
 A `workspace_owners` table (tenant, workspace, user), set only by organisation admins, audited (`workspace.owner_add` and `workspace.owner_remove`). `app_workspace_owner_of(project)` is true for a named owner who is still a non-guest, non-read-only, non-auditor member; it is added to `app_project_manageable` and `app_project_member`, so RLS and the API agree. Chosen over a full workspace-membership model because the organisation, project and team layers already cover the other cases.
+
+## TD-088: No runtime claim of the first platform owner (S3), 2026-12-20
+The route, the config list and the SQL function `platform_bootstrap_owner()` are removed (migration 0057). An operator runs `rdl-api platform-owner <email>` with the database owner connection. Chosen over a seeded migration because the person must exist first and the grant must be repeatable and audited.

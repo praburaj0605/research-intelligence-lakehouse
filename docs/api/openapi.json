@@ -2614,46 +2614,6 @@
         }
       }
     },
-    "/v1/platform/bootstrap": {
-      "post": {
-        "tags": [
-          "platform"
-        ],
-        "operationId": "platform_bootstrap",
-        "responses": {
-          "200": {
-            "description": "Caller is now the first platform owner (audited `platform_member.set`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformMe"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Email is not on the bootstrap list",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A platform owner already exists",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/platform/members": {
       "get": {
         "tags": [

@@ -301,7 +301,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269ef065 # v3.2.0
+      - uses: hashicorp/setup-terraform@v3 # SHA pin was unresolvable (KI-061); pin once verified
         with:
           terraform_version: "1.9.8"
       - name: Terraform format check

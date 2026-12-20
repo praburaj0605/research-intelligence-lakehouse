@@ -217,7 +217,7 @@ pub struct Settings {
     pub email: crate::email::EmailSettings,
     /// Report sharing (TD-067). `RDL_REPORTS__PUBLIC_LINKS=true` allows links that need no sign-in.
     pub reports: ReportSettings,
-    /// Platform operations (AM-1, TD-072). `RDL_PLATFORM__ORG_CREATION`, `RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS`.
+    /// Platform operations (AM-1, TD-072). `RDL_PLATFORM__ORG_CREATION`. The first owner is granted by `rdl-api platform-owner <email>`.
     pub platform: PlatformSettings,
     pub log_json: bool,
     /// Export traces and metrics over OTLP (endpoint from OTEL_EXPORTER_OTLP_*).
@@ -242,8 +242,6 @@ pub enum OrgCreation {
 pub struct PlatformSettings {
     /// Unset: `closed` in staging and production, `open` otherwise.
     pub org_creation: Option<OrgCreation>,
-    /// Verified emails that may claim the first platform owner role, while there is none.
-    pub bootstrap_owner_emails: Vec<String>,
 }
 
 impl PlatformSettings {

@@ -95,16 +95,34 @@ impl Db {
         Ok(r)
     }
 
-    /// Become the first platform owner. `false` when an owner already exists.
-    /// The caller (the API) decides who may try: see `RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS`.
-    pub async fn platform_bootstrap(&self, user: UserId) -> DbResult<bool> {
-        let mut tx = self.user_tx(user).await?;
-        let r: bool = sqlx::query_scalar("SELECT platform_bootstrap_owner()")
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(plat)?;
+    /// Operator action: make a person who has signed in once a platform owner.
+    /// Run on the database owner's connection only (`rdl-api platform-owner`):
+    /// the application role cannot do this. Returns `false` when nobody with
+    /// that email has signed in yet.
+    pub async fn grant_platform_owner_by_email(&self, email: &str) -> DbResult<bool> {
+        let mut tx = self.pool().begin().await?;
+        let uid: Option<(Uuid,)> = sqlx::query_as(
+            "INSERT INTO platform_members (user_id, role, added_by)
+             SELECT id, 'platform_owner', id FROM users WHERE lower(email) = lower($1)
+             ON CONFLICT (user_id) DO UPDATE SET role = 'platform_owner'
+             RETURNING user_id",
+        )
+        .bind(email.trim())
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((uid,)) = uid else {
+            return Ok(false);
+        };
+        sqlx::query(
+            "INSERT INTO platform_audit_events (id, actor_id, action, tenant_id, outcome, metadata)
+             VALUES (gen_random_uuid(), $1, 'platform_member.set', NULL, 'success',
+                     jsonb_build_object('role', 'platform_owner', 'source', 'operator_command'))",
+        )
+        .bind(uid)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
-        Ok(r)
+        Ok(true)
     }
 
     /// Set (or with `None` remove) a platform member's role by email.

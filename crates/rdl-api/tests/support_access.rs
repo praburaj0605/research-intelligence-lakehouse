@@ -25,7 +25,6 @@ fn token(sub: &str) -> String {
 async fn support_access_needs_the_switch_an_owner_and_is_read_only() {
     let t = rdl_db::testing::test_db().await;
     let mut cfg = common::settings(dev_auth());
-    cfg.platform.bootstrap_owner_emails = vec!["sa-root@example.org".into()];
     cfg.platform.org_creation = Some(rdl_api::config::OrgCreation::Closed);
     let pool = t.admin.pool().clone();
     Box::leak(Box::new(t.admin.clone()));
@@ -39,7 +38,7 @@ async fn support_access_needs_the_switch_an_owner_and_is_read_only() {
     for tk in [&root, &dean, &bob, &sam] {
         call(&s, "GET", "/v1/me", Some(tk), None).await;
     }
-    call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None).await;
+    common::grant_platform_owner(&t.admin, "sa-root@example.org").await;
     let (st, _) = call(
         &s,
         "PUT",

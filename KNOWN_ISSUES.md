@@ -53,8 +53,8 @@ _Last updated: 2026-11-25 (Session 3)_
 ## KI-047: Workers keep running jobs for suspended organisations
 _2026-12-20_ RESOLVED by AM-1.7 (worker claim skips suspended organisations; test `suspended_organisations_jobs_are_not_claimed`). Original: AM-1 makes a suspended organisation read-only for people, but queued and running jobs (imports, statistics, exports) still complete. Fix: the worker claim query skips organisations whose status is not active (AM-1.7).
 
-## KI-048: First platform owner is claimed through the API's check
-_2026-12-20_ OPEN (accepted for now). `platform_bootstrap_owner()` is callable by the application role; only the API's allow-list of verified emails (`RDL_PLATFORM__BOOTSTRAP_OWNER_EMAILS`) and the "no owner yet" rule protect it. An attacker who can run arbitrary SQL as the application role could claim the role while there is no owner. Mitigation: bootstrap right after the first deployment, then the function returns false. Longer term: seed the first owner from the migration role at install time.
+## KI-048: First platform owner claimed through the API's check
+_2026-12-20_ RESOLVED (S3, migration 0057). The runtime route and the SQL function are gone. The first owner is granted by `rdl-api platform-owner <email>` on the database owner's connection (`RDL_MIGRATE_DATABASE_URL`), after that person has signed in once; the grant is audited with `source: operator_command`. Tests: `platform.rs::bootstrap_roles_and_provisioning`.
 
 ## KI-049: Granting ownership needs no second confirmation
 _2026-12-20_ OPEN. One owner can make anyone an admin-owner. A compromised owner account can therefore add an attacker as owner and reach single sign-on and SCIM settings. Mitigation to build: a pending owner grant that a second owner (or the grantee, with recent MFA) confirms; until then the audit log (`membership.owner`) is the control.
@@ -90,4 +90,7 @@ Verification is one-shot: once verified, a domain is not re-checked if the TXT r
 Workspaces have no membership of their own, so a workspace owner is a named organisation member (not a guest, not read-only or auditor) who manages the member lists and team grants of that workspace's projects and can see them, restricted ones included. They cannot write content they are not a member of, change organisation settings, or reach other workspaces. A workspace owner could add themselves to a project and so read its data; this is the delegated power and every change is audited. Not built: workspace-level quotas or roles beyond owner.
 
 ## KI-060: CI is down again (KI-034 reopened)
-_2026-12-20_ OPEN. Every GitHub Actions job fails to start with the billing message; the 2026-12-19 fix did not hold. No commit since has a CI result. Needs the account owner to fix billing or the spending limit, then re-run `ci`.
+_2026-12-20_ RESOLVED (billing fixed by the account owner; CI ran again at 14:18 UTC). Every GitHub Actions job fails to start with the billing message; the 2026-12-19 fix did not hold. No commit since has a CI result. Needs the account owner to fix billing or the spending limit, then re-run `ci`.
+
+## KI-061: setup-terraform action pin was unresolvable
+_2026-12-20_ OPEN (low). The `terraform` CI job failed at set-up because the pinned commit for `hashicorp/setup-terraform` does not exist. It now uses the `v3` tag. Replace with a verified commit SHA (run `pin-images`-style check from a machine that can resolve it).

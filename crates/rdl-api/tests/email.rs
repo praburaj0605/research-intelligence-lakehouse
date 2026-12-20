@@ -227,16 +227,10 @@ async fn provisioning_emails_the_first_admin() {
         from: "Research Lakehouse <noreply@example.org>".into(),
         public_url: "https://rdl.example.org".into(),
     };
-    settings.platform.bootstrap_owner_emails = vec!["em-root@example.org".into()];
     let s = AppState::new(t.db.clone(), settings).unwrap();
     let root = token("em-root");
     call(&s, "GET", "/v1/me", Some(&root), None).await;
-    assert_eq!(
-        call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None)
-            .await
-            .0,
-        StatusCode::OK
-    );
+    common::grant_platform_owner(&t.admin, "em-root@example.org").await;
     let (st, v) = call(
         &s,
         "POST",

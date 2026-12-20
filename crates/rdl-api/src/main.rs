@@ -7,6 +7,22 @@ async fn main() -> anyhow::Result<()> {
     settings.resolve_wrapped_keys().await?;
     let _telemetry = rdl_api::telemetry::init(settings.log_json, settings.otel_enabled)?;
     // `rdl-api migrate`: apply migrations and exit (Kubernetes migration Job).
+    // `rdl-api platform-owner <email>`: grant the first platform owner (S3) with
+    // the database owner's connection, then exit. The person must have signed in once.
+    if std::env::args().nth(1).as_deref() == Some("platform-owner") {
+        let email = std::env::args()
+            .nth(2)
+            .ok_or_else(|| anyhow::anyhow!("usage: rdl-api platform-owner <email>"))?;
+        let url = settings.migrate_database_url.as_deref().ok_or_else(|| {
+            anyhow::anyhow!("platform-owner needs RDL_MIGRATE_DATABASE_URL (the database owner)")
+        })?;
+        let owner = Db::connect(url, 1).await?;
+        if !owner.grant_platform_owner_by_email(&email).await? {
+            anyhow::bail!("nobody with that email has signed in yet; sign in once, then run this again");
+        }
+        tracing::info!("platform owner granted");
+        return Ok(());
+    }
     let migrate_only = std::env::args().nth(1).as_deref() == Some("migrate");
 
     if settings.run_migrations || migrate_only {

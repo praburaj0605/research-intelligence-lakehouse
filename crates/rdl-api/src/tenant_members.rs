@@ -14,15 +14,50 @@ use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use rdl_core::{Action, Role};
 use rdl_db::{TenantMember, TenantMembers};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+#[derive(Deserialize, ToSchema)]
+pub struct Offboard {
+    /// Who takes over the projects the member owns; required when they own any.
+    transfer_to: Option<Uuid>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Offboarded {
+    projects_transferred: usize,
+}
+
+#[utoipa::path(post, path = "/v1/tenants/{tenant_id}/members/{user_id}/offboard", tag = "tenants",
+    params(("tenant_id" = Uuid, Path, description = "Tenant id"), ("user_id" = Uuid, Path, description = "User id")),
+    request_body = Offboard,
+    responses((status = 200, description = "Removed; owned projects handed over (audited `membership.offboard`)", body = Offboarded),
+              (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, description = "Owns projects and no successor named, an owner, or the last admin", body = crate::error::ErrorBody),
+              (status = 422, body = crate::error::ErrorBody)))]
+pub async fn offboard_member(
+    State(s): State<AppState>,
+    u: AuthUser,
+    Path((tenant_id, user_id)): Path<(Uuid, Uuid)>,
+    Json(b): Json<Offboard>,
+) -> ApiResult<Json<Offboarded>> {
+    let scope = scope_for(&s, &u, tenant_id, Action::TenantManageMembers).await?;
+    let n = s.db.offboard_member(&scope, user_id, b.transfer_to).await?;
+    Ok(Json(Offboarded {
+        projects_transferred: n,
+    }))
+}
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
             "/v1/tenants/{tenant_id}/members/{user_id}",
             put(set_tenant_member_role).delete(remove_tenant_member),
+        )
+        .route(
+            "/v1/tenants/{tenant_id}/members/{user_id}/offboard",
+            post(offboard_member),
         )
         .route(
             "/v1/tenants/{tenant_id}/members/{user_id}/owner",

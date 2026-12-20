@@ -156,6 +156,93 @@ impl Db {
         Ok(())
     }
 
+    /// Remove a member and hand their projects to `transfer_to` (AM-5.4).
+    /// Every project the member owns gets the new owner first; with none
+    /// named, a member who still owns projects cannot be offboarded. Returns
+    /// the number of projects handed over.
+    pub async fn offboard_member(
+        &self,
+        scope: &TenantScope,
+        user_id: Uuid,
+        transfer_to: Option<Uuid>,
+    ) -> DbResult<usize> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let current = lock_member_and_admins(&mut tx, scope, user_id).await?;
+        if current.2 {
+            return Err(DbError::Conflict(
+                "An owner must give up ownership before being offboarded.".into(),
+            ));
+        }
+        if current.0 == Role::TenantAdmin.as_str() && current.1 <= 1 {
+            return Err(DbError::Conflict(
+                "An organisation needs at least one admin. Make someone else an admin first."
+                    .into(),
+            ));
+        }
+        let owned: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT project_id FROM project_members
+              WHERE tenant_id = $1 AND user_id = $2 AND role = 'project_owner'",
+        )
+        .bind(scope.tenant_id.as_uuid())
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        if !owned.is_empty() {
+            let to = transfer_to.ok_or_else(|| {
+                DbError::Conflict(format!(
+                    "This member owns {} project(s); choose who takes them over.",
+                    owned.len()
+                ))
+            })?;
+            if to == user_id {
+                return Err(DbError::Invalid("transfer_to must be someone else".into()));
+            }
+            let ok: Option<(Uuid,)> = sqlx::query_as(
+                "SELECT user_id FROM memberships WHERE tenant_id = $1 AND user_id = $2
+                   AND (valid_until IS NULL OR valid_until > now()) AND NOT is_guest",
+            )
+            .bind(scope.tenant_id.as_uuid())
+            .bind(to)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if ok.is_none() {
+                return Err(DbError::Invalid(
+                    "transfer_to must be a current, non-guest member".into(),
+                ));
+            }
+            for p in &owned {
+                sqlx::query(
+                    "INSERT INTO project_members (tenant_id, project_id, user_id, role, added_by)
+                     VALUES ($1, $2, $3, 'project_owner', $4)
+                     ON CONFLICT (tenant_id, project_id, user_id) DO UPDATE SET role = 'project_owner'",
+                )
+                .bind(scope.tenant_id.as_uuid())
+                .bind(p)
+                .bind(to)
+                .bind(scope.actor.as_uuid())
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        sqlx::query("DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2")
+            .bind(scope.tenant_id.as_uuid())
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        let ev = AuditEvent::success("membership.offboard", "user", user_id).with_metadata(
+            serde_json::json!({ "role": current.0, "projects_transferred": owned.len(), "transfer_to": transfer_to }),
+        );
+        audit::record(
+            &mut tx,
+            scope.tenant_id.as_uuid(),
+            scope.actor.as_uuid(),
+            &ev,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(owned.len())
+    }
+
     /// Withdraw a pending invitation (kept as history, marked expired).
     pub async fn revoke_invitation(&self, scope: &TenantScope, email: &str) -> DbResult<()> {
         let email = email.trim().to_lowercase();

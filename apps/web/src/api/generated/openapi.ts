@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/v1/tenants/{tenant_id}/members/{user_id}/offboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["offboard_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/audit/export": {
         parameters: {
             query?: never;
@@ -2707,6 +2723,16 @@ export interface components {
              */
             expires_in_days?: number;
         };
+        Offboard: {
+            /**
+             * Format: uuid
+             * @description Who takes over the projects the member owns; required when they own any.
+             */
+            transfer_to?: string | null;
+        };
+        Offboarded: {
+            projects_transferred: number;
+        };
         /** @enum {string} */
         Outcome: "success" | "denied" | "failure";
         PendingInvitation: {
@@ -3452,6 +3478,68 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    offboard_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tenant id */
+                tenant_id: string;
+                /** @description User id */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Offboard"];
+            };
+        };
+        responses: {
+            /** @description Removed; owned projects handed over (audited `membership.offboard`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offboarded"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Owns projects and no successor named, an owner, or the last admin */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     export: {
         parameters: {
             query?: {

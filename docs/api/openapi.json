@@ -10,6 +10,95 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/tenants/{tenant_id}/members/{user_id}/offboard": {
+      "post": {
+        "tags": [
+          "tenants"
+        ],
+        "operationId": "offboard_member",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "description": "Tenant id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Offboard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Removed; owned projects handed over (audited `membership.offboard`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offboarded"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Owns projects and no successor named, an owner, or the last admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/audit/export": {
       "get": {
         "tags": [
@@ -11892,6 +11981,31 @@
             "type": "integer",
             "format": "int64",
             "description": "Default 30, at most 365."
+          }
+        }
+      },
+      "Offboard": {
+        "type": "object",
+        "properties": {
+          "transfer_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who takes over the projects the member owns; required when they own any."
+          }
+        }
+      },
+      "Offboarded": {
+        "type": "object",
+        "required": [
+          "projects_transferred"
+        ],
+        "properties": {
+          "projects_transferred": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

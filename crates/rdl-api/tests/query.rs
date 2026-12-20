@@ -1508,3 +1508,66 @@ async fn platform_rules_beat_the_organisation_for_export_retention_and_mfa() {
         "the organisation now requires MFA and this sign-in has none"
     );
 }
+
+#[tokio::test]
+async fn platform_usage_counts_each_organisation_for_platform_roles_only() {
+    let e = env().await;
+    let (tok, tid, pid) = project(&e.s, "pu-a").await;
+    let (_, tid_b, pid_b) = project(&e.s, "pu-b").await;
+    let pool = e.t.admin.pool();
+    sqlx::query("UPDATE tenants SET kind = 'organization' WHERE id = ANY($1::uuid[])")
+        .bind(vec![tid.clone(), tid_b.clone()])
+        .execute(pool)
+        .await
+        .unwrap();
+    // A is used today by two people; B has one old query; one is outside 7 days.
+    for (t, p, who, n, age) in [
+        (&tid, &pid, "pu-a", 3, "0 days"),
+        (&tid, &pid, "pu-b", 1, "0 days"),
+        (&tid_b, &pid_b, "pu-b", 2, "3 days"),
+        (&tid_b, &pid_b, "pu-a", 4, "20 days"),
+    ] {
+        sqlx::query(
+            "INSERT INTO query_runs (id, tenant_id, project_id, actor_id, mode, sql_text, sql_sha256, status, created_at)
+             SELECT gen_random_uuid(), $1::uuid, $2::uuid, u.id, 'interactive', 'SELECT 1', repeat('0', 64), 'succeeded', now() - $5::interval
+               FROM users u, generate_series(1, $3) WHERE u.subject = $4",
+        )
+        .bind(t)
+        .bind(p)
+        .bind(n as i32)
+        .bind(who)
+        .bind(age)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    // An ordinary member is refused.
+    let (st, _) = call(&e.s, "GET", "/v1/platform/usage", Some(&tok), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    sqlx::query("INSERT INTO platform_members (user_id, role) SELECT id, 'platform_auditor' FROM users WHERE subject = 'pu-a'")
+        .execute(pool)
+        .await
+        .unwrap();
+    let (st0, me) = call(&e.s, "GET", "/v1/platform/me", Some(&tok), None).await;
+    assert_eq!((st0, me["role"].clone()), (StatusCode::OK, json!("platform_auditor")), "{me}");
+    let (st, u) = call(&e.s, "GET", "/v1/platform/usage", Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK, "{u}");
+    let row = |t: &str| {
+        u.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["tenant_id"] == t)
+            .unwrap()
+            .clone()
+    };
+    let (a, b) = (row(&tid), row(&tid_b));
+    assert_eq!(
+        (&a["queries_today"], &a["queries_7d"], &a["active_users_7d"]),
+        (&json!(4), &json!(4), &json!(2))
+    );
+    assert_eq!(
+        (&b["queries_today"], &b["queries_7d"], &b["active_users_7d"]),
+        (&json!(0), &json!(2), &json!(1))
+    );
+    assert!(!b["last_query_at"].is_null());
+}

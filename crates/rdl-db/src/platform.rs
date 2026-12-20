@@ -59,6 +59,16 @@ pub struct PlatformAuditEntry {
     pub occurred_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlatformUsage {
+    pub tenant_id: Uuid,
+    pub queries_today: i64,
+    pub queries_7d: i64,
+    pub last_query_at: Option<DateTime<Utc>>,
+    pub active_users_7d: i64,
+}
+
 /// SQLSTATEs raised by the platform functions: 42501 no platform role,
 /// 22023 invalid input, P0002 not found, 55P03 refused by a lifecycle rule.
 fn plat(e: sqlx::Error) -> DbError {
@@ -128,6 +138,17 @@ impl Db {
     pub async fn platform_tenants(&self, user: UserId) -> DbResult<Vec<PlatformTenant>> {
         let mut tx = self.user_tx(user).await?;
         let r = sqlx::query_as("SELECT * FROM platform_list_tenants()")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(plat)?;
+        tx.commit().await?;
+        Ok(r)
+    }
+
+    /// Query counts per organisation (no research data).
+    pub async fn platform_usage(&self, user: UserId) -> DbResult<Vec<PlatformUsage>> {
+        let mut tx = self.user_tx(user).await?;
+        let r = sqlx::query_as("SELECT * FROM platform_usage()")
             .fetch_all(&mut *tx)
             .await
             .map_err(plat)?;

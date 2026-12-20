@@ -1037,6 +1037,24 @@ export const PlatformTenant = z.object({
 });
 export type PlatformTenant = z.infer<typeof PlatformTenant>;
 
+export const PlatformUsage = z.object({
+  tenant_id: z.string(),
+  queries_today: z.number(),
+  queries_7d: z.number(),
+  last_query_at: z.string().nullish(),
+  active_users_7d: z.number(),
+});
+export type PlatformUsage = z.infer<typeof PlatformUsage>;
+export const PlatformAuditEntry = z.object({
+  id: z.string(),
+  actor_id: z.string().nullish(),
+  action: z.string(),
+  tenant_id: z.string().nullish(),
+  outcome: z.string(),
+  occurred_at: z.string(),
+});
+export type PlatformAuditEntry = z.infer<typeof PlatformAuditEntry>;
+
 export const SupportSwitch = z.object({ enabled: z.boolean() });
 export type SupportSwitch = z.infer<typeof SupportSwitch>;
 export const SupportRequest = z.object({

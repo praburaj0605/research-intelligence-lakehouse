@@ -612,6 +612,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/platform/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["platform_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/readyz": {
         parameters: {
             query?: never;
@@ -3171,6 +3187,18 @@ export interface components {
             members: number;
             /** Format: int64 */
             workspaces: number;
+        };
+        PlatformUsage: {
+            /** Format: uuid */
+            tenant_id: string;
+            /** Format: int64 */
+            queries_today: number;
+            /** Format: int64 */
+            queries_7d: number;
+            /** Format: date-time */
+            last_query_at?: string | null;
+            /** Format: int64 */
+            active_users_7d: number;
         };
         /** @description One setting as an organisation sees it. */
         PolicyItem_bool: {
@@ -5950,6 +5978,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformAuditEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    platform_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Query counts per organisation; no research data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUsage"][];
                 };
             };
             403: {

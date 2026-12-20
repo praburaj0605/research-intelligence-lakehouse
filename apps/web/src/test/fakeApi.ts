@@ -1,7 +1,7 @@
 import type { ApiClient } from "../api/client";
 import { ReportShare } from "../api/schemas";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, SupportRequest, MySupportRequest, AccessReview, TenantDomain, Usage, EffectivePolicy, PlatformPolicy, PlatformTenant, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, SupportRequest, MySupportRequest, AccessReview, TenantDomain, Usage, EffectivePolicy, PlatformPolicy, PlatformTenant, PlatformUsage, PlatformAuditEntry, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -26,6 +26,8 @@ export interface FakeExtras {
   orgMfa: boolean;
   platformRules: PlatformPolicy;
   platformOrgs: PlatformTenant[];
+  platformUsageRows: PlatformUsage[];
+  platformAuditRows: PlatformAuditEntry[];
   projects: Project[];
   files: DatasetFile[];
   profiles: Map<string, DatasetProfile>;
@@ -173,6 +175,8 @@ export function fakeApi(
     orgMfa: false,
     platformRules: {} as PlatformPolicy,
     platformOrgs: [] as PlatformTenant[],
+    platformUsageRows: [] as PlatformUsage[],
+    platformAuditRows: [] as PlatformAuditEntry[],
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
     settingsForbidden: false,
     projectEditForbidden: false,
@@ -757,6 +761,11 @@ export function fakeApi(
     },
     platformMe: async () => ({ role: extras.platformRole }),
     platformTenants: async () => structuredClone(extras.platformOrgs),
+    platformUsage: async () => structuredClone(extras.platformUsageRows),
+    platformAudit: async (before?: string) => {
+      if (extras.platformRole !== "platform_owner" && extras.platformRole !== "platform_auditor") throw new ApiError(403, "forbidden", "Your role does not allow this action.");
+      return structuredClone(extras.platformAuditRows.filter((r) => !before || r.occurred_at < before));
+    },
     platformCreateTenant: async (name: string, plan: string, _owner: string) => {
       extras.platformOrgs.push({ id: crypto.randomUUID(), name, plan, status: "active", status_reason: null, created_at: "2026-12-20T00:00:00Z", status_changed_at: "2026-12-20T00:00:00Z", deletion_scheduled_at: null, deletion_requested_at: null, members: 0, workspaces: 0 });
     },

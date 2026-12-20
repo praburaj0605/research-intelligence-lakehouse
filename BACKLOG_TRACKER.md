@@ -198,7 +198,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-5.3 | Guests (external collaborators) with mandatory expiry | P2 | S | DONE-V | TD-079 |
 | AM-5.4 | Offboarding: reassign owned projects and reports | P2 | M | DONE-V | TD-080; projects only (reports keep their author) |
 | AM-5.5 | Audit export and sink; hash chain for tamper evidence | P2 | M | DONE-V | TD-078; export pull API done, push sink is deployment work (KI-053) |
-| AM-6.1 | Platform console (organisations, lifecycle, usage, audit) | P1 | M | PARTIAL | organisations, provisioning, lifecycle, platform rules and support requests DONE-V; platform usage and audit views TODO (audit list endpoint exists, no UI) |
+| AM-6.1 | Platform console (organisations, lifecycle, usage, audit) | P1 | M | DONE | organisations, provisioning, lifecycle, rules, support, per-organisation usage (`/v1/platform/usage`, migration 0055) and the platform audit log, all with UI; tests in `query.rs` and `access.test.tsx`, mutation-checked |
 | AM-6.2 | Organisation console additions (teams, reviews, quotas and usage, effective access) | P2 | L | DONE | Teams page, Access page (usage, fair share, MFA, reviews, support, domains), member guest/owner/expiry/offboard controls; tests `access.test.tsx`, mutation-checked |
 
 ## Decision gates (doc 02 §13): must pass before dependent work

@@ -47,6 +47,8 @@ import {
   TeamSource,
   PlatformMe,
   PlatformTenant,
+  PlatformUsage,
+  PlatformAuditEntry,
   DataConnection,
   ConnectionTest,
   SourceTable,
@@ -147,6 +149,8 @@ export interface ApiClient {
   platformSupportRequests(): Promise<MySupportRequest[]>;
   platformRequestSupport(tenantId: string, reason: string, minutes: number): Promise<void>;
   platformMe(): Promise<PlatformMe>;
+  platformUsage(): Promise<PlatformUsage[]>;
+  platformAudit(before?: string): Promise<PlatformAuditEntry[]>;
   platformTenants(): Promise<PlatformTenant[]>;
   platformCreateTenant(name: string, plan: string, ownerEmail: string): Promise<void>;
   platformSetStatus(tenantId: string, status: string, reason: string | null): Promise<void>;
@@ -462,6 +466,9 @@ export function createApiClient(
       await request(z.unknown(), "/v1/platform/support-requests", { method: "POST", body: JSON.stringify({ tenant_id: tenantId, reason, minutes }) });
     },
     platformMe: () => request(PlatformMe, "/v1/platform/me"),
+    platformUsage: () => request(z.array(PlatformUsage), "/v1/platform/usage"),
+    platformAudit: (before) =>
+      request(z.array(PlatformAuditEntry), `/v1/platform/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),
     platformTenants: () => request(z.array(PlatformTenant), "/v1/platform/tenants"),
     platformCreateTenant: async (name, plan, owner_email) => {
       await request(z.unknown(), "/v1/platform/tenants", { method: "POST", body: JSON.stringify({ name, plan, owner_email }) });

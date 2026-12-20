@@ -23,6 +23,8 @@ export function PlatformPage() {
       ) : (
         <>
           <Organisations canAct={canAct} />
+          <UsageCard />
+          {(role === "platform_owner" || role === "platform_auditor") && <PlatformAuditCard />}
           <RulesCard canAct={canAct} />
           {role !== "platform_auditor" && <SupportRequestsCard />}
         </>
@@ -256,6 +258,92 @@ function SupportRequestsCard() {
           ))}
         </ul>
       )}
+    </Card>
+  );
+}
+
+const when = (iso: string) => new Date(iso).toLocaleString();
+
+/** How much each organisation has used the platform (counts only; no research data). */
+function UsageCard() {
+  const api = useApi();
+  const orgs = useQuery({ queryKey: ["platform-tenants"], queryFn: () => api.platformTenants() });
+  const usage = useQuery({ queryKey: ["platform-usage"], queryFn: () => api.platformUsage() });
+  const name = new Map((orgs.data ?? []).map((o) => [o.id, o.name]));
+  const rows = [...(usage.data ?? [])].sort((a, b) => b.queries_7d - a.queries_7d);
+  return (
+    <Card title="Usage">
+      <h2>Usage</h2>
+      <p>Query counts per organisation. Day boundaries are UTC.</p>
+      {usage.isPending ? (
+        <Loading label="Loading usage…" />
+      ) : usage.isError ? (
+        <Alert>{message(usage.error, "Could not load usage.")}</Alert>
+      ) : rows.length === 0 ? (
+        <EmptyState>No organisations yet.</EmptyState>
+      ) : (
+        <table aria-label="Usage by organisation">
+          <thead>
+            <tr><th>Organisation</th><th>Queries today</th><th>Queries, 7 days</th><th>Active people, 7 days</th><th>Last query</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.tenant_id}>
+                <td>{name.get(r.tenant_id) ?? r.tenant_id}</td>
+                <td>{r.queries_today}</td>
+                <td>{r.queries_7d}</td>
+                <td>{r.active_users_7d}</td>
+                <td>{r.last_query_at ? when(r.last_query_at) : "Never"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
+/** Platform staff actions (provisioning, status, role and rule changes). Owners and auditors only. */
+function PlatformAuditCard() {
+  const api = useApi();
+  const orgs = useQuery({ queryKey: ["platform-tenants"], queryFn: () => api.platformTenants() });
+  const [pages, setPages] = useState<string[]>([]);
+  const before = pages.at(-1);
+  const audit = useQuery({ queryKey: ["platform-audit", before ?? null], queryFn: () => api.platformAudit(before) });
+  const name = new Map((orgs.data ?? []).map((o) => [o.id, o.name]));
+  const rows = audit.data ?? [];
+  return (
+    <Card title="Platform audit log">
+      <h2>Platform audit log</h2>
+      {audit.isPending ? (
+        <Loading label="Loading audit log…" />
+      ) : audit.isError ? (
+        <Alert>{message(audit.error, "Could not load the audit log.")}</Alert>
+      ) : rows.length === 0 ? (
+        <EmptyState>Nothing recorded yet.</EmptyState>
+      ) : (
+        <table aria-label="Platform audit log">
+          <thead>
+            <tr><th>When</th><th>Action</th><th>Organisation</th><th>Outcome</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>{when(r.occurred_at)}</td>
+                <td>{r.action}</td>
+                <td>{r.tenant_id ? (name.get(r.tenant_id) ?? r.tenant_id) : "Platform"}</td>
+                <td>{r.outcome}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p>
+        {pages.length > 0 && <Button type="button" onClick={() => setPages((p) => p.slice(0, -1))}>Newer</Button>}
+        {rows.length >= 50 && (
+          <Button type="button" onClick={() => setPages((p) => [...p, rows[rows.length - 1]!.occurred_at])}>Older</Button>
+        )}
+      </p>
     </Card>
   );
 }

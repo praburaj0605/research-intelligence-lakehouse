@@ -27,6 +27,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/v1/platform/tenants/{tenant_id}/status", post(set_status))
         .route("/v1/platform/audit", get(list_audit))
+        .route("/v1/platform/usage", get(list_usage))
 }
 
 /// A platform call by someone without the platform role is a plain 403.
@@ -118,6 +119,16 @@ pub async fn list_tenants(
     u: AuthUser,
 ) -> ApiResult<Json<Vec<PlatformTenant>>> {
     Ok(Json(s.db.platform_tenants(u.user_id).await.map_err(deny)?))
+}
+
+#[utoipa::path(get, path = "/v1/platform/usage", operation_id = "platform_usage", tag = "platform",
+    responses((status = 200, description = "Query counts per organisation; no research data", body = [rdl_db::PlatformUsage]),
+              (status = 403, body = crate::error::ErrorBody)))]
+pub async fn list_usage(
+    State(s): State<AppState>,
+    u: AuthUser,
+) -> ApiResult<Json<Vec<rdl_db::PlatformUsage>>> {
+    Ok(Json(s.db.platform_usage(u.user_id).await.map_err(deny)?))
 }
 
 #[derive(Deserialize, ToSchema)]

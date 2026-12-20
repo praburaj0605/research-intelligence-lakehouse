@@ -60,7 +60,7 @@ pub use domains::TenantDomain;
 pub use embeddings::{NewTableEmbedding, TableForSearch};
 pub use jobs::{FailOutcome, Job, NewJob};
 pub use models::*;
-pub use platform::{PLANS, PLATFORM_ROLES, PlatformAuditEntry, PlatformMember, PlatformTenant};
+pub use platform::{PLANS, PLATFORM_ROLES, PlatformAuditEntry, PlatformMember, PlatformTenant, PlatformUsage};
 pub use policy::{EffectivePolicy, PlatformPolicy, PolicyItem};
 pub use profiles::{DatasetProfile, NewProfile};
 pub use project_members::{PROJECT_ROLES, ProjectAccess, ProjectMember};

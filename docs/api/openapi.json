@@ -2761,6 +2761,38 @@
         }
       }
     },
+    "/v1/platform/usage": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "platform_usage",
+        "responses": {
+          "200": {
+            "description": "Query counts per organisation; no research data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformUsage"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/readyz": {
       "get": {
         "tags": [
@@ -13676,6 +13708,40 @@
             "format": "int64"
           },
           "workspaces": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlatformUsage": {
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "queries_today",
+          "queries_7d",
+          "active_users_7d"
+        ],
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "queries_today": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "queries_7d": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_query_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "active_users_7d": {
             "type": "integer",
             "format": "int64"
           }

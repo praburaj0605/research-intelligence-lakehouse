@@ -160,3 +160,42 @@ describe("Member access controls", () => {
     expect(orgMember.valid_until).toContain("2027-02-01");
   });
 });
+
+describe("Platform usage and audit", () => {
+  const org = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Brainlab", plan: "standard", status: "active" as const, status_reason: null, created_at: "2026-12-01T00:00:00Z", status_changed_at: "2026-12-01T00:00:00Z", deletion_scheduled_at: null, deletion_requested_at: null, members: 1, workspaces: 0 };
+
+  it("shows per-organisation usage, busiest first", async () => {
+    const api = fakeApi();
+    api.platformRole = "support";
+    api.platformOrgs.push(org, { ...org, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", name: "Quietlab" });
+    api.platformUsageRows.push(
+      { tenant_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", queries_today: 0, queries_7d: 2, last_query_at: null, active_users_7d: 1 },
+      { tenant_id: org.id, queries_today: 5, queries_7d: 40, last_query_at: "2026-12-20T09:00:00Z", active_users_7d: 3 },
+    );
+    open(api, "/platform");
+    const table = await screen.findByRole("table", { name: "Usage by organisation" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("Brainlab");
+    expect(rows[0]).toHaveTextContent("40");
+    expect(rows[1]).toHaveTextContent("Quietlab");
+    expect(rows[1]).toHaveTextContent("Never");
+    // Support staff see usage but not the audit log.
+    expect(screen.queryByRole("heading", { name: "Platform audit log" })).not.toBeInTheDocument();
+  });
+
+  it("shows the audit log to an auditor with organisation names", async () => {
+    const api = fakeApi();
+    api.platformRole = "platform_auditor";
+    api.platformOrgs.push(org);
+    api.platformAuditRows.push(
+      { id: "1", actor_id: "u1", action: "tenant.provision", tenant_id: org.id, outcome: "success", occurred_at: "2026-12-20T09:00:00Z" },
+      { id: "2", actor_id: "u1", action: "platform_member.set", tenant_id: null, outcome: "success", occurred_at: "2026-12-19T09:00:00Z" },
+    );
+    open(api, "/platform");
+    const table = await screen.findByRole("table", { name: "Platform audit log" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("tenant.provision");
+    expect(rows[0]).toHaveTextContent("Brainlab");
+    expect(rows[1]).toHaveTextContent("Platform");
+  });
+});

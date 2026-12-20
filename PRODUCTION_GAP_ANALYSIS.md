@@ -73,10 +73,10 @@ What this does **not** prove: behaviour on real clouds, real identity providers,
 | S4 | No fresh-MFA step-up for sensitive actions (SSO and SCIM changes, ownership, deletion request, exports). MFA is a coarse organisation or platform switch | H | Me | Require a recent `auth_time` or `acr` claim on those routes |
 | S5 | Audit chain has no external sink; someone controlling the database and the verifier could rewrite it (KI-053) | M | Me, then You | Worker job shipping pages and the head hash to object-locked storage or a SIEM |
 | S6 | Secrets come from mounted files and environment; no tested rotation procedure for signing, connector and SCIM keys | M | Me | Secret manager integration and a rotation drill |
-| S7 | Row-level security proof relies on suites we wrote; no generated check that every tenant table has forced RLS and a policy | M | Me | Catalogue-driven test (every table in the tenant catalogue has FORCE RLS, a tenant policy, an erasure grant) |
+| S7 | **DONE (TD-090)** Row-level security proof relies on suites we wrote; no generated check that every tenant table has forced RLS and a policy | M | Me | Catalogue-driven test (every table in the tenant catalogue has FORCE RLS, a tenant policy, an erasure grant) |
 | S8 | Route sweep covers authorization on empty bodies only; business-logic abuse (races, mass assignment, injection in file names and names) is not fuzzed | M | Me, 3rd | Add property tests for names and JSON fields; leave logic abuse to the tester |
 | S9 | Support break-glass: an owner approves without proof of identity of the requester beyond platform role; no notification to the organisation | M | Me | Notify all owners on request and approval; show requester's platform role |
-| S10 | Duplicate API operation ids were only caught by the web typecheck (KI-052) | L | Me | Add a Rust test that fails on duplicate ids |
+| S10 | **DONE (TD-090)** Duplicate API operation ids were only caught by the web typecheck (KI-052) | L | Me | Add a Rust test that fails on duplicate ids |
 | S11 | Four dev and CI images not pinned by digest (KI-035) | L | Me, after D1 | Run `pin-images` |
 
 ### 4.4 Data protection and compliance

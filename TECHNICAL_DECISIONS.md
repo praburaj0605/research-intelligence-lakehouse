@@ -700,3 +700,7 @@ The route, the config list and the SQL function `platform_bootstrap_owner()` are
 - Both steps are audited (`membership.owner_requested`, cancel, grant). Web: Owner requests card on the Access page, shown to owners only when requests exist.
 - Not covered: platform membership grants (separate follow-up).
 - Tests: `owners.rs::with_two_owners_a_new_owner_needs_a_second_owner_to_confirm` (4 mutants killed), `access.test.tsx` Owner requests.
+
+## TD-090: Catalogue-driven isolation test and unique operation ids (S7, S10), 2026-12-20
+- `tests/rls_catalogue.rs` reads `pg_catalog`: every public table with a `tenant_id` column or a foreign key to `tenants` must have forced RLS and a policy; tables with a direct tenants FK must also be granted to `rdl_eraser`. Cascade-only children need no grant. One documented exemption: `platform_audit_events`.
+- `openapi.rs::operation_ids_are_unique_and_present` fails on a missing or duplicated operation id. Mutants killed (duplicate id; dropped FORCE).

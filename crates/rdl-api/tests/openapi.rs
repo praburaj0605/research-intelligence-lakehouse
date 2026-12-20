@@ -92,3 +92,27 @@ async fn openapi_json_is_served_without_auth() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(body["info"]["title"], "Research Intelligence Lakehouse API");
 }
+
+/// Generated clients are named after operation ids, so two operations sharing one id
+/// would silently overwrite each other (S10).
+#[test]
+fn operation_ids_are_unique_and_present() {
+    let json = serde_json::to_value(rdl_api::ApiDoc::openapi()).unwrap();
+    let mut seen = std::collections::BTreeMap::<String, String>::new();
+    for (path, item) in json["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            let id = op["operationId"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{method} {path} has no operationId"));
+            let here = format!("{method} {path}");
+            if let Some(prev) = seen.insert(id.to_string(), here.clone()) {
+                panic!("operationId `{id}` used by both `{prev}` and `{here}`");
+            }
+        }
+    }
+    assert!(
+        seen.len() > 100,
+        "suspiciously few operations: {}",
+        seen.len()
+    );
+}

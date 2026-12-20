@@ -205,3 +205,36 @@ impl Db {
         s.ok_or(DbError::NotFound)
     }
 }
+
+impl Db {
+    /// The pending invitation for `email` in a freshly provisioned
+    /// organisation (platform operators only; they are not members).
+    pub async fn pending_invitation_id(
+        &self,
+        user: UserId,
+        tenant: uuid::Uuid,
+        email: &str,
+    ) -> DbResult<Option<uuid::Uuid>> {
+        let mut tx = self.user_tx(user).await?;
+        let id = sqlx::query_scalar("SELECT platform_pending_invitation($1, $2)")
+            .bind(tenant)
+            .bind(email)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(plat)?;
+        tx.commit().await?;
+        Ok(id)
+    }
+}
+
+impl Db {
+    /// Whether `user` is current platform staff able to provision (worker use:
+    /// lets a job queued by an operator for an organisation they are not in run).
+    pub async fn is_platform_actor(&self, user: UserId) -> DbResult<bool> {
+        let b: bool = sqlx::query_scalar("SELECT app_job_platform_actor($1)")
+            .bind(user.as_uuid())
+            .fetch_one(self.pool())
+            .await?;
+        Ok(b)
+    }
+}

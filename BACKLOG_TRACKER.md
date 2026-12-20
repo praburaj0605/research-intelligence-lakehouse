@@ -179,7 +179,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-1.6 | Suspended and pending-deletion organisations are read-only for people | P1 | S | DONE-V | `tenant_suspended` 403; queries count as writes |
 | AM-1.7 | Suspended organisations: stop workers claiming their jobs | P1 | S | DONE-V | KI-047 |
 | AM-1.8 | Erasure after the grace period (data, keys, then `erased` + tombstone) | P1 | L | DONE-V | TD-076; encryption keys: see KI-051 |
-| AM-1.9 | Email the first admin when an organisation is provisioned | P2 | S | TODO | today the operator tells them |
+| AM-1.9 | Email the first admin when an organisation is provisioned | P2 | S | DONE-V | TD-077 |
 | AM-2.1 | Organisation owner (an admin with `is_owner`): SSO mapping, SCIM tokens, ownership, deletion request; at least one, last owner locked (TD-073) | P1 | M | DONE-V | |
 | AM-2.2 | Ownership transfer: grant a second owner, then step down (no second-owner confirmation step: see GAP-A) | P1 | S | DONE-V | |
 | AM-2.3 | Bulk invitations (CSV) with per-invitation expiry | P2 | S | DONE-V | |

@@ -216,3 +216,53 @@ async fn without_smtp_no_email_job_is_queued() {
     assert!(!jobs.to_string().contains("email.invitation"), "{jobs}");
     drop(t);
 }
+
+#[tokio::test]
+async fn provisioning_emails_the_first_admin() {
+    let (port, inbox) = smtp_server().await;
+    let t = rdl_db::testing::test_db().await;
+    let mut settings = common::settings(dev_auth());
+    settings.email = EmailSettings {
+        smtp_url: Some(format!("smtp://127.0.0.1:{port}")),
+        from: "Research Lakehouse <noreply@example.org>".into(),
+        public_url: "https://rdl.example.org".into(),
+    };
+    settings.platform.bootstrap_owner_emails = vec!["em-root@example.org".into()];
+    let s = AppState::new(t.db.clone(), settings).unwrap();
+    let root = token("em-root");
+    call(&s, "GET", "/v1/me", Some(&root), None).await;
+    assert_eq!(
+        call(&s, "POST", "/v1/platform/bootstrap", Some(&root), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (st, v) = call(
+        &s,
+        "POST",
+        "/v1/platform/tenants",
+        Some(&root),
+        Some(json!({"name": "Brain Lab", "plan": "research", "owner_email": "Boss@Uni.Example"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    // Only platform staff may run a platform-flagged job; anyone else is refused.
+    let (_, me) = call(&s, "GET", "/v1/me", Some(&root), None).await;
+    let staff = rdl_core::UserId(me["user_id"].as_str().unwrap().parse().unwrap());
+    assert!(t.worker.is_platform_actor(staff).await.unwrap());
+    assert!(
+        !t.worker
+            .is_platform_actor(rdl_core::UserId(uuid::Uuid::new_v4()))
+            .await
+            .unwrap()
+    );
+    work(&s, &t).await;
+    let got = inbox.lock().unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0, ["boss@uni.example"]);
+    assert!(
+        got[0].1.contains("Subject: You are invited to Brain Lab"),
+        "{}",
+        got[0].1
+    );
+}

@@ -151,6 +151,28 @@ pub async fn create_tenant(
         )
         .await
         .map_err(deny)?;
+    // AM-1.9: tell the first admin. A mail problem never undoes the provisioning.
+    if s.settings.email.enabled() {
+        let scope = rdl_core::TenantScope {
+            tenant_id: rdl_core::TenantId(id),
+            actor: u.user_id,
+            role: rdl_core::Role::TenantAdmin,
+        };
+        match s
+            .db
+            .pending_invitation_id(u.user_id, id, &b.owner_email)
+            .await
+        {
+            Ok(Some(inv)) => {
+                if let Err(e) =
+                    crate::routes::enqueue_invitation_email_as(&s, &scope, inv, true).await
+                {
+                    tracing::warn!(error = ?e, "first-admin email not queued");
+                }
+            }
+            other => tracing::warn!(?other, "first-admin invitation not found for email"),
+        }
+    }
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 

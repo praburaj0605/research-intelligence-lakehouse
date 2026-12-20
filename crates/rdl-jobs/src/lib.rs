@@ -166,6 +166,17 @@ impl Worker {
             .await?
         {
             Some(s) => s,
+            // AM-1.9: the first-admin email is queued by the platform operator who
+            // provisioned the organisation; it runs with read-only rights there.
+            None if job.payload["platform"] == true
+                && self.db.is_platform_actor(UserId(job.actor_id)).await? =>
+            {
+                rdl_core::TenantScope {
+                    tenant_id: TenantId(job.tenant_id),
+                    actor: UserId(job.actor_id),
+                    role: rdl_core::Role::ReadOnly,
+                }
+            }
             None => {
                 return self
                     .record_failure(

@@ -215,13 +215,23 @@ pub(crate) async fn enqueue_invitation_email(
     scope: &TenantScope,
     invitation: Uuid,
 ) -> ApiResult<()> {
+    enqueue_invitation_email_as(s, scope, invitation, false).await
+}
+
+/// `platform`: queued by a platform operator who is not a member (AM-1.9).
+pub(crate) async fn enqueue_invitation_email_as(
+    s: &AppState,
+    scope: &TenantScope,
+    invitation: Uuid,
+    platform: bool,
+) -> ApiResult<()> {
     if s.settings.email.enabled() {
         let hour = chrono::Utc::now().timestamp() / 3600;
         let job = rdl_db::NewJob {
             kind: crate::email::KIND.into(),
             idempotency_key: format!("invitation-email:{invitation}:{hour}"),
             project_id: None,
-            payload: serde_json::json!({ "invitation_id": invitation }),
+            payload: serde_json::json!({ "invitation_id": invitation, "platform": platform }),
             max_attempts: 5,
         };
         s.db.enqueue_job(scope, job).await?;

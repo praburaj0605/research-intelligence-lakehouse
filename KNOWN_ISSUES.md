@@ -61,3 +61,6 @@ _2026-12-20_ OPEN. One owner can make anyone an admin-owner. A compromised owner
 
 ## KI-050: Team grants cover projects only, and SCIM Groups are not mapped
 _2026-12-20_ OPEN. Teams grant access to projects (TD-074); a team cannot yet be granted a whole workspace, and SCIM `Groups` are not mapped to teams (only the SSO group claim is, at sign-in). Effect: an administrator grants each project; IdP-provisioned groups reach teams only after the member next signs in.
+
+## KI-051: Erasure does not yet cover per-organisation encryption keys or backups
+_2026-12-20_ OPEN. TD-076 erases rows, lake tables and objects. Per-tenant key destruction and expiry of copies in database backups (retention window) are not handled; document the backup window in the privacy notice and add key destruction when per-tenant keys exist.

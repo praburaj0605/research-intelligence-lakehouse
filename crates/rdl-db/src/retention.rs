@@ -256,3 +256,55 @@ impl Db {
         Ok(v)
     }
 }
+
+/// An organisation whose deletion grace period is over (AM-1.8).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DueErasure {
+    pub tenant_id: TenantId,
+    /// A tenant admin to act as while erasing projects.
+    pub admin_id: Option<UserId>,
+}
+
+impl Db {
+    pub async fn tenants_due_for_erasure(&self, limit: i32) -> DbResult<Vec<DueErasure>> {
+        let rows: Vec<(Uuid, Option<Uuid>)> =
+            sqlx::query_as("SELECT tenant_id, admin_id FROM app_tenants_due_for_erasure($1)")
+                .bind(limit.clamp(1, 100))
+                .fetch_all(self.pool())
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(t, a)| DueErasure {
+                tenant_id: TenantId(t),
+                admin_id: a.map(UserId),
+            })
+            .collect())
+    }
+
+    /// Ids of every project of the organisation (scope must be an admin).
+    pub async fn erasure_project_ids(&self, scope: &TenantScope) -> DbResult<Vec<ProjectId>> {
+        let mut tx = self.tenant_tx(scope).await?;
+        let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM projects WHERE tenant_id = $1")
+            .bind(scope.tenant_id.as_uuid())
+            .fetch_all(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE projects SET archived_at = COALESCE(archived_at, now()), archived_by = COALESCE(archived_by, $2), deletion_requested_at = now() WHERE tenant_id = $1 AND deletion_requested_at IS NULL")
+            .bind(scope.tenant_id.as_uuid())
+            .bind(scope.actor.as_uuid())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(ids.into_iter().map(ProjectId).collect())
+    }
+
+    /// Final step: remove every remaining row of the organisation and leave a
+    /// tombstone. Returns the number of rows removed.
+    pub async fn erase_tenant_rows(&self, tenant: TenantId) -> DbResult<i32> {
+        let n: i32 = sqlx::query_scalar("SELECT tenant_erase_rows($1)")
+            .bind(tenant.as_uuid())
+            .fetch_one(self.pool())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(n)
+    }
+}

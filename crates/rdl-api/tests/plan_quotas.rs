@@ -14,11 +14,25 @@ async fn quotas_cannot_exceed_the_plan() {
     let (s, _t) = common::state_and_db(dev_auth()).await;
     let c = json!({ "sub": "pq", "iss": "rdl-test", "aud": "rdl-api", "exp": common::now() + 3600,
                     "email": "pq@example.org", "email_verified": true });
-    let tok = encode(&Header::default(), &c, &EncodingKey::from_secret(common::SECRET.as_bytes()).unwrap()).unwrap();
-    let (_, t) = call(&s, "POST", "/v1/tenants", Some(&tok), Some(json!({"name": "Lab"}))).await;
+    let tok = encode(
+        &Header::default(),
+        &c,
+        &EncodingKey::from_secret(common::SECRET.as_bytes()).unwrap(),
+    )
+    .unwrap();
+    let (_, t) = call(
+        &s,
+        "POST",
+        "/v1/tenants",
+        Some(&tok),
+        Some(json!({"name": "Lab"})),
+    )
+    .await;
     let url = format!("/v1/tenants/{}/quotas", t["id"].as_str().unwrap());
-    let body = |n: i64| json!({"queries_per_day": n, "max_concurrent_queries": null, "max_interactive_rows": null,
-                               "max_job_rows": null, "query_memory_mb": null, "allow_export": true});
+    let body = |n: i64| {
+        json!({"queries_per_day": n, "max_concurrent_queries": null, "max_interactive_rows": null,
+                               "max_job_rows": null, "query_memory_mb": null, "allow_export": true})
+    };
     let (st, v) = call(&s, "PUT", &url, Some(&tok), Some(body(5_000))).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     let (st, v) = call(&s, "PUT", &url, Some(&tok), Some(body(5_001))).await;

@@ -61,7 +61,17 @@ async fn run(
         .and_then(|s| Uuid::parse_str(s).ok())
         .map(ProjectId)
         .ok_or_else(|| JobError::permanent("job payload has no project_id"))?;
-    let (db, scope) = (&ctx.db, &ctx.scope);
+    erase_project(&ctx.db, &ctx.scope, project, &storage, &lake).await
+}
+
+/// Erase one project marked for deletion: lake tables, stored objects, rows.
+pub(crate) async fn erase_project(
+    db: &rdl_db::Db,
+    scope: &rdl_core::TenantScope,
+    project: ProjectId,
+    storage: &Storage,
+    lake: &Option<Lake>,
+) -> Result<serde_json::Value, JobError> {
     let retry = |what: &'static str| {
         move |e: rdl_db::DbError| {
             tracing::warn!(error = %e, "{what}");
@@ -83,7 +93,7 @@ async fn run(
         .list_project_iceberg_tables(scope, project)
         .await
         .map_err(retry("could not list the project's tables"))?;
-    let purged = match &lake {
+    let purged = match lake {
         Some(lake) => lake
             .purge_project(&namespace_for(scope.tenant_id, project), &tables)
             .await
@@ -131,4 +141,41 @@ pub async fn sweep(db: &rdl_db::Db) -> Result<usize, rdl_db::DbError> {
         }
     }
     Ok(queued)
+}
+
+/// Erase organisations whose deletion grace period is over (AM-1.8): every
+/// project first, then the organisation's remaining rows. Returns how many
+/// organisations were erased. A failure leaves the organisation due, so the
+/// next sweep retries.
+pub async fn erase_due_tenants(
+    db: &rdl_db::Db,
+    storage: &Storage,
+    lake: &Option<Lake>,
+) -> Result<usize, rdl_db::DbError> {
+    let mut done = 0;
+    for d in db.tenants_due_for_erasure(10).await? {
+        let Some(admin) = d.admin_id else {
+            tracing::warn!(tenant = %d.tenant_id.as_uuid(), "erasure: no admin to act as");
+            continue;
+        };
+        let scope = rdl_core::TenantScope {
+            tenant_id: d.tenant_id,
+            actor: admin,
+            role: rdl_core::Role::TenantAdmin,
+        };
+        let mut ok = true;
+        for p in db.erasure_project_ids(&scope).await? {
+            if let Err(e) = erase_project(db, &scope, p, storage, lake).await {
+                tracing::warn!(error = ?e, project = %p.as_uuid(), "erasure: project not erased");
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            let n = db.erase_tenant_rows(d.tenant_id).await?;
+            tracing::info!(tenant = %d.tenant_id.as_uuid(), rows = n, "organisation erased");
+            done += 1;
+        }
+    }
+    Ok(done)
 }

@@ -57,7 +57,7 @@ pub use project_members::{PROJECT_ROLES, ProjectAccess, ProjectMember};
 pub use query_runs::{NewQueryRun, QUERY_JOB_KIND, QueryOutcome, QueryRun};
 pub use quotas::{TenantQuotas, exceeds_ceiling, plan_ceilings};
 pub use reports::{OpenedShare, Report, ReportShare};
-pub use retention::{DueDeletion, PROJECT_DELETE_JOB, PROJECT_EXPORT_JOB};
+pub use retention::{DueDeletion, DueErasure, PROJECT_DELETE_JOB, PROJECT_EXPORT_JOB};
 pub use scim::{ScimToken, ScimUser, ScimUserInput};
 pub use secretbox::SecretBox;
 pub use sso::{GroupRole, SSO_ROLES, SsoMapping, SsoSync};

@@ -120,6 +120,7 @@ async fn main() -> anyhow::Result<()> {
     rdl_lake::retention::register(&mut worker, storage.clone(), lake.clone());
     {
         let db = db.clone();
+        let (erase_storage, erase_lake) = (storage.clone(), lake.clone());
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(6 * 60 * 60));
             loop {
@@ -131,6 +132,15 @@ async fn main() -> anyhow::Result<()> {
                         "retention: queued deletion of archived projects"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed"),
+                }
+                match rdl_lake::retention::erase_due_tenants(&db, &erase_storage, &erase_lake).await
+                {
+                    Ok(0) => {}
+                    Ok(n) => tracing::info!(
+                        organisations = n,
+                        "erased organisations past their grace period"
+                    ),
+                    Err(e) => tracing::warn!(error = %e, "organisation erasure failed"),
                 }
             }
         });

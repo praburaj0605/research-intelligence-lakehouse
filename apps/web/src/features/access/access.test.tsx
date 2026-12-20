@@ -199,3 +199,32 @@ describe("Platform usage and audit", () => {
     expect(rows[1]).toHaveTextContent("Platform");
   });
 });
+
+describe("Workspace owners", () => {
+  it("names an owner, keeps guests and read-only members out of the list, and removes them", async () => {
+    const api = fakeApi();
+    await inOrg(api);
+    const orgId = [...api.orgMembers.keys()].at(-1)!;
+    const base = { display_name: null, source: "invitation" as const, joined_at: "2026-12-01T00:00:00Z" };
+    api.orgMembers.get(orgId)!.members.push(
+      { ...base, user_id: "aaaa1111-1111-4111-8111-111111111111", email: "bea@x.org", role: "researcher" },
+      { ...base, user_id: "aaaa2222-2222-4222-8222-222222222222", email: "viewer@x.org", role: "read_only" },
+      { ...base, user_id: "aaaa3333-3333-4333-8333-333333333333", email: "gus@x.org", role: "collaborator", is_guest: true },
+    );
+    await userEvent.click(screen.getByRole("link", { name: "Access" }));
+    const card = await screen.findByRole("region", { name: "Workspace owners" });
+    expect(await within(card).findByText("No owners named. Organisation admins manage this workspace.")).toBeInTheDocument();
+    const person = within(card).getByLabelText("Person");
+    const options = within(person).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toContain("bea@x.org");
+    expect(options).not.toContain("viewer@x.org");
+    expect(options).not.toContain("gus@x.org");
+    await userEvent.selectOptions(person, "aaaa1111-1111-4111-8111-111111111111");
+    await userEvent.click(within(card).getByRole("button", { name: "Make owner" }));
+    const list = await within(card).findByRole("list", { name: "Workspace owners" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByRole("listitem")).toHaveTextContent("bea@x.org");
+    await userEvent.click(within(list).getByRole("button", { name: "Remove owner bea@x.org" }));
+    expect(await within(card).findByText("No owners named. Organisation admins manage this workspace.")).toBeInTheDocument();
+  });
+});

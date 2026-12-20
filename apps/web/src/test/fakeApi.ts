@@ -1,7 +1,7 @@
 import type { ApiClient } from "../api/client";
 import { ReportShare } from "../api/schemas";
 import { ApiError } from "../api/client";
-import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, SupportRequest, MySupportRequest, AccessReview, TenantDomain, Usage, EffectivePolicy, PlatformPolicy, PlatformTenant, PlatformUsage, PlatformAuditEntry, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
+import type { ActivityEvent, Job, Suggestion, SuggestionDecision, AiPolicy, AiProviderOption, AiRun, AiUsage, ScimToken, ConnectionAgent, DesignInput, DesignItem, AiStep, ClassificationView, Features, SsoMapping, Branding, TenantMembers, Team, TeamMemberRow, SupportRequest, MySupportRequest, AccessReview, TenantDomain, Usage, EffectivePolicy, PlatformPolicy, PlatformTenant, PlatformUsage, PlatformAuditEntry, WorkspaceOwner, TenantRole, DataConnection, DataImport, SourceTable, ConnectionInput, NewImport, TenantQuotas, ProjectAccessView, Report, StatsRun, AuditRecord, DatasetFile, DatasetProfile, DatasetTable, Me, Project, ProjectExport, QueryResponse, QueryRun, ResultPage, Workspace } from "../api/schemas";
 
 /** Governance fields of a table that nobody has classified yet. */
 export const TABLE_GOVERNANCE = { sensitivity: "internal", sensitive_columns: [], classified_by: null, classified_at: null, classification_note: "" } as const;
@@ -26,6 +26,7 @@ export interface FakeExtras {
   orgMfa: boolean;
   platformRules: PlatformPolicy;
   platformOrgs: PlatformTenant[];
+  workspaceOwners: Map<string, WorkspaceOwner[]>;
   platformUsageRows: PlatformUsage[];
   platformAuditRows: PlatformAuditEntry[];
   projects: Project[];
@@ -175,6 +176,7 @@ export function fakeApi(
     orgMfa: false,
     platformRules: {} as PlatformPolicy,
     platformOrgs: [] as PlatformTenant[],
+    workspaceOwners: new Map<string, WorkspaceOwner[]>(),
     platformUsageRows: [] as PlatformUsage[],
     platformAuditRows: [] as PlatformAuditEntry[],
     sso: { enabled: false, group_claim: "groups", group_roles: [], email_domains: [], domain_role: null, deprovision: true } as SsoMapping,
@@ -629,6 +631,7 @@ export function fakeApi(
       const id = `00000000-0000-4000-8000-${String(1000 + me.tenants.length).padStart(12, "0")}`;
       me.tenants = [...me.tenants, { id, kind: "organization", name, role: "tenant_admin" }];
       orgMembers.set(id, { members: [{ ...self, role: "tenant_admin" }], invitations: [] });
+      workspaces.push({ id: crypto.randomUUID(), tenant_id: id, name: "Main" });
       return { id, kind: "organization" as const, name };
     },
     listTeams: async (_t: string) => structuredClone(extras.teams),
@@ -761,6 +764,18 @@ export function fakeApi(
     },
     platformMe: async () => ({ role: extras.platformRole }),
     platformTenants: async () => structuredClone(extras.platformOrgs),
+    listWorkspaceOwners: async (_t: string, w: string) => structuredClone(extras.workspaceOwners.get(w) ?? []),
+    addWorkspaceOwner: async (t: string, w: string, u: string) => {
+      const m = membersOf(t).members.find((x) => x.user_id === u);
+      if (!m) throw new ApiError(422, "invalid", "That user is not a member of this organisation.");
+      if (m.is_guest || m.role === "read_only" || m.role === "auditor") throw new ApiError(422, "invalid", "Guests and read-only or auditor members cannot own a workspace.");
+      const l = extras.workspaceOwners.get(w) ?? [];
+      if (!l.some((o) => o.user_id === u)) l.push({ user_id: u, email: m.email, display_name: m.display_name });
+      extras.workspaceOwners.set(w, l);
+    },
+    removeWorkspaceOwner: async (_t: string, w: string, u: string) => {
+      extras.workspaceOwners.set(w, (extras.workspaceOwners.get(w) ?? []).filter((o) => o.user_id !== u));
+    },
     platformUsage: async () => structuredClone(extras.platformUsageRows),
     platformAudit: async (before?: string) => {
       if (extras.platformRole !== "platform_owner" && extras.platformRole !== "platform_auditor") throw new ApiError(403, "forbidden", "Your role does not allow this action.");

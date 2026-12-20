@@ -1055,6 +1055,13 @@ export const PlatformAuditEntry = z.object({
 });
 export type PlatformAuditEntry = z.infer<typeof PlatformAuditEntry>;
 
+export const WorkspaceOwner = z.object({
+  user_id: z.string(),
+  email: z.string().nullish(),
+  display_name: z.string().nullish(),
+});
+export type WorkspaceOwner = z.infer<typeof WorkspaceOwner>;
+
 export const SupportSwitch = z.object({ enabled: z.boolean() });
 export type SupportSwitch = z.infer<typeof SupportSwitch>;
 export const SupportRequest = z.object({

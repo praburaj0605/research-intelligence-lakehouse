@@ -1534,7 +1534,7 @@ async fn platform_usage_counts_each_organisation_for_platform_roles_only() {
         )
         .bind(t)
         .bind(p)
-        .bind(n as i32)
+        .bind(n)
         .bind(who)
         .bind(age)
         .execute(pool)

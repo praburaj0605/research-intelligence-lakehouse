@@ -27,6 +27,7 @@ mod repo;
 pub mod scim_groups;
 pub mod support;
 pub mod teams;
+pub mod workspace_owners;
 pub use repo::InviteOptions;
 pub mod reports;
 pub mod retention;
@@ -80,6 +81,7 @@ pub use tables::{
     NewTableVersion, SENSITIVITY_LABELS, TableMetadataUpdate, export_blocked, suggest_sensitivity,
 };
 pub use teams::{TEAM_GRANT_ROLES, Team, TeamGrant, TeamMemberRow};
+pub use workspace_owners::WorkspaceOwner;
 pub use tenant_members::{PendingInvitation, TenantMember, TenantMembers};
 pub use uploads::{DatasetFile, ExpiredUpload, IngestResult, UploadPart, UploadSession};
 

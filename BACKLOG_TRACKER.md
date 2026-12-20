@@ -188,7 +188,7 @@ Decisions (user, 2026-12-20): organisations are created by platform operators (`
 | AM-3.1 | Teams: tables, source (`idp`/`local`), per-organisation `team_source`, one source per team | P1 | L | DONE-V | TD-074 |
 | AM-3.2 | Team grants on projects, capped by organisation role | P1 | L | DONE-V | workspace-level grants not built: projects only (TD-074) |
 | AM-3.3 | IdP group sync into teams (SSO claim) and SCIM Groups | P2 | M | DONE | SSO claim sync and SCIM Groups DONE-V (TD-085) |
-| AM-3.4 | Delegated member management for workspace owners | P2 | M | DEFERRED | KI-059: no workspace-membership model; project owners already manage project members and teams |
+| AM-3.4 | Delegated member management for workspace owners | P2 | M | DONE | TD-087; migration 0056; test `workspace_owners`; Access page card; 7 of 7 mutants killed |
 | AM-4.1 | Plan ceilings; organisation quotas set within the plan | P1 | M | DONE-V | TD-075; null stays platform default |
 | AM-4.2 | Workspace and project budgets; per-user fair share | P2 | M | DONE | TD-083; per-person share and per-project budget (workspace budgets deferred, KI-056) |
 | AM-4.3 | Usage metering and 80 percent alerts | P2 | M | DONE | TD-083; `GET /usage` with 80% flag, no new storage; push alerts deferred, KI-056 |

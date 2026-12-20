@@ -29,6 +29,7 @@ pub mod stats;
 pub mod suggestions;
 pub mod support;
 pub mod teams;
+pub mod workspace_owners;
 pub mod tenant_members;
 pub mod uploads;
 pub use routes::ApiDoc;
@@ -126,6 +127,7 @@ pub fn app(state: AppState) -> Router {
         .merge(settings::router())
         .merge(tenant_members::router())
         .merge(teams::router())
+        .merge(workspace_owners::router())
         .merge(support::router())
         .merge(domains::router())
         .merge(policy::router())

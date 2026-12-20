@@ -365,3 +365,6 @@
 
 ## 2026-12-20 AM-6.1/6.2 web
 Access page, platform rules and support-request cards, and member guest/owner/expiry/offboard controls. operation_ids made unique; OpenAPI and TS types regenerated.
+
+## 2026-12-20 AM-3.4 and AM-6.1 finished
+Workspace owners (TD-087) and the platform usage and audit views.

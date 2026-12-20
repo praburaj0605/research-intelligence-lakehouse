@@ -48,6 +48,7 @@ import {
   PlatformMe,
   PlatformTenant,
   PlatformUsage,
+  WorkspaceOwner,
   PlatformAuditEntry,
   DataConnection,
   ConnectionTest,
@@ -148,6 +149,9 @@ export interface ApiClient {
   setPlatformPolicy(key: "export" | "ai" | "mfa" | "retention", value: boolean | null, days: number | null): Promise<void>;
   platformSupportRequests(): Promise<MySupportRequest[]>;
   platformRequestSupport(tenantId: string, reason: string, minutes: number): Promise<void>;
+  listWorkspaceOwners(tenantId: string, workspaceId: string): Promise<WorkspaceOwner[]>;
+  addWorkspaceOwner(tenantId: string, workspaceId: string, userId: string): Promise<void>;
+  removeWorkspaceOwner(tenantId: string, workspaceId: string, userId: string): Promise<void>;
   platformMe(): Promise<PlatformMe>;
   platformUsage(): Promise<PlatformUsage[]>;
   platformAudit(before?: string): Promise<PlatformAuditEntry[]>;
@@ -466,6 +470,13 @@ export function createApiClient(
       await request(z.unknown(), "/v1/platform/support-requests", { method: "POST", body: JSON.stringify({ tenant_id: tenantId, reason, minutes }) });
     },
     platformMe: () => request(PlatformMe, "/v1/platform/me"),
+    listWorkspaceOwners: (t, w) => request(z.array(WorkspaceOwner), `/v1/tenants/${t}/workspaces/${w}/owners`),
+    addWorkspaceOwner: async (t, w, user_id) => {
+      await request(z.unknown(), `/v1/tenants/${t}/workspaces/${w}/owners`, { method: "POST", body: JSON.stringify({ user_id }) });
+    },
+    removeWorkspaceOwner: async (t, w, u) => {
+      await request(z.unknown(), `/v1/tenants/${t}/workspaces/${w}/owners/${u}`, { method: "DELETE" });
+    },
     platformUsage: () => request(z.array(PlatformUsage), "/v1/platform/usage"),
     platformAudit: (before) =>
       request(z.array(PlatformAuditEntry), `/v1/platform/audit?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),

@@ -27,6 +27,7 @@ export function AccessPage() {
           <UsageCard tenantId={tenantId} />
           <PolicyCard tenantId={tenantId} />
           <ReviewCard tenantId={tenantId} selfId={me.user_id} />
+          <WorkspaceOwnersCard tenantId={tenantId} />
           <SupportCard tenantId={tenantId} />
           <DomainsCard tenantId={tenantId} />
         </>
@@ -325,6 +326,88 @@ function DomainsCard({ tenantId }: { tenantId: string }) {
         ))}
       </ul>
       {verify.isError && <Alert>{message(verify.error, "Could not verify the domain.")}</Alert>}
+    </Card>
+  );
+}
+
+/** Workspace owners (AM-3.4): people who manage the member lists and team grants of one workspace's projects, and nothing else. */
+function WorkspaceOwnersCard({ tenantId }: { tenantId: string }) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const spaces = useQuery({ queryKey: ["workspaces", tenantId], queryFn: () => api.listWorkspaces(tenantId) });
+  const people = useQuery({ queryKey: ["members", tenantId], queryFn: () => api.listTenantMembers(tenantId) });
+  const [ws, setWs] = useState("");
+  const [user, setUser] = useState("");
+  const current = ws || spaces.data?.[0]?.id || "";
+  const key = ["workspace-owners", tenantId, current];
+  const owners = useQuery({ queryKey: key, queryFn: () => api.listWorkspaceOwners(tenantId, current), enabled: !!current });
+  const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const add = useMutation({
+    mutationFn: () => api.addWorkspaceOwner(tenantId, current, user),
+    onSuccess: async () => {
+      setUser("");
+      await refresh();
+    },
+  });
+  const remove = useMutation({ mutationFn: (u: string) => api.removeWorkspaceOwner(tenantId, current, u), onSettled: refresh });
+  const eligible = (people.data?.members ?? []).filter((m) => !m.is_guest && m.role !== "read_only" && m.role !== "auditor");
+  return (
+    <Card title="Workspace owners">
+      <h2>Workspace owners</h2>
+      <p>
+        A workspace owner manages who can use the projects in one workspace, including restricted ones, and can see them.
+        They get no other power: no organisation changes, no other workspaces.
+      </p>
+      {spaces.isPending ? (
+        <Loading label="Loading workspaces…" />
+      ) : (spaces.data ?? []).length === 0 ? (
+        <EmptyState>No workspaces yet.</EmptyState>
+      ) : (
+        <>
+          <label>
+            Workspace
+            <select value={current} onChange={(e) => setWs(e.target.value)}>
+              {(spaces.data ?? []).map((w) => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+            </select>
+          </label>
+          {(owners.data ?? []).length === 0 ? (
+            <p>No owners named. Organisation admins manage this workspace.</p>
+          ) : (
+            <ul aria-label="Workspace owners">
+              {(owners.data ?? []).map((o) => (
+                <li key={o.user_id}>
+                  {o.email ?? o.display_name ?? o.user_id}{" "}
+                  <Button type="button" onClick={() => remove.mutate(o.user_id)} disabled={remove.isPending}>
+                    Remove owner {o.email ?? o.user_id}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form
+            className="form"
+            aria-label="Name a workspace owner"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              if (user) add.mutate();
+            }}
+          >
+            <label>
+              Person
+              <select value={user} onChange={(e) => setUser(e.target.value)}>
+                <option value="">Choose…</option>
+                {eligible.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>{m.email ?? m.display_name ?? m.user_id}</option>
+                ))}
+              </select>
+            </label>
+            <Button type="submit" disabled={!user || add.isPending}>Make owner</Button>
+            {add.isError && <Alert>{message(add.error, "Could not name the owner.")}</Alert>}
+          </form>
+        </>
+      )}
     </Card>
   );
 }

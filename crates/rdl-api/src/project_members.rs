@@ -69,7 +69,8 @@ pub(crate) async fn can_manage(
     let a = s.db.project_access(scope, project).await?;
     let ok = scope.role == Role::TenantAdmin
         || a.member_role == Some(Role::ProjectOwner)
-        || (a.created_by == scope.actor.as_uuid() && a.visibility == "tenant");
+        || (a.created_by == scope.actor.as_uuid() && a.visibility == "tenant")
+        || s.db.is_workspace_owner_of(scope, project).await?;
     Ok((ok, a))
 }
 

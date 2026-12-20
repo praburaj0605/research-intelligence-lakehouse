@@ -57,3 +57,5 @@ Scope: the platform after AM-1 (platform admin), AM-2 (owners, expiry), AM-3 (te
 Built and verified: guests with expiry, offboarding and successor, owners, access reviews (KI-055), support break-glass (TD-081), budgets and fair share (KI-056), layered platform policy with MFA (KI-057), SCIM Groups to teams, verified domains (KI-058), Access page and platform console additions. Full backend regression (41 test files) and 130 web tests pass; clippy, typecheck and lint are clean.
 
 Still open: KI-048/049/051 (erasure keys, backup expiry), KI-053/054, KI-059 (per-workspace delegation, deferred by design), a platform usage and audit view (no UI), an external audit sink, the external pen test (S1), restore and failover drills (R1/R2), and real-service runs of the cloud deployments.
+
+Update: AM-3.4 (workspace owners, TD-087) and AM-6.1 (platform usage and audit views) are done.

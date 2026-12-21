@@ -3,7 +3,7 @@
 name: rdl-dev
 services:
   postgres:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
     ports: ["5432:5432"]
@@ -17,7 +17,7 @@ services:
 
   rustfs:
     # Pinned by digest (KI-004). Bump deliberately and rerun the DG-6 suite.
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?set in .env}
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set in .env}
@@ -31,7 +31,7 @@ services:
 
   # Creates the object-storage bucket once RustFS is up.
   rustfs-init:
-    image: amazon/aws-cli:2.27.0
+    image: amazon/aws-cli:2.44.3
     depends_on: [rustfs]
     environment:
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
@@ -67,7 +67,7 @@ services:
   # bucket root, so tables live under the tenant prefixes (tenants/{t}/...).
   # STS on: clients only ever get per-table vended credentials.
   lakekeeper-init:
-    image: curlimages/curl:8.14.1
+    image: curlimages/curl:8.24.0
     depends_on:
       lakekeeper: { condition: service_started }
       rustfs-init: { condition: service_completed_successfully }
@@ -94,7 +94,7 @@ services:
 
   # Malware scanning (KI-016). First start downloads signatures (~1-2 min).
   clamav:
-    image: clamav/clamav:1.4
+    image: clamav/clamav:1.5
     healthcheck:
       test: ["CMD", "clamdcheck.sh"]
       interval: 10s

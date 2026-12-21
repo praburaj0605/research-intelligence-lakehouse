@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Research Lakehouse · full application mockup</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<style>
+/* IDEA: every page of the app, clickable, as one role at a time. Thin type, sharp edges, white-label accent. */
+:root{--font:"Hanken Grotesk",system-ui,sans-serif;--bg:#fff;--ink:#0d0f12;--muted:#5b626b;--line:#dcdfe3;--soft:#f5f6f7;--accent:#0b5fff;--ok:#0a7a3d;--no:#b3261e;--warn:#8a5a00}
+*{box-sizing:border-box;border-radius:0!important}
+body{margin:0;font:300 14px/1.5 var(--font);color:var(--ink);background:#e9ebee}
+.kit{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:var(--ink);color:#fff;font-size:12px}
+.kit select,.kit input{font:300 12px var(--font);padding:3px 6px;border:1px solid #888;background:#fff;color:#000}
+.kit b{font-weight:400;letter-spacing:.08em;text-transform:uppercase}
+.app{display:grid;grid-template-columns:210px 1fr;min-height:calc(100vh - 38px);background:var(--bg);max-width:1500px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.side{border-right:1px solid var(--line);background:var(--soft);padding:14px 0;display:flex;flex-direction:column}
+.logo{padding:0 16px 14px;font:200 19px var(--font);letter-spacing:-.01em;display:flex;gap:8px;align-items:center}
+.logo i{width:18px;height:18px;border:2px solid var(--accent);display:inline-block}
+.side a{display:block;padding:8px 16px;color:var(--ink);text-decoration:none;cursor:pointer;border-left:3px solid transparent}
+.side a:hover{background:#fff}.side a.on{background:#fff;border-left-color:var(--accent);font-weight:500}
+.side small{padding:12px 16px 4px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
+.side .me{margin-top:auto;padding:12px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.main{padding:0;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;padding:10px 24px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.page{padding:22px 24px 60px}
+h1{font:200 30px/1.1 var(--font);letter-spacing:-.02em;margin:0 0 4px}
+h2{font:300 17px/1.2 var(--font);margin:22px 0 8px}
+.sub{color:var(--muted);margin:0 0 18px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.btn{display:inline-block;border:1px solid var(--ink);padding:6px 12px;background:#fff;color:var(--ink);font:300 13px var(--font);cursor:pointer;text-decoration:none}
+.btn.p{background:var(--accent);border-color:var(--accent);color:#fff}.btn.d{border-color:var(--no);color:var(--no)}
+.field{border:1px solid var(--ink);padding:6px 9px;min-width:200px;background:#fff;font-size:13px}
+.field.ph{color:var(--muted);border-color:var(--line)}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:0 0 14px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{font-weight:500;background:var(--soft);border-top:1px solid var(--line)}
+tr.link{cursor:pointer}tr.link:hover td{background:var(--soft)}
+.card{border:1px solid var(--line);padding:12px 14px;margin:0 0 12px;background:#fff}.card b{font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.tag{font-size:11px;border:1px solid var(--muted);color:var(--muted);padding:0 6px;margin-left:6px;white-space:nowrap}
+.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.no{color:var(--no);border-color:var(--no)}.tag.w{color:var(--warn);border-color:var(--warn)}
+.big{font:200 34px/1 var(--font)}
+pre{background:var(--soft);border:1px solid var(--line);padding:12px;margin:0 0 12px;font:12px/1.5 ui-monospace,Consolas,monospace;overflow:auto}
+.bars{display:flex;align-items:flex-end;gap:6px;height:110px;border-bottom:1px solid var(--ink);margin:6px 0 4px}
+.bars div{flex:1;background:var(--accent);opacity:.85}
+.tabs{display:flex;margin:0 0 16px;border-bottom:1px solid var(--line)}.tabs span{padding:8px 14px;cursor:default}.tabs .on{border-bottom:2px solid var(--accent);font-weight:500}
+.chat{border:1px solid var(--line);padding:14px;margin:0 0 12px}.chat .q{font-weight:500}.chat .a{margin-top:8px}
+.steps{display:flex;gap:0;margin:0 0 14px}.steps div{flex:1;border:1px solid var(--line);padding:8px 10px;margin-right:-1px;font-size:12px}.steps .on{background:var(--ink);color:#fff}
+.doc{border:1px solid var(--line);padding:26px 34px;max-width:760px;background:#fff}.doc h1{font-size:26px}
+.denied{border:1px dashed var(--no);color:var(--no);padding:30px;text-align:center}
+.note{border:1px solid var(--warn);color:var(--warn);padding:8px 12px;margin:0 0 14px;font-size:12px}
+@media(max-width:820px){.app{grid-template-columns:1fr}.side{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="kit"><b>Mockup controls</b>
+ <label>Signed in as <select id="role"></select></label>
+ <label>Brand colour <input id="brand" type="color" value="#0b5fff"></label>
+ <label>Organisation name <input id="org" value="Demo University"></label>
+ <span id="count"></span></div>
+<div class="app"><nav class="side" id="side"></nav><div class="main"><div class="top" id="top"></div><div class="page" id="page"></div></div></div>
+<script>
+"use strict";
+/* ---------- roles and what each may open (from the access rules) ---------- */
+const ROLES={
+ "Platform owner":{nav:["projects","search","access","audit","settings","platform"],user:"pat@example.org",platform:"owner",data:false},
+ "Platform auditor":{nav:["projects","search","audit","settings","platform"],user:"ada@example.org",platform:"auditor",data:false},
+ "Organisation admin (alice)":{nav:["projects","search","members","teams","access","audit","settings"],user:"alice@example.org",data:true,admin:true},
+ "Researcher (bob)":{nav:["projects","search","teams","settings"],user:"bob@example.org",data:true,write:true},
+ "Collaborator":{nav:["projects","search","settings"],user:"carol@example.org",data:true,write:true,limited:true},
+ "Read only (mallory)":{nav:["projects","search","settings"],user:"mallory@example.org",data:true},
+ "Organisation auditor":{nav:["projects","search","audit","settings"],user:"aiden@example.org",data:true}
+};
+const LABEL={projects:"Projects",search:"Search",members:"Members",teams:"Teams",access:"Access",audit:"Audit",settings:"Settings",platform:"Platform"};
+let role="Organisation admin (alice)",page="projects",ctx={project:"Student outcomes",file:"results.csv",report:"Pass rates by cohort"};
+const R=()=>ROLES[role], ORG=()=>document.getElementById("org").value;
+const SCREENS={}; let shown=new Set();
+
+/* ---------- small building blocks ---------- */
+const tbl=(h,rows,link)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${rows.map(r=>`<tr ${link?`class="link" onclick="go('${link}')"`:""}>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+const head=(t,s,btns="")=>`<div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>${t}</h1><p class="sub">${s}</p></div><div>${btns}</div></div>`;
+const bars=(v)=>`<div class="bars">${v.map(x=>`<div style="height:${x}%"></div>`).join("")}</div>`;
+const tabs=(a,on)=>`<div class="tabs">${a.map(x=>`<span class="${x===on?"on":""}">${x}</span>`).join("")}</div>`;
+const projTabs=(on)=>`<div class="tabs">${[["Overview","project"],["Query","query"],["Copilot","copilot"],["Analyze","analyze"],["Reports","reports"]].map(([t,k])=>`<span class="${t===on?"on":""}" style="cursor:pointer" onclick="go('${k}')">${t}</span>`).join("")}</div>`;
+const needWrite=()=>R().write||R().admin?"":`<span class="tag">view only</span>`;
+
+/* ---------- the 18 screens ---------- */
+SCREENS.login=()=>`<div style="max-width:380px;margin:40px auto"><h1>Sign in</h1><p class="sub">${ORG()} · Research Lakehouse</p>
+ <div class="field">alice@example.org</div><div class="field">••••••••••</div>
+ <div class="row"><span class="btn p">Sign in</span><span class="btn">Continue with single sign-on</span></div>
+ <p class="sub">Second factor is asked when your organisation requires it. Signed-out visitors see only this page.</p></div>`;
+
+SCREENS.projects=()=>head("Projects",`${ORG()} · ${R().limited?"only projects shared with you":"all projects you can open"}`,R().write||R().admin?`<span class="btn p" onclick="go('newproject')">New project</span>`:"")+
+ `<div class="row"><div class="field ph">Filter by name or label</div><span class="btn">Active</span><span class="btn">Archived</span></div>`+
+ tbl(["Name","Owner","Tables","Sensitivity","Last activity"],[
+  ["<b>Student outcomes</b>","bob","4","<span class='tag w'>personal data</span>","today"],
+  ["Course feedback 2026","carol","2","<span class='tag'>internal</span>","3 days ago"],
+  ...(R().limited?[]:[["Scholarship audit","alice","6","<span class='tag no'>restricted</span>","last week"],["Library usage","bob","1","<span class='tag ok'>public</span>","last month"]])],"project");
+
+SCREENS.newproject=()=>head("New project","Name it, choose where its data lives")+`<div class="card"><div class="field">Name: Student outcomes</div><div class="field">Workspace: Main</div><div class="field">Default sensitivity: personal data</div><span class="btn p" onclick="go('project')">Create project</span> <span class="btn" onclick="go('projects')">Cancel</span></div>`;
+
+SCREENS.project=()=>head(ctx.project,"Owner bob · workspace Main · 4 tables",R().write||R().admin?`<span class="btn">Archive</span>`:"")+projTabs("Overview")+
+ `<div class="grid"><div class="card"><div class="big">4</div>tables</div><div class="card"><div class="big">12,480</div>rows</div><div class="card"><div class="big">3</div>members</div></div>
+ <h2>Tables and files</h2>`+tbl(["Name","Rows","Columns","Label","Added"],[["results.csv","8,200","9","<span class='tag w'>personal data</span>","today"],["courses.csv","64","5","<span class='tag'>internal</span>","today"],["students.csv","3,100","7","<span class='tag w'>personal data</span>","today"],["cohorts.csv","1,116","4","<span class='tag'>internal</span>","today"]],"file")+
+ `<div class="row">${R().write||R().admin?`<span class="btn p">Upload files</span><span class="btn">Connect a database</span>`:`<span class="tag">view only: uploads hidden</span>`}</div>
+ <h2>Members</h2>`+tbl(["Person","Project role"],[["bob","owner"],["carol","collaborator"],["mallory","read only"]]);
+
+SCREENS.file=()=>head(ctx.file,"Student outcomes · 8,200 rows · uploaded by bob","<span class='btn'>Download</span>")+tabs(["Preview","Columns","Quality","History"],"Preview")+
+ tbl(["student_id","course","term","score","passed"],[["S0001","MATH101","2025-1","71","yes"],["S0002","MATH101","2025-1","48","no"],["S0003","BIOL110","2025-1","83","yes"],["S0004","BIOL110","2025-2","65","yes"]])+
+ `<div class="card"><b>Column check</b> <span class="tag ok">score: numeric, 0 missing</span><span class="tag w">term: 2 odd values</span><span class="tag">student_id: label personal data</span></div>
+ <div class="card"><b>Sensitivity</b> personal data · downloads need a steward's approval</div>`;
+
+SCREENS.query=()=>head("Query","Student outcomes · SQL over this project's tables",`<span class="btn p">Run</span>`)+projTabs("Query")+
+ `<pre>SELECT course, round(avg(score),1) AS mean_score,
+       round(avg(passed::int)*100,1) AS pass_rate
+FROM results
+GROUP BY course ORDER BY pass_rate DESC;</pre>
+ <div class="row"><span class="tag ok">finished in 0.8 s</span><span class="tag">64 rows</span><span class="btn">Save as table</span><span class="btn">Export CSV</span></div>`+
+ tbl(["course","mean_score","pass_rate"],[["BIOL110","74.2","88.1"],["MATH101","63.9","71.4"],["CHEM120","60.3","66.0"]])+
+ `<h2>History</h2>`+tbl(["When","Who","Status"],[["today 10:12","bob","ok"],["today 09:40","carol","ok"],["yesterday","bob","cancelled"]]);
+
+SCREENS.copilot=()=>head("Copilot","Ask in words; you review the plan before anything runs")+projTabs("Copilot")+
+ `<div class="steps"><div>1 Ask</div><div class="on">2 Review the plan</div><div>3 Result with evidence</div></div>
+ <div class="chat"><div class="q">Did pass rates differ between the 2024 and 2025 cohorts?</div>
+ <div class="a"><b>Proposed plan</b><ol><li>Read <code>results</code>, columns cohort, passed (no names, no ids sent to the model)</li><li>Statistical analysis: <b>chi-square</b> of passed by cohort</li><li>Summarise with a table</li></ol>
+ <div class="card"><b>Statistics proposed</b><br>type: chi-square · table: results · parameters: group=cohort, outcome=passed</div>
+ <span class="btn p">Approve and run</span> <span class="btn">Edit</span> <span class="btn d">Reject</span></div></div>
+ <div class="chat"><div class="q">Result</div><div class="a">The 2025 cohort passed more often (74% vs 69%).
+ <div class="card"><b>E1</b> query result, 2 rows <a>open</a></div><div class="card"><b>E2</b> statistical result: χ²=9.8, p=0.002 <a onclick="go('analyze')" style="color:var(--accent);cursor:pointer">view the stats run in Analyze →</a></div></div></div>
+ <p class="sub">If the organisation's AI policy is off, this page explains that and offers the Query page instead.</p>`;
+
+SCREENS.analyze=()=>head("Analyze","Statistical tests with the working shown",`<span class="btn p">New analysis</span>`)+projTabs("Analyze")+
+ tbl(["Test","Table","Result","Run by"],[["chi-square","results","χ²=9.8, p=0.002","copilot (approved by bob)"],["t-test","results","t=3.1, p=0.002","bob"],["correlation","results","r=0.41","carol"]])+
+ `<div class="card"><b>chi-square · results</b><div class="bars" style="height:80px">${[60,74,69,74].map(x=>`<div style="height:${x}%"></div>`).join("")}</div>
+ Method, assumptions, counts and the exact query are stored with the result. <span class="btn">Add to report</span></div>`;
+
+SCREENS.reports=()=>head("Reports","Written findings with live results",R().write||R().admin?`<span class="btn p" onclick="go('report')">New report</span>`:"")+projTabs("Reports")+
+ tbl(["Title","Author","Sharing","Updated"],[["Pass rates by cohort","bob","<span class='tag ok'>link on, expires 31 Jan</span>","today"],["Scholarship check","alice","<span class='tag'>members only</span>","last week"]],"report");
+
+SCREENS.report=()=>head(ctx.report,"Report editor · draft saved",`<span class="btn" onclick="go('shared')">Preview as guest</span> <span class="btn p">Share link</span>`)+
+ `<div class="row"><span class="btn">Heading</span><span class="btn">Text</span><span class="btn">Table</span><span class="btn">Chart</span><span class="btn">Stats result</span></div>
+ <div class="doc"><h1>Pass rates by cohort</h1><p>The 2025 cohort passed more often than 2024.</p>${bars([69,74])}<p class="sub">Figure 1 · pass rate (%), 2024 vs 2025 · from query run today 10:12</p></div>`;
+
+SCREENS.shared=()=>`<div class="note">Guest view: no account, no menu. Opened from a share link.</div><div class="doc" style="margin:0 auto"><h1>Pass rates by cohort</h1><p class="sub">Shared by Demo University · read only</p><p>The 2025 cohort passed more often than 2024.</p>${bars([69,74])}<p class="sub">Link expires 31 Jan.</p></div>`;
+
+SCREENS.search=()=>head("Search","Find tables, columns and reports by meaning")+`<div class="row"><div class="field" style="min-width:380px">student pass rate by term</div><span class="btn p">Search</span></div>`+
+ tbl(["Result","Where","Match"],[["<b>results.csv</b> · passed, term","Student outcomes","92%"],["Report: Pass rates by cohort","Student outcomes","88%"],["<b>cohorts.csv</b> · cohort","Student outcomes","71%"]],"project")+`<p class="sub">Only things you can open are listed.</p>`;
+
+SCREENS.members=()=>head("Members",`${ORG()} · invitations and roles`,`<span class="btn p">Invite person</span>`)+
+ tbl(["Person","Role","How they joined","Access ends","Actions"],[["alice@example.org","Admin <span class='tag'>owner</span>","created the organisation","never","—"],["bob@example.org","Researcher","invitation","never","change · remove"],["carol@example.org","Collaborator","SSO group lab-collab","31 Mar 2027","change · remove"],["mallory@example.org","Read only <span class='tag w'>invited</span>","waiting: verify email","—","resend · cancel"]])+
+ `<div class="card"><b>Removing a person</b> asks what happens to their projects, then removes their access at once. Audit keeps the record.</div>`;
+
+SCREENS.teams=()=>head("Teams","Groups for sharing; from your identity provider, local, or both",R().admin?`<span class="btn p">New team</span>`:"")+
+ tbl(["Team","Source","People","Projects"],[["Statistics lab","local","4","2"],["lab-researchers","identity provider","12","5"],["Evaluation unit","local + provider","6","3"]]);
+
+SCREENS.access=()=>head("Access","Single sign-on, provisioning, reviews, support and ownership")+
+ `<div class="grid"><div class="card"><b>Owner requests</b><br>carol proposed as owner by alice <span class="btn p">Confirm</span> <span class="btn">Cancel</span><br><span class="sub">A different owner must confirm. Lapses after 7 days.</span></div>
+ <div class="card"><b>Single sign-on mapping</b><br>group lab-researchers → Researcher<br>group lab-admins → Admin<br><span class="btn">Edit</span></div>
+ <div class="card"><b>Provisioning (SCIM)</b><br>1 active token · last used today<br><span class="btn">Create token</span></div>
+ <div class="card"><b>Access review</b><br>Q4 review: 14 of 18 decided<br><span class="btn p">Continue review</span></div>
+ <div class="card"><b>Support access (break-glass)</b><br>Off. When on: owner approves each request; read-only, time-boxed.<br><span class="btn">Turn on</span></div>
+ <div class="card"><b>Workspace owners</b><br>Main: alice, bob<br><span class="btn">Add</span></div>
+ <div class="card"><b>Verified domains</b><br>example.org <span class="tag ok">verified</span></div></div>
+ <p class="sub">With step-up on, the sensitive buttons ask you to sign in again first.</p>`;
+
+SCREENS.audit=()=>head("Audit log",`${ORG()} · append-only and checked by a hash chain`,`<span class="btn">Verify chain</span> <span class="btn">Export</span>`)+
+ `<div class="row"><span class="tag ok">chain verified · 1,284 events</span><div class="field ph">Filter by person, action, date</div></div>`+
+ tbl(["When","Who","Action","Resource","Result"],[["today 10:12","bob","query.run","Student outcomes","ok"],["today 09:30","alice","membership.owner_requested","carol","ok"],["yesterday","mallory","login","—","refused: email not verified"],["yesterday","alice","invitation.create","mallory","ok"]]);
+
+SCREENS.settings=()=>head("Settings","Your account and this organisation")+
+ `<div class="grid"><div class="card"><b>Appearance</b><br>Theme: Ledger · Console · Atlas · Blueprint · Monolith<br><span class="sub">Brand colour and name come from the organisation (white-label).</span></div>
+ <div class="card"><b>Your data</b><br>Download everything the platform holds about you.<br><span class="btn">Download my data</span></div>
+ <div class="card"><b>AI policy</b><br>Copilot: ${R().admin?"<span class='tag ok'>on</span> <span class='btn'>Change</span>":"<span class='tag ok'>on</span> (set by admins)"}</div>
+ ${R().admin?`<div class="card"><b>Retention</b><br>Archive after 24 months<br><span class="btn">Change</span></div><div class="card"><b>Delete organisation</b><br>30-day grace period, then erased.<br><span class="btn d">Request deletion</span></div>`:""}</div>`;
+
+SCREENS.platform=()=>head("Platform","Operators only. Counts and status, never research data",R().platform==="owner"?`<span class="btn p">New organisation</span>`:"")+
+ `<div class="grid"><div class="card"><div class="big">3</div>organisations</div><div class="card"><div class="big">41</div>queries today</div><div class="card"><div class="big">17</div>active users, 7 days</div></div>
+ <h2>Usage by organisation</h2>`+tbl(["Organisation","Queries today","7 days","Active users","Last query"],[["Demo University","32","410","11","10:12"],["Pilot School A","9","96","6","09:55"],["Pilot School B","0","12","2","3 days ago"]])+
+ (R().platform==="owner"||R().platform==="auditor"?`<h2>Platform audit log</h2>`+tbl(["When","Who","Action"],[["today","pat","platform.owner_granted (operator command)"],["yesterday","pat","tenant.create Pilot School A"]]):"")+
+ (R().platform==="owner"?`<h2>Platform members</h2>`+tbl(["Person","Role"],[["pat@example.org","owner"],["ada@example.org","auditor"],["sam@example.org","support"]]):"");
+
+SCREENS.notfound=()=>`<div class="denied"><h1>Not available</h1><p>Either this page does not exist or your role cannot open it.</p><span class="btn" onclick="go('projects')">Back to Projects</span></div>`;
+
+/* ---------- shell ---------- */
+const FLOW={project:"projects",file:"projects",query:"projects",copilot:"projects",analyze:"projects",reports:"projects",report:"projects",newproject:"projects",shared:"search",login:null};
+function go(p){page=p;draw()}
+function draw(){
+  const r=R(),side=document.getElementById("side");
+  side.innerHTML=`<div class="logo"><i></i>${ORG().split(" ")[0]}</div>`+r.nav.map(n=>`<a class="${(FLOW[page]||page)===n?"on":""}" onclick="go('${n}')">${LABEL[n]}</a>`).join("")+
+   `<small>Outside the menu</small><a class="${page==="login"?"on":""}" onclick="go('login')">Sign-in page</a><a class="${page==="shared"?"on":""}" onclick="go('shared')">Guest report link</a>`+
+   `<div class="me">${r.user}<br>${role}<br><a style="padding:6px 0;border:0;color:var(--accent)" onclick="go('login')">Sign out</a></div>`;
+  let key=page, allowed = r.nav.includes(FLOW[page]||page) || ["login","shared","newproject"].includes(page) && (page!=="newproject"||r.write||r.admin);
+  if(["project","file","query","copilot","analyze","reports","report"].includes(page)) allowed=r.nav.includes("projects")&&r.data;
+  if(page==="reports"||page==="report"){}
+  if(!allowed) key="notfound";
+  shown.add(key);document.getElementById("count").textContent=`screens viewed: ${shown.size} of ${Object.keys(SCREENS).length}`;
+  document.getElementById("top").innerHTML=`<span>${page==="login"||page==="shared"?"signed out":ORG()+" › "+(LABEL[FLOW[page]||page]||"")}</span><span>${page==="login"||page==="shared"?"":r.user}</span>`;
+  document.getElementById("page").innerHTML=SCREENS[key]();
+}
+const sel=document.getElementById("role");
+Object.keys(ROLES).forEach(k=>{const o=document.createElement("option");o.textContent=k;if(k===role)o.selected=true;sel.append(o)});
+sel.onchange=()=>{role=sel.value;page=R().nav[0];draw()};
+document.getElementById("brand").oninput=e=>document.documentElement.style.setProperty("--accent",e.target.value);
+document.getElementById("org").oninput=draw;
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Research Lakehouse · end-to-end console storyboard</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<style>
+/* VOICE: a test walkthrough, plain and exact.  IDEA: pick who signs in, see the sign-in, the console they land in, and tick off what to verify.
+   COLOUR/TYPE: white, ink, one accent; thin Hanken Grotesk; no rounded corners anywhere. */
+:root{--font:"Hanken Grotesk",system-ui,sans-serif;--bg:#fff;--ink:#0d0f12;--muted:#565d66;--line:#d9dce0;--soft:#f4f5f6;--accent:#0b5fff;--ok:#0a7a3d;--no:#b3261e;--warn:#8a5a00}
+*{box-sizing:border-box;border-radius:0!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 15px/1.55 var(--font)}
+header.top{padding:28px 4vw 18px;border-bottom:1px solid var(--line)}
+h1{font:200 clamp(30px,4vw,52px)/1.05 var(--font);letter-spacing:-.03em;margin:0 0 8px}
+h2{font:200 24px/1.1 var(--font);margin:0 0 10px;letter-spacing:-.01em}
+h3{font:400 12px/1 var(--font);text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:22px 0 8px}
+p{margin:0 0 10px;max-width:78ch}.muted{color:var(--muted)}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:70vh}
+nav.who{border-right:1px solid var(--line);padding:14px 0;background:var(--soft)}
+nav.who h3{padding:0 18px;margin:14px 0 6px}
+nav.who button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 18px;font:300 14px var(--font);color:var(--ink);cursor:pointer;border-left:3px solid transparent}
+nav.who button:hover{background:#fff}
+nav.who button[aria-current=true]{background:#fff;border-left-color:var(--accent);font-weight:500}
+nav.who small{display:block;color:var(--muted);font-size:12px}
+main{padding:22px 4vw 60px;min-width:0}
+.crumbs{display:flex;gap:0;margin:0 0 20px;flex-wrap:wrap}
+.crumbs button{border:1px solid var(--line);background:#fff;padding:8px 14px;font:300 13px var(--font);cursor:pointer;margin-right:-1px}
+.crumbs button[aria-current=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:22px;align-items:start}
+.frame{border:1px solid var(--ink);background:#fff}
+.frame>.bar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--ink);background:var(--soft);font-size:12px;color:var(--muted)}
+.frame>.bar i{width:9px;height:9px;border:1px solid var(--muted);display:inline-block}
+.frame>.bar span{margin-left:8px;font-family:ui-monospace,Consolas,monospace}
+.screen{padding:18px;min-height:300px}
+.login{max-width:300px;margin:10px auto}
+.login .brand{font:200 22px var(--font);margin-bottom:14px}
+.field{border:1px solid var(--ink);padding:8px 10px;margin:0 0 10px;font-size:13px;background:#fff}
+.field small{display:block;color:var(--muted);font-size:11px}
+.btn{display:inline-block;border:1px solid var(--ink);padding:8px 14px;font-size:13px;background:#fff;margin:0 8px 8px 0}
+.btn.primary{background:var(--ink);color:#fff}
+.console{display:grid;grid-template-columns:150px 1fr;min-height:300px;font-size:13px}
+.console aside{border-right:1px solid var(--line);padding:10px 0;background:var(--soft)}
+.console aside div{padding:6px 12px;color:var(--muted)}
+.console aside div.on{color:var(--ink);background:#fff;border-left:3px solid var(--accent);font-weight:500}
+.console aside div.off{opacity:.35;text-decoration:line-through}
+.console section{padding:12px 14px}
+.console .hd{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px;font-size:12px;color:var(--muted)}
+.card{border:1px solid var(--line);padding:8px 10px;margin:0 0 8px}
+.card b{font-weight:500}.tag{font-size:11px;border:1px solid var(--muted);padding:0 5px;margin-left:6px;color:var(--muted)}
+.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.no{color:var(--no);border-color:var(--no)}
+.deny{border:1px dashed var(--no);color:var(--no);padding:10px;margin:8px 0;font-size:13px}
+.checks{list-style:none;margin:0;padding:0;border:1px solid var(--line)}
+.checks li{display:grid;grid-template-columns:28px 1fr;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.checks li:last-child{border-bottom:0}
+.checks li.expect-no .what::before{content:"Must be refused · ";color:var(--no);font-weight:500}
+.checks li.expect-ok .what::before{content:"Should work · ";color:var(--ok);font-weight:500}
+.checks .where{font:12px ui-monospace,Consolas,monospace;color:var(--muted)}
+.progress{height:4px;background:var(--line);margin:8px 0 0}.progress div{height:4px;background:var(--ok);width:0}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{font-weight:500;background:var(--soft)}
+.notice{border:1px solid var(--warn);color:var(--warn);padding:10px 12px;margin:14px 0;font-size:13px}
+code{font:12px ui-monospace,Consolas,monospace;background:var(--soft);padding:1px 4px}
+@media(max-width:820px){.layout{grid-template-columns:1fr}nav.who{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>End-to-end console storyboard</h1>
+  <p class="muted">Pick who is signing in. For each one you see the sign-in, the console they should land in, what they must not see, and a checklist to tick while you try it in the real app. Ticks are kept in this browser.</p>
+</header>
+<div class="layout">
+  <nav class="who" id="who" aria-label="Who signs in"></nav>
+  <main id="main"></main>
+</div>
+<script>
+"use strict";
+/* ---- the console's real pages (apps/web router) ---- */
+const NAV = ["Projects","Search","Members","Teams","Access","Audit","Settings","Platform"];
+const KEYCLOAK = (user,pw,note)=>({kind:"Keycloak sign-in (local OIDC)",fields:[["Username",user],["Password",pw]],btn:"Sign in",note});
+const DEV = (sub)=>({kind:"Dev token (no sign-in screen)",fields:[["Command","cargo run -p rdl-api --bin dev-token -- "+sub],["Then","paste the token into the web app"]],btn:"Use token",note:"Fast path for testing; does not exercise real sign-in."});
+
+/* ---- personas: who, how they sign in, what they see, what to verify ---- */
+const GROUPS = [
+ ["Platform operators (run the service, never read research data)",[
+  {id:"p-owner",name:"Platform owner",sub:"platform_owner",
+   login:DEV("pat-owner"),setup:"Make the account owner once: run <code>rdl-api platform-owner pat-owner@example.org</code> with the migration database URL set (there is no web route for this).",
+   nav:["Projects","Search","Access","Audit","Settings","Platform"],hidden:["Members"],
+   landing:{title:"Platform console",cards:[["Organisations","3 total, creation: closed (operator only)"],["Usage (7 days)","queries per organisation, active users"],["Platform audit log","visible to owners and auditors"],["Platform members","add or remove platform roles"]]},
+   checks:[
+    ["ok","Platform page lists every organisation with usage counts","/platform"],
+    ["ok","Platform audit log card is visible and shows the owner-grant event","/platform"],
+    ["ok","Create an organisation on behalf of a customer (creation is closed for everyone else)","/platform"],
+    ["no","Open a customer project's tables or run a query in it","/projects/:id/query → 403 or not listed"],
+    ["no","Read a customer's uploaded files without a support grant","/projects/:id/files → refused"],
+    ["ok","Download my data works","/settings"]]},
+  {id:"p-operator",name:"Platform operator",sub:"platform_operator",
+   login:DEV("olive-op"),setup:"Added by the platform owner under Platform → members.",
+   nav:["Projects","Search","Settings","Platform"],hidden:["Members","Access","Audit"],
+   landing:{title:"Platform console",cards:[["Organisations","list and status"],["Usage (7 days)","counts only"]]},
+   checks:[["ok","Platform page shows organisations and usage","/platform"],["no","Platform audit log card must not appear (owner and auditor only)","/platform"],["no","Add or remove platform members","/platform → refused"]]},
+  {id:"p-auditor",name:"Platform auditor",sub:"platform_auditor",
+   login:DEV("ada-audit"),setup:"Added by the platform owner.",
+   nav:["Projects","Search","Audit","Settings","Platform"],hidden:["Members","Access"],
+   landing:{title:"Platform console (read only)",cards:[["Platform audit log","hash-chained, verifiable"],["Usage","counts"]]},
+   checks:[["ok","Platform audit log is visible and the chain verifies","/platform"],["no","Create an organisation","/platform → refused"],["no","Open any research data","/projects/:id → refused"]]},
+  {id:"p-support",name:"Support (break-glass)",sub:"support",
+   login:DEV("sam-support"),setup:"Works only if the customer organisation switched break-glass on and an owner approved the request.",
+   nav:["Projects","Search","Settings"],hidden:["Members","Access","Audit","Platform"],
+   landing:{title:"Support request",cards:[["Request access","give an organisation and a reason"],["After owner approval","read-only, time-boxed, visible to the customer"]]},
+   checks:[
+    ["no","Read the organisation before any approval","/v1/tenants/:id/... → refused"],
+    ["ok","Owner approves the request in Access → support card; support can then read (read-only)","/access"],
+    ["no","Edit or delete anything while the grant is active","write routes → refused"],
+    ["ok","Owner revokes; support loses access at once and the audit log shows both events","/audit"]]}
+ ]],
+ ["Organisation people (a university, lab or company)",[
+  {id:"o-admin",name:"Organisation admin / owner",sub:"alice (tenant_admin, owner)",
+   login:KEYCLOAK("alice","(test realm password)","Seeded as Admin of “Demo University” by scripts/seed-demo-org.ps1."),setup:"Run the seed script once the stack is up.",
+   nav:["Projects","Search","Members","Teams","Access","Audit","Settings"],hidden:["Platform"],
+   landing:{title:"Demo University",cards:[["Members","alice, bob, mallory (invited)"],["Teams","local or from the identity provider"],["Access","SSO mapping, SCIM tokens, reviews, support, owner requests"],["Audit","organisation audit log, exportable"]]},
+   checks:[
+    ["ok","Invite a person, change a role, remove a member","/members"],
+    ["ok","Add a second owner; with 2+ owners a third needs a second owner to confirm","/access → Owner requests"],
+    ["ok","Run an access review and record decisions","/access"],
+    ["ok","Switch break-glass support on or off","/access"],
+    ["ok","Request organisation deletion (asks for recent sign-in when step-up is on)","/settings"],
+    ["no","Open the Platform page","/platform → not in the menu, refused by the API"]]},
+  {id:"o-steward",name:"Data steward",sub:"data_steward",
+   login:KEYCLOAK("sofia","(add to realm)","Not in the default realm: add a user, invite them as Data steward."),setup:"Invite with role Data steward.",
+   nav:["Projects","Search","Settings"],hidden:["Members","Access","Platform"],
+   landing:{title:"Projects",cards:[["Sensitivity labels","set and review"],["Retention","archive rules"]]},
+   checks:[["ok","Set a sensitivity label on a table","project → dataset"],["ok","Review retention","project settings"],["no","Invite or remove members","/members → refused"]]},
+  {id:"o-researcher",name:"Researcher",sub:"bob (researcher)",
+   login:KEYCLOAK("bob","(test realm password)","Joins the organisation automatically on first sign-in."),setup:"Seeded by the script.",
+   nav:["Projects","Search","Teams","Settings"],hidden:["Members","Access","Audit","Platform"],
+   landing:{title:"Projects",cards:[["Create project","upload files, run queries, stats, reports, copilot"],["Student outcomes (sample)","synthetic education data"]]},
+   checks:[
+    ["ok","Create a project and upload the synthetic education CSVs","/projects"],
+    ["ok","Run a SQL query and see rows","/projects/:id/query"],
+    ["ok","Run a statistical analysis from the Analyze page","/projects/:id/analyze"],
+    ["ok","Ask the copilot (only if the organisation's AI policy is on); review the plan before approval","/projects/:id/copilot"],
+    ["ok","Build a report and make a share link","/projects/:id/reports"],
+    ["ok","Download my data","/settings"],
+    ["no","Change anyone's role or open Access, Audit, Platform","menu hides them; API refuses"]]},
+  {id:"o-collab",name:"Collaborator",sub:"collaborator",
+   login:KEYCLOAK("carol","(add to realm)","Invite with role Collaborator, then add to one project."),setup:"Only sees projects they were added to.",
+   nav:["Projects","Search","Settings"],hidden:["Members","Teams","Access","Audit","Platform"],
+   landing:{title:"Projects (only shared ones)",cards:[["Shared project","can query and comment, cannot manage members"]]},
+   checks:[["ok","See the one shared project","/projects"],["no","See a project they were not added to","/projects/:id → not found"],["no","Add members to the project","project members → refused"]]},
+  {id:"o-readonly",name:"Read only",sub:"mallory (read_only)",
+   login:KEYCLOAK("mallory","(test realm password)","Her test email is unverified on purpose: she cannot join until it is verified."),setup:"Invited by alice; first sign-in is refused until the email is verified.",
+   nav:["Projects","Search","Settings"],hidden:["Members","Teams","Access","Audit","Platform"],
+   landing:{title:"Projects (view only)",cards:[["Sign-in refused","“verify your email to join”, then view only"]]},
+   checks:[["no","Join before the email is verified","first sign-in → refused with a clear message"],["ok","After verification: open a project and read results","/projects"],["no","Upload, run a write, or create a report","buttons absent; API refuses"]]},
+  {id:"o-auditor",name:"Organisation auditor",sub:"auditor",
+   login:KEYCLOAK("aiden","(add to realm)","Invite with role Auditor."),setup:"Read-only on the audit trail.",
+   nav:["Projects","Search","Audit","Settings"],hidden:["Members","Access","Platform"],
+   landing:{title:"Audit log",cards:[["Organisation audit log","filter, verify chain, export"]]},
+   checks:[["ok","Audit page loads and the chain verifies","/audit"],["ok","Export the log","/audit"],["no","Change anything","write routes → refused"]]}
+ ]],
+ ["Other ways in",[
+  {id:"x-sso",name:"Single sign-on user (IdP groups)",sub:"jit via SSO mapping",
+   login:{kind:"Your identity provider (OIDC) with MFA",fields:[["Provider","Keycloak realm or corporate IdP"],["Second factor","required when the organisation sets MFA"]],btn:"Continue with SSO",note:"Role comes from the token's group claim through the organisation's SSO mapping."},
+   setup:"Admin sets the mapping under Access → SSO. Needs a token that carries a groups claim.",
+   nav:["Projects","Search","Teams","Settings"],hidden:["Platform"],
+   landing:{title:"Demo University",cards:[["Role from group","e.g. group “lab-researchers” → Researcher"],["Teams","from the IdP, local, or both"]]},
+   checks:[["ok","First sign-in creates the membership with the mapped role","/members (as admin)"],["no","Sign in without MFA when MFA is required","refused: mfa required"],["ok","Remove the group at the IdP; next sign-in loses the role","/members"],["ok","With step-up on: SSO change asks to sign in again","/access (needs the sign-in screen, see note)"]]},
+  {id:"x-scim",name:"Provisioned by SCIM (no human sign-in)",sub:"identity-provider connector",
+   login:{kind:"SCIM bearer token",fields:[["Token","created under Access → SCIM, shown once"],["Endpoint","/scim/v2/..."]],btn:"Call the API",note:"A system, not a person; it has no console."},
+   setup:"Create the token as an organisation admin.",
+   nav:[],hidden:NAV,
+   landing:{title:"No console",cards:[["Creates and disables users","the person's next sign-in uses their provisioned role"]]},
+   checks:[["ok","Create a user over SCIM; they appear in Members","/members"],["ok","Disable the user over SCIM; they lose access at once","/members"],["no","Use the token on any normal API route","refused"]]},
+  {id:"x-guest",name:"Guest with a share link (no account)",sub:"shared report",
+   login:{kind:"No sign-in: a link with a token",fields:[["Link","/shared/reports/:token"],["Expiry","set by the report owner"]],btn:"Open report",note:"Sees one report only."},
+   setup:"A researcher turns on sharing for a report and copies the link.",
+   nav:[],hidden:NAV,
+   landing:{title:"Shared report (read only)",cards:[["Report","rendered text and charts"],["Nothing else","no menu, no projects, no data tables"]]},
+   checks:[["ok","Open the link in a private window; the report renders","/shared/reports/:token"],["no","Navigate to /projects from the guest page","redirects to sign-in"],["no","Open the link after revoking or after expiry","not found"]]},
+  {id:"x-anon",name:"Signed-out visitor",sub:"nobody",
+   login:{kind:"Sign-in required",fields:[["Public routes","/readyz only"]],btn:"Sign in",note:"Every other route answers 401."},
+   setup:"Nothing.",nav:[],hidden:NAV,
+   landing:{title:"Sign in",cards:[["Everything else","401"]]},
+   checks:[["no","Call any /v1 route without a token","401"],["ok","/readyz answers for load balancers","200"]]}
+ ]]
+];
+
+/* ---- state ---- */
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let cur=GROUPS[0][1][0],step=0;
+const $=(h)=>{const t=document.createElement("template");t.innerHTML=h.trim();return t.content.firstChild};
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+function who(){
+  const n=document.getElementById("who");n.innerHTML="";
+  GROUPS.forEach(([g,list])=>{
+    n.append($(`<h3>${esc(g.split(" (")[0])}</h3>`));
+    list.forEach(p=>{
+      const done=p.checks.filter((_,i)=>store.get(`${p.id}:${i}`)==="1").length;
+      const b=$(`<button type="button" ${p===cur?'aria-current="true"':""}>${esc(p.name)}<small>${esc(p.sub)} · ${done}/${p.checks.length}</small></button>`);
+      b.onclick=()=>{cur=p;step=0;render()};n.append(b);
+    });
+  });
+}
+function frameLogin(p){
+  const l=p.login;
+  return `<div class="frame"><div class="bar"><i></i><i></i><i></i><span>1 · sign-in</span></div><div class="screen"><div class="login">
+  <div class="brand">Research Lakehouse</div><p class="muted">${esc(l.kind)}</p>
+  ${l.fields.map(([a,b])=>`<div class="field"><small>${esc(a)}</small>${esc(b)}</div>`).join("")}
+  <span class="btn primary">${esc(l.btn)}</span>
+  <p class="muted" style="font-size:12px">${esc(l.note||"")}</p></div></div></div>`;
+}
+function frameConsole(p){
+  const L=p.landing;
+  const menu=NAV.map(n=>`<div class="${p.nav.includes(n)?"on":"off"}">${n}</div>`).join("");
+  return `<div class="frame"><div class="bar"><i></i><i></i><i></i><span>2 · console as ${esc(p.name)}</span></div>
+  <div class="console"><aside>${p.nav.length?menu:'<div>(no console)</div>'}</aside><section>
+  <div class="hd"><b style="color:var(--ink)">${esc(L.title)}</b><span>${esc(p.sub)}</span></div>
+  ${L.cards.map(([a,b])=>`<div class="card"><b>${esc(a)}</b><br><span class="muted">${esc(b)}</span></div>`).join("")}
+  ${p.hidden.length&&p.nav.length?`<div class="deny">Struck-through menu items must not be reachable: ${p.hidden.filter(h=>NAV.includes(h)).join(", ")||"none"}.</div>`:""}
+  </section></div></div>`;
+}
+function checks(p){
+  const done=p.checks.filter((_,i)=>store.get(`${p.id}:${i}`)==="1").length;
+  return `<h3>Verify · ${done} of ${p.checks.length}</h3><div class="progress"><div style="width:${100*done/p.checks.length}%"></div></div>
+  <ul class="checks">${p.checks.map(([k,t,w],i)=>`<li class="expect-${k}"><input type="checkbox" data-i="${i}" ${store.get(`${p.id}:${i}`)==="1"?"checked":""} aria-label="done"><div><div class="what">${esc(t)}</div><div class="where">${esc(w)}</div></div></li>`).join("")}</ul>`;
+}
+function overview(){
+  const rows=GROUPS.flatMap(([g,l])=>l).map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.login.kind)}</td><td>${p.nav.length?esc(p.nav.join(", ")):"none"}</td></tr>`).join("");
+  return `<h3>All login types at a glance</h3><table><tr><th>Who</th><th>How they get in</th><th>Console menu</th></tr>${rows}</table>`;
+}
+function render(){
+  who();
+  const p=cur,m=document.getElementById("main");
+  const tabs=["Sign-in and console","Verify","All logins"];
+  m.innerHTML=`<h2>${esc(p.name)}</h2><p class="muted">${esc(p.sub)}</p>
+  <p><b>Set up first:</b> ${p.setup}</p>
+  <div class="crumbs" role="tablist">${tabs.map((t,i)=>`<button type="button" role="tab" data-s="${i}" ${i===step?'aria-current="true"':""}>${t}</button>`).join("")}</div>
+  <div id="body"></div>
+  <div class="notice">This is a storyboard of what each person is meant to see, drawn from the access rules in the code. Where the real app differs, that is a finding: note it in the checklist.</div>`;
+  const b=document.getElementById("body");
+  b.innerHTML = step===0 ? `<div class="frames">${frameLogin(p)}${frameConsole(p)}</div>` : step===1 ? checks(p) : overview();
+  m.querySelectorAll(".crumbs button").forEach(x=>x.onclick=()=>{step=+x.dataset.s;render()});
+  b.querySelectorAll("input[type=checkbox]").forEach(x=>x.onchange=()=>{store.set(`${p.id}:${x.dataset.i}`,x.checked?"1":"0");render()});
+}
+render();
+</script>
+</body>
+</html>

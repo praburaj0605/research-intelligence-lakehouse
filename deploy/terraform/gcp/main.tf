@@ -274,7 +274,6 @@ resource "google_billing_budget" "monthly" {
   }
 
   all_updates_rule {
-    monitored_resource_types       = []
     pubsub_topic                   = null
     schema_version                 = "1.0"
     disable_default_iam_recipients = false

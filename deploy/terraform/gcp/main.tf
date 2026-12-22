@@ -273,11 +273,5 @@ resource "google_billing_budget" "monthly" {
     spend_basis       = "CURRENT_SPEND"
   }
 
-  all_updates_rule {
-    pubsub_topic                   = null
-    schema_version                 = "1.0"
-    disable_default_iam_recipients = false
-  }
-
   depends_on = [google_project_service.apis]
 }

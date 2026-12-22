@@ -23,7 +23,7 @@ provider "google-beta" {
 }
 
 locals {
-  name   = "${var.project_name}-${var.environment}"
+  name = "${var.project_name}-${var.environment}"
   labels = {
     project     = var.project_name
     environment = var.environment

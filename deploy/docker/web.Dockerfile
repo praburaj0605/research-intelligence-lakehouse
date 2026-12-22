@@ -18,7 +18,7 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web ./
 RUN pnpm build
 
-FROM nginx:1.31-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865
+FROM nginx:1.30-alpine-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900
 RUN rm -rf /sbin/apk /etc/apk /lib/apk /usr/share/apk /var/cache/apk /docker-entrypoint.sh /docker-entrypoint.d \
  && rm -rf /usr/share/nginx/html/*
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html

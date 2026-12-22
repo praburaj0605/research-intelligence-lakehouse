@@ -119,9 +119,9 @@ resource "aws_security_group" "vm" {
 # ── IAM: VM instance profile ─────────────────────────────────────────────────
 
 resource "aws_iam_role" "vm" {
-  name               = "${local.name}-vm-role"
+  name = "${local.name}-vm-role"
   assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
+    Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
       Principal = { Service = "ec2.amazonaws.com" }
@@ -132,10 +132,10 @@ resource "aws_iam_role" "vm" {
 }
 
 resource "aws_iam_role_policy" "vm_secrets" {
-  name   = "${local.name}-vm-secrets"
-  role   = aws_iam_role.vm.id
+  name = "${local.name}-vm-secrets"
+  role = aws_iam_role.vm.id
   policy = jsonencode({
-    Version   = "2012-10-17"
+    Version = "2012-10-17"
     Statement = [
       {
         Effect = "Allow"
@@ -181,9 +181,9 @@ resource "aws_iam_role_policy" "vm_secrets" {
 # Lakekeeper needs a dedicated IAM role it can assume (never the VM role directly).
 # The VM role is allowed to assume it so the bootstrap can pass it to Lakekeeper.
 resource "aws_iam_role" "lakekeeper" {
-  name               = "${local.name}-lakekeeper-role"
+  name = "${local.name}-lakekeeper-role"
   assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
+    Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
       Principal = { AWS = aws_iam_role.vm.arn }
@@ -194,10 +194,10 @@ resource "aws_iam_role" "lakekeeper" {
 }
 
 resource "aws_iam_role_policy" "lakekeeper_s3" {
-  name   = "${local.name}-lakekeeper-s3"
-  role   = aws_iam_role.lakekeeper.id
+  name = "${local.name}-lakekeeper-s3"
+  role = aws_iam_role.lakekeeper.id
   policy = jsonencode({
-    Version   = "2012-10-17"
+    Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
       Action = [
@@ -283,11 +283,11 @@ resource "aws_ecr_repository" "app" {
 
 resource "aws_ecr_lifecycle_policy" "app" {
   repository = aws_ecr_repository.app.name
-  policy     = jsonencode({
+  policy = jsonencode({
     rules = [{
       rulePriority = 1
       description  = "Keep last 5 images"
-      selection    = {
+      selection = {
         tagStatus   = "any"
         countType   = "imageCountMoreThan"
         countNumber = 5
@@ -310,9 +310,9 @@ resource "aws_secretsmanager_secret" "admin" {
 # ── CodeBuild project (cloud-side image builds) ───────────────────────────────
 
 resource "aws_iam_role" "codebuild" {
-  name               = "${local.name}-codebuild"
+  name = "${local.name}-codebuild"
   assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
+    Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
       Principal = { Service = "codebuild.amazonaws.com" }
@@ -323,10 +323,10 @@ resource "aws_iam_role" "codebuild" {
 }
 
 resource "aws_iam_role_policy" "codebuild_access" {
-  name   = "${local.name}-codebuild-access"
-  role   = aws_iam_role.codebuild.id
+  name = "${local.name}-codebuild-access"
+  role = aws_iam_role.codebuild.id
   policy = jsonencode({
-    Version   = "2012-10-17"
+    Version = "2012-10-17"
     Statement = [
       {
         Effect = "Allow"

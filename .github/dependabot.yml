@@ -14,6 +14,12 @@ updates:
       # A new Node major is a deliberate change (25 dropped Corepack, which web.Dockerfile needs).
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+      # CI tests on Python 3.13; move the image and CI together.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # Stay on the nginx 1.30 stable line. Revisit when the next stable line ships.
+      - dependency-name: nginx
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /deploy/dev
     schedule: { interval: weekly, day: monday }
@@ -23,6 +29,11 @@ updates:
       # A PostgreSQL major needs a data migration, and CI tests against 16.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+      # Held until tested locally: these optional compose files are not run in CI.
+      - dependency-name: ollama/ollama
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: keycloak/keycloak
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }

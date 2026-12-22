@@ -8,7 +8,7 @@
 # Then: Workspace settings → AI copilot → "Researchers can use the AI copilot".
 services:
   ollama:
-    image: ollama/ollama:0.40.24
+    image: ollama/ollama:0.12.6
     volumes: ["ollama-models:/root/.ollama"]
     ports: ["127.0.0.1:11434:11434"]
     healthcheck:
@@ -16,7 +16,7 @@ services:
       interval: 5s
       retries: 30
   ollama-pull:
-    image: ollama/ollama:0.40.24
+    image: ollama/ollama:0.12.6
     depends_on:
       ollama: { condition: service_healthy }
     environment:

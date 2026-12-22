@@ -11,11 +11,18 @@ updates:
       # The Rust build image follows the CI toolchain (1.97.0, KI-007); bump both together.
       - dependency-name: rust
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # A new Node major is a deliberate change (25 dropped Corepack, which web.Dockerfile needs).
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /deploy/dev
     schedule: { interval: weekly, day: monday }
     groups:
       dev-images: { patterns: ["*"] }
+    ignore:
+      # A PostgreSQL major needs a data migration, and CI tests against 16.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }

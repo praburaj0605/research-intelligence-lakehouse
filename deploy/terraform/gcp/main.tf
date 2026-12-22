@@ -23,7 +23,7 @@ provider "google-beta" {
 }
 
 locals {
-  name   = "${var.project_name}-${var.environment}"
+  name = "${var.project_name}-${var.environment}"
   labels = {
     project     = var.project_name
     environment = var.environment
@@ -271,13 +271,6 @@ resource "google_billing_budget" "monthly" {
   threshold_rules {
     threshold_percent = 1.0
     spend_basis       = "CURRENT_SPEND"
-  }
-
-  all_updates_rule {
-    monitored_resource_types       = []
-    pubsub_topic                   = null
-    schema_version                 = "1.0"
-    disable_default_iam_recipients = false
   }
 
   depends_on = [google_project_service.apis]

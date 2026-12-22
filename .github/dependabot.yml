@@ -8,7 +8,7 @@ updates:
     groups:
       base-images: { patterns: ["*"] }
     ignore:
-      # The Rust build image follows the CI toolchain (1.97.0, KI-007); bump both together.
+      # The Rust build image follows the CI toolchain (1.97.1, KI-007); bump both together.
       - dependency-name: rust
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       # A new Node major is a deliberate change (25 dropped Corepack, which web.Dockerfile needs).

@@ -47,7 +47,7 @@ ENTRYPOINT ["/usr/local/bin/rdl-api"]
 # rdl-worker in statistics-only mode plus the pinned Python engine. The engine
 # runs allow-listed analyses only (no code from requests), as a child process
 # with a clean environment, resource limits and a Landlock sandbox (TD-040).
-FROM python:3.13-slim-trixie@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50 AS stats-rootfs
+FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS stats-rootfs
 COPY services/stats /opt/rdl-stats
 # Every dependency is pinned by SHA-256 (KI-028); the engine itself adds none.
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /opt/rdl-stats/requirements.lock \

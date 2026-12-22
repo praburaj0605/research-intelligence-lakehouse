@@ -20,10 +20,10 @@ DOMAIN="${DOMAIN}"
 REGISTRY="${REGISTRY}"
 BUCKET="${BUCKET}"
 SECRET_STORE="${SECRET_STORE}"
-LAKEKEEPER_ROLE_ARN="${LAKEKEEPER_ROLE_ARN:-}"
-AZURE_TENANT_ID="${AZURE_TENANT_ID:-}"
-AZURE_SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID:-}"
-GCP_PROJECT_ID="${GCP_PROJECT_ID:-}"
+LAKEKEEPER_ROLE_ARN="${LAKEKEEPER_ROLE_ARN}"
+AZURE_TENANT_ID="${AZURE_TENANT_ID}"
+AZURE_SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID}"
+GCP_PROJECT_ID="${GCP_PROJECT_ID}"
 
 INSTALL_DIR="/opt/rdl"
 mkdir -p "$INSTALL_DIR"
@@ -233,7 +233,7 @@ PUBLIC_IP=$(curl -sf http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/
   || curl -sf "http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip" -H "Metadata-Flavor: Google" 2>/dev/null \
   || echo "$DOMAIN")
 
-SSLIP_DOMAIN="${PUBLIC_IP//./-}.sslip.io"
+SSLIP_DOMAIN="$${PUBLIC_IP//./-}.sslip.io"
 
 # Write rendered overlay to the bucket; a systemd timer applies it.
 cat > /tmp/rdl-overlay-patch.yaml <<PATCH

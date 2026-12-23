@@ -74,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           PGPASSWORD=dg1 psql -h 127.0.0.1 -U dg1 -d dg1 -v ON_ERROR_STOP=1 -c "CREATE DATABASE lakekeeper"
-          IMG=$(awk '$1 == "image:" && $2 ~ /lakekeeper\/catalog/ { print $2; exit }' deploy/dev/compose.yaml)
+          IMG=$(awk '$1 == "image:" && $2 ~ /lakekeeper\/catalog/ { print $2; exit }' "$GITHUB_WORKSPACE/deploy/dev/compose.yaml")
           test -n "$IMG"
           docker pull -q $IMG
           echo "Lakekeeper image: $IMG"

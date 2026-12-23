@@ -1,0 +1,9 @@
+name: tmp-verify
+on: { push: { branches: [fix/lakekeeper-dependabot] } }
+permissions: {}
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for t in v0.15.1 latest; do echo "TAG $t $(docker buildx imagetools inspect quay.io/lakekeeper/catalog:$t --format '{{.Manifest.Digest}}')"; done

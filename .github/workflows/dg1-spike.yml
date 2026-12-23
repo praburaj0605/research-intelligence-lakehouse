@@ -74,9 +74,10 @@ jobs:
         run: |
           set -euo pipefail
           PGPASSWORD=dg1 psql -h 127.0.0.1 -U dg1 -d dg1 -v ON_ERROR_STOP=1 -c "CREATE DATABASE lakekeeper"
-          IMG=quay.io/lakekeeper/catalog@sha256:22dcb6044c106a962c242b70051bd226bd50c9134c763121d8713c37fe9a70ec
+          IMG=$(awk '$1 == "image:" && $2 ~ /lakekeeper\/catalog/ { print $2; exit }' "$GITHUB_WORKSPACE/deploy/dev/compose.yaml")
+          test -n "$IMG"
           docker pull -q $IMG
-          echo "Lakekeeper 0.15.1 pinned by digest"
+          echo "Lakekeeper image: $IMG"
           LK="-e LAKEKEEPER__PG_DATABASE_URL_WRITE=postgres://dg1:dg1@127.0.0.1:5432/lakekeeper \
               -e LAKEKEEPER__PG_ENCRYPTION_KEY=ci-only-not-secret-0123456789 \
               -e LAKEKEEPER__METRICS__PORT=9100 -e LAKEKEEPER__LISTEN_PORT=8181"

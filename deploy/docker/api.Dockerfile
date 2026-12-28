@@ -28,7 +28,7 @@ RUN --mount=type=cache,id=rdl-cargo-registry,target=/usr/local/cargo/registry,sh
  && mkdir -p /out && cp target/release/rdl-api target/release/rdl-worker /out/
 
 # --- API and general worker -------------------------------------------------
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS api-rootfs
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS api-rootfs
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
@@ -47,7 +47,7 @@ ENTRYPOINT ["/usr/local/bin/rdl-api"]
 # rdl-worker in statistics-only mode plus the pinned Python engine. The engine
 # runs allow-listed analyses only (no code from requests), as a child process
 # with a clean environment, resource limits and a Landlock sandbox (TD-040).
-FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS stats-rootfs
+FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS stats-rootfs
 COPY services/stats /opt/rdl-stats
 # Every dependency is pinned by SHA-256 (KI-028); the engine itself adds none.
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /opt/rdl-stats/requirements.lock \

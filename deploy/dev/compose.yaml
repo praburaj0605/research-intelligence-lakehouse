@@ -31,7 +31,7 @@ services:
 
   # Creates the object-storage bucket once RustFS is up.
   rustfs-init:
-    image: amazon/aws-cli:2.44.5
+    image: amazon/aws-cli:2.44.8
     depends_on: [rustfs]
     environment:
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
@@ -48,7 +48,7 @@ services:
   # Dependabot cannot rewrite an image line that has a YAML anchor. CI reads it
   # from here.
   lakekeeper-migrate:
-    image: quay.io/lakekeeper/catalog:v0.15.1@sha256:22dcb6044c106a962c242b70051bd226bd50c9134c763121d8713c37fe9a70ec
+    image: quay.io/lakekeeper/catalog:v0.15.3@sha256:44c71546537d905e6b0a4c4e0b754998e0f8c65b6eab0b7b3c40849082dfb628
     command: ["migrate"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -58,7 +58,7 @@ services:
       LAKEKEEPER__METRICS__PORT: "9100"
 
   lakekeeper:
-    image: quay.io/lakekeeper/catalog:v0.15.1@sha256:22dcb6044c106a962c242b70051bd226bd50c9134c763121d8713c37fe9a70ec
+    image: quay.io/lakekeeper/catalog:v0.15.3@sha256:44c71546537d905e6b0a4c4e0b754998e0f8c65b6eab0b7b3c40849082dfb628
     command: ["serve"]
     depends_on:
       lakekeeper-migrate: { condition: service_completed_successfully }
